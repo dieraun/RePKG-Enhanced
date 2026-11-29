@@ -316,4 +316,5 @@ RePKG.Tests.Gui      15 passed
 - **产物校验**：不再要求「目录里没有 DLL」，而是要求**恰好** 5 个：`avcodec-63.dll`、`avformat-63.dll`、`avutil-61.dll`、`swresample-7.dll`、`swscale-10.dll`；多一个、少一个或出现其它 DLL 都失败；exe 仍要求大于 5 MB。
 - **打包**：每个 exe 与 5 个 DLL 一起压成 `*-win-x64.zip`；`SHA256SUMS.txt` 对 4 个文件（两个 exe、两个 zip）计算 SHA-256。
 - **Release 附件（3 → 5）**：`repkg-win-x64.exe`、`RePKG-Enhanced-win-x64.exe`、`repkg-win-x64.zip`、`RePKG-Enhanced-win-x64.zip`、`SHA256SUMS.txt`；发布说明里明确 zip 为推荐下载。
-- **CI 运行结果**：待打 `v3.0.0` tag 后回填（Run 链接、耗时、四个产物的字节数与 SHA-256）。
+- **CI 运行结果（已回填）**：Run [46228260587](https://github.com/dieraun/RePKG-Enhanced/actions/runs/46228260587) 于 2026-11-29T05:17:18Z 完成，结论 `success`；唯一作业「Windows x64（NativeAOT 单文件）」（job 141238076925）通过。五个附件实测字节数：`RePKG-Enhanced-win-x64.exe` 41,404,928、`RePKG-Enhanced-win-x64.zip` 71,556,233、`repkg-win-x64.exe` 18,844,672、`repkg-win-x64.zip` 62,690,132、`SHA256SUMS.txt` 358。
+- **CI 产物 SHA-256**（读自 Release 的 `SHA256SUMS.txt`）：`12e7ef36…`（GUI exe）、`6bd7286c…`（GUI zip）、`37e7bbe1…`（CLI exe）、`34cb2496…`（CLI zip）；与本地制品（§4）字节数略有差异，属构建环境不同，正常。
