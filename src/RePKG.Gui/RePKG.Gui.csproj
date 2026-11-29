@@ -35,6 +35,12 @@
     <InternalsVisibleTo Include="RePKG.Tests.Gui" />
   </ItemGroup>
 
+  <!-- 与 CLI 同理：RePKG.Muxing 只精确拷贝 5 个 libav dll，GUI 自己的还原图会把 avfilter/avdevice
+       也带进来（多 37 MB）。这里在消费者侧再排除一次资产。 -->
+  <ItemGroup>
+    <PackageReference Include="FFmpeg.LGPL" ExcludeAssets="all" PrivateAssets="all" />
+  </ItemGroup>
+
   <Import Project="..\..\build\NativeBundle.targets" />
 
 </Project>

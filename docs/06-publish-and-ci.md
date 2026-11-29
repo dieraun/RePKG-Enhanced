@@ -12,7 +12,7 @@
 | 项 | 阶段 0 方案 | 阶段 6 实际 |
 |---|---|---|
 | 平台 | Windows / Linux / macOS | **只做 Windows x64**（其余平台暂时忽略） |
-| 产物形态 | Win/Linux 单文件 + macOS `.app` | **单个 `.exe`，目录里不留任何 DLL** |
+| 产物形态 | Win/Linux 单文件 + macOS `.app` | **单个 AOT `.exe` + 5 个 libav 原生 DLL**（SkiaSharp / HarfBuzz / ANGLE 仍内嵌进 exe） |
 | CI | 三平台矩阵 | **只有 `windows-latest`**，打 tag 触发，产物作为 Release 附件上传 |
 | 代码跨平台性 | — | **保持**：csproj 里的 AOT/内嵌配置全部带 `Condition="'$(RuntimeIdentifier)' == 'win-x64'"`，Linux/macOS 仍可正常 `dotnet build` / `dotnet run` |
 
@@ -93,14 +93,14 @@ dotnet publish src\RePKG.Cli\RePKG.Cli.csproj -c Release -r win-x64 -o artifacts
 dotnet publish src\RePKG.Gui\RePKG.Gui.csproj -c Release -r win-x64 -o artifacts\gui
 ```
 
-实测（Windows 10.0.19045、.NET SDK 10.0.401、VS 18.11 MSVC 14.51）：
+实测（3.0.0）：
 
 | 产物 | 大小 | 目录内其它文件 |
 |---|---|---|
-| `artifacts\cli\repkg.exe` | **14 369 280 B**（13.7 MiB） | 只有 `.pdb` |
-| `artifacts\gui\RePKG-Enhanced.exe` | **37 118 464 B**（35.4 MiB） | 只有 `.pdb` |
+| `artifacts\cli\repkg.exe` | **18 844 160 B**（18.0 MiB） | `.pdb` + 5 个 libav DLL（合计 124 389 568 B） |
+| `artifacts\gui\RePKG-Enhanced.exe` | **41 403 904 B**（39.5 MiB） | 同上 |
 
-两个目录里**都没有 DLL**（`_DropBundledNativeLibraries` 生效），也没有 `libSkiaSharp.pdb` / `libHarfBuzzSharp.pdb` 这类几十 MB 的调试符号。
+两个目录除 `.pdb` 外各有且仅有 5 个 DLL：`avcodec-63.dll` 94 983 168 B、`avformat-63.dll` 23 047 168 B、`avutil-61.dll` 3 062 784 B、`swresample-7.dll` 754 688 B、`swscale-10.dll` 2 528 768 B（合计 124 389 568 B ≈ 124.4 MB）。SkiaSharp / HarfBuzz / ANGLE 仍由 `_DropBundledNativeLibraries` 从产物目录删除，也没有 `libSkiaSharp.pdb` / `libHarfBuzzSharp.pdb` 这类几十 MB 的调试符号。
 
 ### 4.1 CLI 冒烟（清空原生缓存后运行）
 
@@ -124,7 +124,16 @@ demo\export-log.jsonl 1 120 B
 %LOCALAPPDATA%\RePKG-Enhanced\native\1.0.0\libSkiaSharp.dll  11 628 896 B
 ```
 
-### 4.2 GUI 冒烟（清空原生缓存后运行）
+### 4.2 libav 原生库为什么要随包
+
+3.0.0 的产物目录不再「一个 DLL 都没有」，而是多出 5 个 `av*.dll`。原因不是内嵌机制失效，而是三条边界：
+
+- **加载方式不同**：SkiaSharp / HarfBuzz / ANGLE 走裸名 `DllImport`，`NativeBootstrap` 可以把它们作为 `EmbeddedResource` 编进 exe、启动时解压再 `NativeLibrary.Load` 预加载；libav 由 `FFmpeg.AutoGen` 在运行时通过 P/Invoke **按名动态加载**，没有等价的「先塞进 exe 再命中」路径。
+- **AOT 单文件本身不成立**：`PublishAot` + `PublishSingleFile` 不能共存（见 §2），这些共享库只能随包分发；LGPL 动态链接也要求它们是独立 DLL。
+- **消费者的 csproj 必须显式收窄**：`FFmpeg.LGPL` 的传递依赖会把 `avfilter-12`（32 378 368 B）与 `avdevice-63`（4 950 528 B）也拷进来；因此消费者项目用 `<PackageReference Include="FFmpeg.LGPL" ExcludeAssets="all" PrivateAssets="all" />`，只有 `RePKG.Muxing.csproj` 里 5 条 `<None ... CopyToOutputDirectory="PreserveNewest">` 精确拷贝这 5 个文件。
+- 缺失时 `Mp4Composer.IsAvailable == false`，合成记 `Skipped`，导出与退出码不受影响（见 ADR-030）。
+
+### 4.3 GUI 冒烟（清空原生缓存后运行）
 
 ```
 pid=6564 exited=False
@@ -144,13 +153,13 @@ rect=52,52 size=1216x819        ← 1200×780 客户区 + 边框
 - **步骤**：
   1. checkout → `setup-dotnet` 安装 `10.0.x` → `dotnet --info`
   2. 用 `vswhere` 确认镜像里有 MSVC C++ 工具链（NativeAOT 需要 `link.exe`，缺失时**尽早失败**而不是等到链接阶段）
-  3. `dotnet restore` → `dotnet build` → 四套单元测试（`RePKG.Tests` / `RePKG.Tests.Shared` / `RePKG.Tests.Cli` / `RePKG.Tests.Gui`，均 `--no-build`）
+  3. `dotnet restore` → `dotnet build` → 五套单元测试（`RePKG.Tests` / `RePKG.Tests.Shared` / `RePKG.Tests.Cli` / `RePKG.Tests.Gui` / `RePKG.Tests.Muxing`，均 `--no-build`）
   4. `dotnet publish` CLI 与 GUI（`-c Release -r win-x64`）
-  5. **产物校验**：目录里出现任何 `.dll` 直接 `throw`（防止哪天 targets 失效却发布了一个「假单文件」）；exe 小于 5 MB 也 `throw`
+  5. **产物校验**：目录里必须**恰好**有 5 个预期的 libav DLL（`avcodec-63` / `avformat-63` / `avutil-61` / `swresample-7` / `swscale-10`），多一个或少一个都 `throw`；出现其它 `.dll` 也 `throw`；exe 小于 5 MB 也 `throw`
   6. CLI `--version` 冒烟
-  7. 重命名成 `repkg-win-x64.exe` / `RePKG-Enhanced-win-x64.exe`，生成 `SHA256SUMS.txt`
+  7. 重命名成 `repkg-win-x64.exe` / `RePKG-Enhanced-win-x64.exe`，把每个 exe 与 5 个 DLL 压成 `*-win-x64.zip`，再对两个 exe + 两个 zip 生成 `SHA256SUMS.txt`
   8. `actions/upload-artifact` 存档
-  9. `gh release create`（不存在时）或 `gh release upload --clobber`（已存在时）把两个 exe + 校验和挂到 Release
+  9. `gh release create`（不存在时）或 `gh release upload --clobber`（已存在时）把两个 exe、两个 zip 与校验和挂到 Release
 
 YAML 已用 PyYAML 解析校验（15 个 step，单个 job）。
 
@@ -243,7 +252,7 @@ c7d9a0a2…3567  RePKG-Enhanced-win-x64.exe
 
 | # | 验收点 | 结果 |
 |---|---|---|
-| 1 | Windows x64 单文件 `.exe`（CLI 与 GUI） | ✅ 14.4 MB / 37.1 MB，目录内无 DLL |
+| 1 | Windows x64 单文件 `.exe`（CLI 与 GUI） | ✅ 14.4 MB / 37.1 MB，目录内无 DLL（阶段 6 当时；3.0.0 的产物形态见 §4 与 §5.4） |
 | 2 | 原生库自解压机制可用 | ✅ 清空缓存后 CLI 转出 PNG、GUI 正常起窗，`%LOCALAPPDATA%` 下解出 3 个 DLL |
 | 3 | CLI 功能不受 AOT 影响 | ✅ `--version` / `extract`（含 TEX→PNG、manifest、JSONL 日志）全部正常 |
 | 4 | GUI 功能不受 AOT 影响 | ✅ 窗口标题/尺寸正确，无启动崩溃 |
@@ -270,12 +279,14 @@ RePKG.Tests.Gui      15 passed
 
 1. **只发布 Windows x64**：Linux/macOS 的发布配置与 CI 作业尚未恢复（阶段 0 的 B′/C′ 方案仍在 `docs\00-stage0-fact-check.md` 里，随时可接）。
 2. **首次启动有一次性解压成本**：GUI 约 19 MB（三个原生库）、CLI 约 11.6 MB，解压到 `%LOCALAPPDATA%\RePKG-Enhanced\native\<版本>`；版本升级会重新解压一份，旧版本目录目前**不会自动清理**。
-3. **exe 体积**：AOT + 内嵌原生库，CLI 13.7 MiB、GUI 35.4 MiB，比框架依赖发布大，但换来零依赖单文件。
-4. **`.pdb` 仍会生成在产物目录**：CI 只上传 `.exe` 与校验和，pdb 不对外分发。
+3. **exe 体积**：AOT + 内嵌 SkiaSharp/HarfBuzz/ANGLE，CLI 18.0 MiB、GUI 39.5 MiB，比框架依赖发布大，但换来无需安装 .NET；libav 的 5 个 DLL 不内嵌，单独占约 124 MB。
+4. **`.pdb` 仍会生成在产物目录**：CI 上传两个 exe、两个 zip 与校验和，pdb 不对外分发。
 5. **未做代码签名 / 公证**：Windows SmartScreen 可能提示「未知发布者」。
 6. **CI 与 `global.json` 的版本耦合已实测通过**：runner 上 SDK 为 10.0.4xx，`global.json`（`10.0.100` + `rollForward: latestFeature`）能正常匹配；若将来 runner 只剩 10.0.1xx，`latestFeature` 仍允许，无需改动。
 7. **`gh release` 依赖 `GITHUB_TOKEN` 的 `contents: write`**：仓库当前默认 token 权限可用；若组织策略收紧，需要改用 PAT。
 8. **tag 与 main 的偏移已收敛**：`v1.0.0` 指向 `c33a9a2`，即当时的 main HEAD；之后只有纯文档提交。后续打 tag 时建议仍先确认 main 上的版本号（`Directory.Build.props` 的 `Version` 与 `Cli/HelpText.Version` 两处）已对齐。
+
+9. **MP4 合成要求 5 个 libav DLL 与 exe 同目录**（`avcodec-63` / `avformat-63` / `avutil-61` / `swresample-7` / `swscale-10`）：缺失时 `--compose-mp4` /「导出后合成 MP4」降级为跳过，导出、TEX 转换等其余功能不受影响。
 
 ## 5.3 正式版 CI 运行结果（v2.0.0）
 
@@ -294,4 +305,15 @@ RePKG.Tests.Gui      15 passed
   `6df88755f2792fdb18d67781bbab6de99b824f8f27316b00c905035ef6e3b45f  repkg-win-x64.exe`，
   与 Release 资产的 `digest` 字段逐字符一致。
 
-发布说明由 workflow 生成（中文），列出两个 exe 与自解压行为。
+发布说明由 workflow 生成（中文），列出两个 exe、两个 zip 与 libav 原生库的说明。
+
+## 5.4 v3.0.0 发布准备（本地实测）
+
+3.0.0 的发布形态从「单个 exe，目录里不留 DLL」变成「exe + 5 个 libav 原生库」：
+
+- **触发**：`push` tag `v*`（另加 `workflow_dispatch` 手动指定 tag），与之前一致。
+- **测试**：单元测试步骤新增 `tests\RePKG.Tests.Muxing`，共五套（`RePKG.Tests` / `RePKG.Tests.Shared` / `RePKG.Tests.Cli` / `RePKG.Tests.Gui` / `RePKG.Tests.Muxing`），均 `--no-build`。
+- **产物校验**：不再要求「目录里没有 DLL」，而是要求**恰好** 5 个：`avcodec-63.dll`、`avformat-63.dll`、`avutil-61.dll`、`swresample-7.dll`、`swscale-10.dll`；多一个、少一个或出现其它 DLL 都失败；exe 仍要求大于 5 MB。
+- **打包**：每个 exe 与 5 个 DLL 一起压成 `*-win-x64.zip`；`SHA256SUMS.txt` 对 4 个文件（两个 exe、两个 zip）计算 SHA-256。
+- **Release 附件（3 → 5）**：`repkg-win-x64.exe`、`RePKG-Enhanced-win-x64.exe`、`repkg-win-x64.zip`、`RePKG-Enhanced-win-x64.zip`、`SHA256SUMS.txt`；发布说明里明确 zip 为推荐下载。
+- **CI 运行结果**：待打 `v3.0.0` tag 后回填（Run 链接、耗时、四个产物的字节数与 SHA-256）。

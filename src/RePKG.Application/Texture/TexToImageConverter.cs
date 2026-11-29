@@ -6,6 +6,7 @@
 //  4. GetConvertedFormat 修正为对 GIF 返回 ImageGIF（原版误报 PNG）。
 
 using System;
+using System.Diagnostics;
 using System.IO;
 using System.Text;
 using RePKG.Application.Texture.Gif;
@@ -29,22 +30,29 @@ namespace RePKG.Application.Texture
 
         /// <summary>
         /// 转换纹理并把结果写进 <paramref name="destination"/>，返回实际写出的格式。
-        /// 全程不把整个纹理重新物化进内存（GIF 逐帧处理）。
+        /// 等价于传入默认的 <see cref="TexImageWriteOptions"/>（PNG 等级 1、不计时）。
         /// </summary>
         public MipmapFormat WriteTo(ITex tex, Stream destination)
+            => WriteTo(tex, destination, new TexImageWriteOptions());
+
+        /// <summary>
+        /// 转换纹理并把结果写进 <paramref name="destination"/>，返回实际写出的格式。
+        /// 全程不把整个纹理重新物化进内存（GIF 逐帧处理）。
+        /// </summary>
+        public MipmapFormat WriteTo(ITex tex, Stream destination, TexImageWriteOptions options)
         {
             if (tex == null) throw new ArgumentNullException(nameof(tex));
             if (destination == null) throw new ArgumentNullException(nameof(destination));
 
             if (tex.IsVideoTexture)
             {
-                WriteVideoTexture(tex, destination);
+                WriteVideoTexture(tex, destination, options);
                 return MipmapFormat.VideoMp4;
             }
 
             if (tex.IsGif)
             {
-                WriteGif(tex, destination);
+                WriteGif(tex, destination, options);
                 return MipmapFormat.ImageGIF;
             }
 
@@ -56,13 +64,32 @@ namespace RePKG.Application.Texture
 
             if (format.IsRawFormat())
             {
-                WritePng(tex, mipmap, destination);
+                WritePng(tex, mipmap, destination, options);
                 return MipmapFormat.ImagePNG;
             }
 
             // 已经是图片/视频容器格式（>= 1000 的枚举），原样写出
-            destination.Write(mipmap.Bytes, 0, mipmap.Bytes.Length);
+            var writeStart = Stopwatch.GetTimestamp();
+
+            try
+            {
+                destination.Write(mipmap.Bytes, 0, mipmap.Bytes.Length);
+            }
+            finally
+            {
+                Measure(options.Timer, "write", writeStart);
+            }
+
             return format;
+        }
+
+        /// <summary>把某个阶段的耗时交给调用方的计时器（没有计时器时是空操作）。</summary>
+        private static void Measure(IConversionStageTimer timer, string stage, long startedAt)
+        {
+            if (timer == null)
+                return;
+
+            timer.Add(stage, Stopwatch.GetElapsedTime(startedAt));
         }
 
         public ImageResult ConvertToImage(ITex tex)
@@ -97,7 +124,7 @@ namespace RePKG.Application.Texture
             return format.IsRawFormat() ? MipmapFormat.ImagePNG : format;
         }
 
-        private static void WriteVideoTexture(ITex tex, Stream destination)
+        private static void WriteVideoTexture(ITex tex, Stream destination, TexImageWriteOptions options)
         {
             var mipmap = tex.FirstImage.FirstMipmap;
 
@@ -111,10 +138,19 @@ namespace RePKG.Application.Texture
                 && !magic.Equals("ftypmp42", StringComparison.OrdinalIgnoreCase))
                 throw new InvalidOperationException("Expected mp4 magic header");
 
-            destination.Write(mipmap.Bytes, 0, mipmap.Bytes.Length);
+            var writeStart = Stopwatch.GetTimestamp();
+
+            try
+            {
+                destination.Write(mipmap.Bytes, 0, mipmap.Bytes.Length);
+            }
+            finally
+            {
+                Measure(options.Timer, "write", writeStart);
+            }
         }
 
-        private static void WritePng(ITex tex, ITexMipmap mipmap, Stream destination)
+        private static void WritePng(ITex tex, ITexMipmap mipmap, Stream destination, TexImageWriteOptions options)
         {
             using (var source = SkiaPixels.Create(mipmap.Format, mipmap.Bytes, mipmap.Width, mipmap.Height))
             {
@@ -126,7 +162,7 @@ namespace RePKG.Application.Texture
 
                 if (!needsCrop)
                 {
-                    EncodePng(source, destination);
+                    EncodePng(source, destination, options);
                     return;
                 }
 
@@ -139,24 +175,41 @@ namespace RePKG.Application.Texture
                     using (var canvas = new SKCanvas(cropped))
                         canvas.DrawBitmap(source, new SKRect(0, 0, width, height), new SKRect(0, 0, width, height), NearestPaint);
 
-                    EncodePng(cropped, destination);
+                    EncodePng(cropped, destination, options);
                 }
             }
         }
 
-        private static void EncodePng(SKBitmap bitmap, Stream destination)
+        /// <summary>
+        /// 用 SkiaSharp 的 PNG 编码器写出位图；压缩等级取自 <paramref name="options"/>。
+        /// </summary>
+        private static void EncodePng(SKBitmap bitmap, Stream destination, TexImageWriteOptions options)
         {
-            using (var image = SKImage.FromBitmap(bitmap))
-            using (var data = image.Encode(SKEncodedImageFormat.Png, 100))
-            {
-                if (data == null)
-                    throw new InvalidOperationException("Failed to encode texture as PNG");
+            var stageStart = Stopwatch.GetTimestamp();
 
-                data.SaveTo(destination);
+            try
+            {
+                using (var pixmap = bitmap.PeekPixels())
+                {
+                    if (pixmap == null)
+                        throw new InvalidOperationException("Failed to encode texture as PNG");
+
+                    // SkiaSharp 3.x 的 SKPngEncoderOptions 是 struct，不实现 IDisposable
+                    var encoderOptions = new SKPngEncoderOptions(
+                        SKPngEncoderFilterFlags.AllFilters,
+                        options.PngCompressionLevel);
+
+                    if (!pixmap.Encode(destination, encoderOptions))
+                        throw new InvalidOperationException("Failed to encode texture as PNG");
+                }
+            }
+            finally
+            {
+                Measure(options.Timer, "png-encode", stageStart);
             }
         }
 
-        private static void WriteGif(ITex tex, Stream destination)
+        private static void WriteGif(ITex tex, Stream destination, TexImageWriteOptions options)
         {
             var frameFormat = tex.FirstImage.FirstMipmap.Format;
 
@@ -172,17 +225,37 @@ namespace RePKG.Application.Texture
                     using (frame)
                     {
                         var rgba = SkiaPixels.CopyRgba(frame);
-                        var quantized = ColorQuantizer.Quantize(
-                            rgba, frame.Width * frame.Height, allowTransparency: true);
 
-                        writer.WriteFrame(
-                            quantized.Indices,
-                            frame.Width,
-                            frame.Height,
-                            quantized.Palette,
-                            quantized.ColorCount,
-                            delayCentiseconds,
-                            quantized.TransparentIndex);
+                        ColorQuantizer.Result quantized;
+                        var quantizeStart = Stopwatch.GetTimestamp();
+
+                        try
+                        {
+                            quantized = ColorQuantizer.Quantize(
+                                rgba, frame.Width * frame.Height, allowTransparency: true);
+                        }
+                        finally
+                        {
+                            Measure(options.Timer, "gif-quantize", quantizeStart);
+                        }
+
+                        var lzwStart = Stopwatch.GetTimestamp();
+
+                        try
+                        {
+                            writer.WriteFrame(
+                                quantized.Indices,
+                                frame.Width,
+                                frame.Height,
+                                quantized.Palette,
+                                quantized.ColorCount,
+                                delayCentiseconds,
+                                quantized.TransparentIndex);
+                        }
+                        finally
+                        {
+                            Measure(options.Timer, "gif-lzw", lzwStart);
+                        }
                     }
                 }
             }
@@ -194,4 +267,54 @@ namespace RePKG.Application.Texture
         public byte[] Bytes { get; set; }
         public MipmapFormat Format { get; set; }
     }
+
+    /// <summary>
+    /// 转换过程的阶段计时接收器。
+    /// 阶段名目前固定为："png-encode"、"write"、"gif-quantize"、"gif-lzw"。
+    /// </summary>
+    public interface IConversionStageTimer
+    {
+        void Add(string stage, TimeSpan elapsed);
+    }
+
+#nullable enable
+    /// <summary>
+    /// <see cref="TexToImageConverter.WriteTo(ITex, Stream, TexImageWriteOptions)"/> 的写出选项。
+    /// </summary>
+    public readonly struct TexImageWriteOptions
+    {
+        /// <summary>未显式指定 PNG 压缩等级时使用的等级。</summary>
+        public const int DefaultPngCompressionLevel = 1;
+
+        // 存 level + 1：default(TexImageWriteOptions) 全零 → 0 表示"未设置"，
+        // 而调用方显式传入的 0 仍然是合法的 zlib 等级。
+        private readonly int _pngCompressionLevelPlusOne;
+
+        /// <summary>
+        /// PNG 的 zlib 压缩等级。只接受 0/1/6/9，其他值（以及默认构造）回落为 1。
+        /// </summary>
+        public int PngCompressionLevel
+        {
+            get
+            {
+                var stored = _pngCompressionLevelPlusOne;
+
+                if (stored == 0)
+                    return DefaultPngCompressionLevel;
+
+                var level = stored - 1;
+
+                return IsValidLevel(level) ? level : DefaultPngCompressionLevel;
+            }
+            init => _pngCompressionLevelPlusOne =
+                IsValidLevel(value) ? value + 1 : DefaultPngCompressionLevel + 1;
+        }
+
+        /// <summary>可选的阶段计时接收器。</summary>
+        public IConversionStageTimer? Timer { get; init; }
+
+        private static bool IsValidLevel(int level)
+            => level == 0 || level == 1 || level == 6 || level == 9;
+    }
+#nullable restore
 }

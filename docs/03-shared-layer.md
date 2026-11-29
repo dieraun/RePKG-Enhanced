@@ -47,7 +47,7 @@
 ### 2.3 导出队列（`ExportQueue`）
 
 - 有界 `Channel<WorkItem>`（`QueueCapacity`，`BoundedChannelFullMode.Wait`）→ 生产者（GUI 批量导入）会被反压，不会无限堆任务
-- worker 数 = `Concurrency`（默认 1，可配 1–2 或更高），**每个 worker 同一时刻只持有一个 pkg 的流句柄**
+- worker 数 = `Concurrency`（`ExportOptions` 默认 1；GUI 默认 2 且上限 `max(1, ProcessorCount/2)`），**每个 worker 同一时刻只持有一个 pkg 的流句柄**
 - 每个条目：`WaitIfPausedAsync()`（条目边界暂停）→ 跳过已存在（未 `Overwrite`）→ `SafePath.TryResolve`（失败计 `Skipped` 并记 `entry.unsafe-path`）→ `AtomicFileWriter` + `EntryExtractor.CopyEntry`（1 MiB 块）→ `Commit()`
 - 单条目异常 → `entry.failed` 记录并继续；整包异常 → `FatalError`，其余 job 不受影响
 - 取消：`Control.Cancel()` → 条目边界或复制中（`CopyEntry` 的 `CancellationToken`）生效；未提交的临时文件由 `AtomicFileWriter.Dispose` 清理；已完成条目默认保留；`RollbackOnCancel = true` 时删除本 job 已写文件
@@ -56,6 +56,16 @@
 ### 2.4 JSONL 日志（`JsonlExportLog`）
 
 事件名固定：`package.start` / `entry.ok` / `entry.unsafe-path` / `entry.name-collision` / `entry.canceled` / `entry.failed` / `package.done` / `package.failed`。每行一个 JSON 对象，含 `timestamp`、`level`、`event`、`package`、`entry`、`bytes`（仅非零时写）、`message`。用 `Utf8JsonWriter` + `ArrayBufferWriter<byte>`，`JavaScriptEncoder.UnsafeRelaxedJsonEscaping` 保证中文不被转义；`lock` 保证并发写不撕行。
+
+### 2.5 3.0 增强（选择规则 / TEX 上限 / 分段计时 / 快速模式 / MP4 混流）
+
+- **`EntrySelectionRules`**（`RePKG.Shared/Catalog/EntrySelectionRules.cs`）：`DefaultSelectionMode { Media, All, None }`，`ParseMode` 对空值/未知值回退 `All`；`IsSelectedByDefault` 是 CLI 与 GUI 共用的唯一勾选规则（成品媒体、`materials/**/*.tex`、`sounds/` 下常见音频；`includeMaterialJson` 时加 `materials/**/*.json`）。
+- **`ExportOptions` 新字段**：`DefaultSelection`（默认 `All`）、`IncludeMaterialJson`（默认 `false`）、`MaxTexEntryBytes`（默认 250 MB，`SetTexMaxMegabytes` 归一化到 32–8192）、`PngCompressionLevel`（默认 1，`Validate` 只放行 1/6/9）、`FastMode`、`CollectStats`、`Metrics`。
+- **`TexLimits`**：`DefaultMegabytes = 250`、`MinimumMegabytes = 32`、`MaximumMegabytes = 8192`、环境变量 `REPKG_TEX_MAX_ENTRY_MB`；`0`/负数/无法解析回退 250。
+- **超限降级**：`TexEntryConverter` 把上限传给 TEX 解析器，捕获 `TexEntryLimitException`/`OutOfMemoryException` 后原样写 `.tex`（`ConversionResult.Limit`），队列累加 `ExportSummary.SkippedTexLimit` —— 不计 `Skipped`、不计 `Failed`，因此不影响退出码。
+- **`ExportMetrics`**：`ConversionStage` 十个阶段（open-package/read-index/queue-wait/copy/tex-read/decode/png-encode/gif-quantize/gif-lzw/write），`Interlocked` 累加，`Snapshot()` 产出 `ExportStageTiming(Name, Elapsed, Count)`；`CollectStats` 关闭时零开销。
+- **快速模式**：`FastMode = true` 时不注入转换器（`converter = null`，走阶段 2 的纯复制分支），只报包级进度；CLI 的 `--fast` 同时隐含 `--no-tex-convert`。
+- **`Mp4Composition`**（`RePKG.Shared/Export/Mp4Composition.cs`）：`Mp4CompositionStatus { Composed, Skipped, Failed }`；`TryCompose(string packagePath, string outputDirectory, CancellationToken cancellationToken = default)` 逐包合成并返回 `Mp4CompositionResult`（`Status`/`OutputPath`/`Reason`/`BytesWritten`，以及 `Success`/`Skipped`/`Failed`），`ComposeExported(IEnumerable<ExportJobResult> jobs, CancellationToken cancellationToken = default)` 批量合成并返回 `Mp4CompositionSummary`（`Results`/`Composed`/`Skipped`/`Failed`/`BytesWritten`/`Total`）。判定条件是导出目录顶层恰好 1 个 `.mp4` 且 `sounds/` 下（任意深度）至少 1 个 `.ogg`；目录不存在、无顶层 MP4、顶层 MP4 多于 1 个、无 ogg、缺 `av*.dll`、目标与源同名或已取消都记 `Skipped`。**约定：永不向导出主流程抛异常**——只有参数为 `null` 抛 `ArgumentNullException`，其余异常（原生/IO/解码）全部收敛成 `Failed`，`Reason` 为异常类型名 + message。
 
 ## 3. 编译与测试
 

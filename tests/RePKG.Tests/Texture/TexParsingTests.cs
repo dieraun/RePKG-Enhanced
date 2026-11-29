@@ -72,7 +72,7 @@ namespace RePKG.Tests.Texture
         }
 
         [Fact]
-        public void OversizedMipmapByteCount_ThrowsUnsafeTex()
+        public void OversizedMipmapByteCount_ThrowsTexEntryLimit()
         {
             var bytes = SyntheticTexFactory.CreateRaw(1, 1, new byte[4]);
 
@@ -99,7 +99,10 @@ namespace RePKG.Tests.Texture
 
                 Assert.NotEmpty(bytes);
                 stream.Position = 0;
-                Assert.Throws<UnsafeTexException>(() => TexReader.Default.ReadFrom(stream));
+
+                // 源码把「单条 mipmap 超限」改为 TexEntryLimitException（UnsafeTexException 的子类）；
+                // Assert.Throws 要求精确匹配，这里断言新类型而不是基类。
+                Assert.Throws<TexEntryLimitException>(() => TexReader.Default.ReadFrom(stream));
             }
         }
 

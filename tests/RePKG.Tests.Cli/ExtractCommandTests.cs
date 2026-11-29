@@ -9,6 +9,8 @@ using System.Linq;
 using System.Text;
 using System.Text.Json;
 using RePKG.Cli;
+using RePKG.Shared.Catalog;
+using RePKG.Shared.Settings;
 using RePKG.TestSupport;
 using SkiaSharp;
 using Xunit;
@@ -18,10 +20,15 @@ namespace RePKG.Tests.Cli
     public sealed class ExtractCommandTests : IDisposable
     {
         private readonly string _root;
+        private readonly SettingsStore _settings;
 
         public ExtractCommandTests()
         {
             _root = SyntheticPkgFactory.CreateWorkDirectory("cli-tests");
+            // 2.1.0：extract 会读 settings.json；测试必须钉在临时目录上，不能碰 %APPDATA%。
+            // 预置 defaultSelection=all，保持旧测试"不过滤"的行为预期。
+            _settings = new SettingsStore(Path.Combine(_root, "settings.json"));
+            _settings.Save(new AppSettings { DefaultSelection = DefaultSelectionMode.All });
         }
 
         public void Dispose() => SyntheticPkgFactory.TryDeleteDirectory(_root);
@@ -339,6 +346,123 @@ namespace RePKG.Tests.Cli
             Assert.False(File.Exists(Path.Combine(output, "nomanifest", "manifest.json")));
         }
 
+        [Fact]
+        public void DefaultSelectNoneSkipsFilteredEntries()
+        {
+            var pkg = Path.Combine(_root, "select.pkg");
+            SyntheticPkgFactory.CreateFromFiles(pkg, new Dictionary<string, byte[]>
+            {
+                ["readme.txt"] = Encoding.UTF8.GetBytes("hi")
+            });
+
+            var output = Path.Combine(_root, "out-select");
+            var result = Run("extract", pkg, "-o", output, "--no-log", "--default-select", "none");
+
+            Assert.Equal(0, result.ExitCode);
+            Assert.Empty(Directory.GetFiles(output, "*", SearchOption.AllDirectories));
+        }
+
+        [Fact]
+        public void ExplicitOverridesArePersistedToSettings()
+        {
+            var pkg = Path.Combine(_root, "persist.pkg");
+            SyntheticPkgFactory.CreateFromFiles(pkg, new Dictionary<string, byte[]>
+            {
+                ["a.txt"] = Encoding.UTF8.GetBytes("x")
+            });
+
+            var result = Run(
+                "extract", pkg, "-o", Path.Combine(_root, "out-persist"), "--no-log",
+                "--tex-max-entry-mb", "64", "--png-level", "9", "--default-select", "all");
+
+            Assert.Equal(0, result.ExitCode);
+
+            var saved = _settings.Load();
+            Assert.Equal(64, saved.TexMaxEntryMegabytes);
+            Assert.Equal(9, saved.PngCompressionLevel);
+            Assert.Equal(DefaultSelectionMode.All, saved.DefaultSelection);
+        }
+
+        [Fact]
+        public void StatsPrintsStageTimingTable()
+        {
+            var pkg = Path.Combine(_root, "stats.pkg");
+            SyntheticPkgFactory.CreateFromFiles(pkg, new Dictionary<string, byte[]>
+            {
+                ["a.txt"] = Encoding.UTF8.GetBytes("x")
+            });
+
+            var result = Run(
+                "extract", pkg, "-o", Path.Combine(_root, "out-stats"), "--no-log", "--stats");
+
+            Assert.Equal(0, result.ExitCode);
+            Assert.Contains("分段耗时", result.Output);
+            Assert.Contains("copy", result.Output);
+        }
+
+        [Fact]
+        public void JsonOutputCarriesTexLimitAndStageTimings()
+        {
+            var pkg = Path.Combine(_root, "json.pkg");
+            SyntheticPkgFactory.CreateFromFiles(pkg, new Dictionary<string, byte[]>
+            {
+                ["a.txt"] = Encoding.UTF8.GetBytes("x")
+            });
+
+            var result = Run(
+                "extract", pkg, "-o", Path.Combine(_root, "out-json"), "--no-log", "--json");
+
+            Assert.Equal(0, result.ExitCode);
+
+            using (var document = JsonDocument.Parse(result.Output.Trim()))
+            {
+                var root = document.RootElement;
+
+                Assert.True(root.TryGetProperty("skippedTexLimit", out var texLimit));
+                Assert.Equal(0, texLimit.GetInt32());
+                Assert.True(root.TryGetProperty("stageTimings", out var timings));
+                Assert.Equal(10, timings.GetArrayLength());
+                Assert.True(root.TryGetProperty("isSuccess", out var success));
+                Assert.True(success.GetBoolean());
+            }
+        }
+
+        [Theory]
+        [InlineData("--default-select", "weird")]
+        [InlineData("--tex-max-entry-mb", "-1")]
+        [InlineData("--tex-max-entry-mb", "9000")]
+        [InlineData("--png-level", "2")]
+        public void InvalidNewOptionValuesAreUsageErrors(string option, string value)
+        {
+            var pkg = Path.Combine(_root, "bad-option.pkg");
+            SyntheticPkgFactory.CreateFromFiles(pkg, new Dictionary<string, byte[]>
+            {
+                ["a.txt"] = Encoding.UTF8.GetBytes("x")
+            });
+
+            var result = Run(
+                "extract", pkg, "-o", Path.Combine(_root, "out-bad-option"), option, value);
+
+            Assert.Equal(2, result.ExitCode);
+        }
+
+        [Fact]
+        public void FastModeStillPrintsSummary()
+        {
+            var pkg = Path.Combine(_root, "fast.pkg");
+            SyntheticPkgFactory.CreateFromFiles(pkg, new Dictionary<string, byte[]>
+            {
+                ["a.txt"] = Encoding.UTF8.GetBytes("x")
+            });
+
+            var result = Run(
+                "extract", pkg, "-o", Path.Combine(_root, "out-fast"), "--no-log", "--fast");
+
+            Assert.Equal(0, result.ExitCode);
+            Assert.Contains("汇总", result.Output);
+            Assert.Contains("tex-limit=", result.Output);
+        }
+
         private sealed class RunResult
         {
             public int ExitCode;
@@ -354,7 +478,7 @@ namespace RePKG.Tests.Cli
             var full = new List<string>(args.Length + 2) { "--lang", "zh" };
             full.AddRange(args);
 
-            var exitCode = CliApp.Run(full.ToArray(), writer, error);
+            var exitCode = CliApp.Run(full.ToArray(), writer, error, _settings);
 
             return new RunResult
             {

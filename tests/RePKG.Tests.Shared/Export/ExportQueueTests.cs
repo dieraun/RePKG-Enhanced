@@ -5,6 +5,8 @@ using System.Linq;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
+using RePKG.Core.Texture;
+using RePKG.Shared.Catalog;
 using RePKG.Shared.Export;
 using RePKG.TestSupport;
 using Xunit;
@@ -387,6 +389,201 @@ namespace RePKG.Tests.Shared.Export
             await queue.EnqueueAsync(pkg, _out);
 
             Assert.False(File.Exists(Path.Combine(_out, "manifest.json")));
+        }
+
+        [Fact]
+        public async Task DefaultSelection_Media_ExportsOnlyDefaultSelectedEntries()
+        {
+            var pkg = Pkg("media.pkg");
+            SyntheticPkgFactory.CreateFromFiles(pkg, new Dictionary<string, byte[]>
+            {
+                ["materials/wood.tex"] = new byte[] { 1, 2, 3, 4 },
+                ["textures/raw.tex"] = new byte[] { 5, 6, 7, 8 },
+                ["materials/wood.json"] = Encoding.UTF8.GetBytes("{}"),
+                ["sounds/click.ogg"] = new byte[] { 9, 10 },
+                ["readme.txt"] = Encoding.UTF8.GetBytes("hi")
+            });
+
+            await using var queue = new ExportQueue(Options(o => o.DefaultSelection = DefaultSelectionMode.Media));
+            var result = await queue.EnqueueAsync(pkg, _out);
+
+            Assert.Null(result.FatalError);
+            Assert.Equal(2, result.Succeeded);
+            Assert.Equal(0, result.Skipped);
+            Assert.Equal(0, result.Failed);
+
+            Assert.True(File.Exists(Path.Combine(_out, "materials", "wood.tex")));
+            Assert.True(File.Exists(Path.Combine(_out, "sounds", "click.ogg")));
+            Assert.False(File.Exists(Path.Combine(_out, "textures", "raw.tex")));
+            Assert.False(File.Exists(Path.Combine(_out, "materials", "wood.json")));
+            Assert.False(File.Exists(Path.Combine(_out, "readme.txt")));
+        }
+
+        [Fact]
+        public async Task DefaultSelection_All_ExportsEveryEntry()
+        {
+            var pkg = Pkg("all.pkg");
+            var entries = new Dictionary<string, byte[]>
+            {
+                ["materials/wood.tex"] = new byte[] { 1, 2, 3, 4 },
+                ["textures/raw.tex"] = new byte[] { 5, 6, 7, 8 },
+                ["materials/wood.json"] = Encoding.UTF8.GetBytes("{}"),
+                ["sounds/click.ogg"] = new byte[] { 9, 10 },
+                ["readme.txt"] = Encoding.UTF8.GetBytes("hi")
+            };
+            SyntheticPkgFactory.CreateFromFiles(pkg, entries);
+
+            await using var queue = new ExportQueue(Options(o => o.DefaultSelection = DefaultSelectionMode.All));
+            var result = await queue.EnqueueAsync(pkg, _out);
+
+            Assert.Null(result.FatalError);
+            Assert.Equal(entries.Count, result.Succeeded);
+            Assert.Equal(0, result.Failed);
+
+            foreach (var relative in entries.Keys)
+                Assert.True(File.Exists(Path.Combine(_out, relative)), relative);
+        }
+
+        [Fact]
+        public async Task DefaultSelection_Media_IncludeMaterialJson_AddsMaterialJson()
+        {
+            var pkg = Pkg("media-json.pkg");
+            SyntheticPkgFactory.CreateFromFiles(pkg, new Dictionary<string, byte[]>
+            {
+                ["materials/wood.tex"] = new byte[] { 1, 2, 3, 4 },
+                ["materials/wood.json"] = Encoding.UTF8.GetBytes("{}"),
+                ["textures/raw.tex"] = new byte[] { 5, 6, 7, 8 }
+            });
+
+            await using var queue = new ExportQueue(Options(o =>
+            {
+                o.DefaultSelection = DefaultSelectionMode.Media;
+                o.IncludeMaterialJson = true;
+            }));
+            var result = await queue.EnqueueAsync(pkg, _out);
+
+            Assert.Null(result.FatalError);
+            Assert.Equal(2, result.Succeeded);
+            Assert.Equal(0, result.Failed);
+
+            Assert.True(File.Exists(Path.Combine(_out, "materials", "wood.tex")));
+            Assert.True(File.Exists(Path.Combine(_out, "materials", "wood.json")));
+            Assert.False(File.Exists(Path.Combine(_out, "textures", "raw.tex")));
+        }
+
+        [Fact]
+        public async Task DefaultSelection_None_ExportsNothing()
+        {
+            var pkg = Pkg("none.pkg");
+            SyntheticPkgFactory.CreateFromFiles(pkg, new Dictionary<string, byte[]>
+            {
+                ["materials/wood.tex"] = new byte[] { 1, 2, 3, 4 },
+                ["bin/other.bin"] = new byte[] { 5, 6 }
+            });
+
+            await using var queue = new ExportQueue(Options(o => o.DefaultSelection = DefaultSelectionMode.None));
+            var result = await queue.EnqueueAsync(pkg, _out);
+
+            Assert.Null(result.FatalError);
+            Assert.Equal(0, result.Succeeded);
+            Assert.Equal(0, result.Failed);
+            Assert.False(File.Exists(Path.Combine(_out, "materials", "wood.tex")));
+            Assert.False(File.Exists(Path.Combine(_out, "bin", "other.bin")));
+        }
+
+        [Fact]
+        public async Task TexEntryOverLimit_DegradesToRawTex_AndCountsSkippedTexLimit()
+        {
+            var texBytes = SyntheticTexFactory.CreateRaw(32, 32, new byte[32 * 32 * 4], TexFormat.RGBA8888);
+            Assert.True(texBytes.Length > 1024);
+
+            var pkg = Pkg("overlimit.pkg");
+            SyntheticPkgFactory.CreateFromFiles(pkg, new Dictionary<string, byte[]>
+            {
+                ["materials/big.tex"] = texBytes,
+                ["materials/keep.bin"] = Encoding.UTF8.GetBytes("keep")
+            });
+
+            var queue = new ExportQueue(
+                Options(o =>
+                {
+                    o.MaxTexEntryBytes = 1024;
+                    o.WriteLog = true;
+                }),
+                converter: new TexEntryConverter());
+
+            var result = await queue.EnqueueAsync(pkg, _out);
+            var summary = await queue.CompleteAsync();
+            var logPath = result.LogPath;
+
+            await queue.DisposeAsync();
+
+            Assert.Null(result.FatalError);
+            Assert.Equal(0, result.Failed);
+            Assert.Equal(0, result.Skipped);
+            Assert.Equal(1, result.Succeeded);
+            Assert.Equal(1, result.SkippedTexLimit);
+            Assert.Equal(1, summary.SkippedTexLimit);
+            Assert.Equal(0, summary.Failed);
+            Assert.Equal(1, summary.Succeeded);
+
+            var rawTex = Path.Combine(_out, "materials", "big.tex");
+            Assert.True(File.Exists(rawTex));
+            Assert.Equal(texBytes, File.ReadAllBytes(rawTex));
+            Assert.False(File.Exists(Path.Combine(_out, "materials", "big.png")));
+            Assert.False(File.Exists(Path.Combine(_out, "materials", "big.json")));
+            Assert.True(File.Exists(Path.Combine(_out, "materials", "keep.bin")));
+
+            Assert.NotNull(logPath);
+            var logLines = File.ReadAllLines(logPath!);
+            Assert.Contains(logLines, line => line.Contains("entry.skipped-tex-limit", StringComparison.Ordinal));
+            Assert.Contains(logLines, line => line.Contains("tex-limit=1", StringComparison.Ordinal));
+        }
+
+        [Fact]
+        public async Task CollectStats_False_LeavesMetricsUnused_AndExportSucceeds()
+        {
+            var pkg = Pkg("nostats.pkg");
+            SyntheticPkgFactory.Create(pkg, new[] { new SyntheticPkgFactory.EntrySpec("a.bin", 64 * 1024) });
+
+            var metrics = new ExportMetrics();
+            var options = Options(o =>
+            {
+                o.CollectStats = false;
+                o.Metrics = metrics;
+            });
+
+            await using var queue = new ExportQueue(options);
+            var result = await queue.EnqueueAsync(pkg, _out);
+            var summary = await queue.CompleteAsync();
+
+            Assert.Null(result.FatalError);
+            Assert.Equal(1, result.Succeeded);
+            Assert.Empty(summary.StageTimings);
+            Assert.All(metrics.Snapshot(), t => Assert.Equal(0, t.Count));
+            Assert.All(metrics.Snapshot(), t => Assert.Equal(TimeSpan.Zero, t.Elapsed));
+
+            // 默认构造不会创建计时器
+            Assert.Null(Options().Metrics);
+        }
+
+        [Fact]
+        public async Task CollectStats_True_FillsStageTimings()
+        {
+            var pkg = Pkg("stats.pkg");
+            SyntheticPkgFactory.Create(pkg, new[] { new SyntheticPkgFactory.EntrySpec("a.bin", 256 * 1024) });
+
+            await using var queue = new ExportQueue(Options(o => o.CollectStats = true));
+            var result = await queue.EnqueueAsync(pkg, _out);
+            var summary = await queue.CompleteAsync();
+
+            Assert.Null(result.FatalError);
+            Assert.Equal(1, result.Succeeded);
+            Assert.Equal(10, summary.StageTimings.Count);
+            Assert.Contains(summary.StageTimings, t => t.Name == "open-package" && t.Count >= 1);
+            Assert.Contains(summary.StageTimings, t => t.Name == "read-index" && t.Count >= 1);
+            Assert.Contains(summary.StageTimings, t => t.Name == "copy" && t.Count >= 1 && t.Elapsed > TimeSpan.Zero);
+            Assert.Contains(summary.StageTimings, t => t.Name == "write" && t.Count >= 1);
         }
 
         [Fact]

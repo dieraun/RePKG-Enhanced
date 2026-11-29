@@ -145,3 +145,45 @@
 - **理由**：用户明确要求「纯离线本地运行、不要启动自动联网」，所以能力必须存在但触发点只有两处（关于窗口按钮、`repkg --check-update`）。把 `HttpMessageHandler` 做成可注入，测试才能覆盖「有新版 / 已最新 / 403 / 断网 / 坏 JSON」而完全不联网。
 - **影响**：`SettingsStore` 只存 `language`，不存「上次检查时间」——没有后台轮询也就没有时间戳需求；未认证 GitHub API 限 60 次/小时/IP，失败只提示原因。
 - **状态**：已定（v2.0.0）。
+
+## ADR-025 默认选中规则集中到 `EntrySelectionRules`，默认值保持 `All`
+- **决策**：`RePKG.Shared/Catalog/EntrySelectionRules.cs` 定义 `DefaultSelectionMode { Media, All, None }`、`ParseMode(string?)`、`ToSettingValue` 与 `IsSelectedByDefault(fullPath, mode, includeMaterialJson)`；CLI 的 `--default-select`、GUI 的默认选中下拉、`settings.json` 的 `defaultSelection` 都只经过这一处。**默认值 `All`**；空值、空白或无法识别的值一律回退 `All`。`Media` 勾选成品媒体（`.mp4/.png/.gif/.jpg/.jpeg/.webp`）、`materials/**/*.tex`、`sounds/` 下的 `.ogg/.mp3/.wav/.flac/.aac/.m4a`；`includeMaterialJson` 打开时再加上 `materials/**/*.json`；`models/`、`effects/`、`shaders/` 与 `.frag/.vert/.glsl/.hlsl` 默认不勾。
+- **理由**：2.0 的行为就是「全选」，升级不能悄悄改变导出结果，所以默认必须是 `All`；同时「只要成品贴图/音频」是最高频诉求，必须成为一个显式选项而不是让用户逐条点。规则只写一份，CLI 与 GUI 才不会对同一个包给出两套勾选结果——两处各写一份判定必然漂移。`materials/**/*.json` 单独用 `includeMaterialJson` 控制，是因为它只在二次加工时有用，默认带上只会制造噪音文件。
+- **影响**：导出条目集随勾选变化，`ExportSummary` 的 ok/skipped 计数跟着变；新增条目类型必须登记进 `EntrySelectionRules`，否则 `Media` 会漏掉它。规则只决定**初始勾选**，与筛选（只影响「全选/全不选/反选」的作用域）是两层，不要混在一起。
+- **状态**：已定（v3.0.0）。
+
+## ADR-026 单条 TEX 上限做成可配置，超限降级为导出 `.tex` 而不是失败
+- **决策**：`RePKG.Shared/Export/TexLimits.cs` 定义 `DefaultMegabytes = 250`、`MinimumMegabytes = 32`、`MaximumMegabytes = 8192` 与环境变量 `REPKG_TEX_MAX_ENTRY_MB`；`0`、负数、无法解析的值回退 250，`NormalizeMegabytes` 把生效值夹进 `[32, 8192]`。优先级：`--tex-max-entry-mb` > `REPKG_TEX_MAX_ENTRY_MB` > `settings.json` > 250。`TexEntryConverter` 读 TEX 时把上限交给解析器，捕获 `TexEntryLimitException` / `OutOfMemoryException` 后调用 `ExportRawTex` **原样写出 `.tex`**，返回 `ConversionResult.Limit`；`ExportQueue` 把它累加进 `ExportSummary.SkippedTexLimit`，**不计 `Skipped`、不计 `Failed`**。
+- **理由**：250 MB 是上游常量（防畸形包），不是能力边界；做成可配才能用内存换超大纹理。而「一条超限让整包失败」在批量场景里代价极高——降级成原始 `.tex` 至少保住了数据，而且 `.tex` 本来就是合法产物（`--no-tex-convert` 产出的就是它），信息没有丢失。
+- **影响**：`ExportSummary.IsSuccess` 仍是 `Failed == 0`，所以超限**不改变退出码**；但「导出成功」不再等于「每个 TEX 都变成了 PNG」，文档与 GUI 必须把「超限」单独呈现（CLI 汇总行 `tex-limit=N`、`--json` 的 `skippedTexLimit`、GUI 的「超限 N」chip）。GUI 数值范围 32–8192 MB；CLI 的 `--tex-max-entry-mb` 接受 `0`（回退默认）或正整数，生效值统一经 `TexLimits.NormalizeMegabytes` 归一到 32–8192。
+- **状态**：已定（v3.0.0）。
+
+## ADR-027 PNG 压缩等级可配（`--png-level`）+ 导出分段计时（`--stats`）
+- **决策**：PNG 编码改用 SkiaSharp 的 `SKPngEncoderOptions`，`ExportOptions.PngCompressionLevel` 只接受 `1`/`6`/`9`（**默认 1**），`Validate()` 对非法值回 1；CLI `--png-level`、GUI 下拉（`PngCompressionLevels = { 1, 6, 9 }`）、`settings.json` 的 `pngCompressionLevel` 是同一个值。计时由 `ExportMetrics` 用 `Interlocked` 累加十个阶段（`open-package` / `read-index` / `queue-wait` / `copy` / `tex-read` / `decode` / `png-encode` / `gif-quantize` / `gif-lzw` / `write`），`Snapshot()` 产出 `ExportStageTiming(Name, Elapsed, Count)`；`--stats` 按耗时降序打印分段表，`--json` 附 `stageTimings[]`。
+- **理由**：默认 1 是「先把导出跑完」的取舍——等级 6/9 在大图上能明显压小 PNG，但 CPU 时间成倍增长，而导出是 I/O 与 CPU 混合负载。做成三档而不是自动选择，是因为用户更清楚自己是在「快速看一眼」还是「长期归档」；只开放 1/6/9 这三个真实有区别的档位，避免给出一堆没有可感知差异的中间值。计时必须内建，否则「哪一步慢」只能靠猜；阶段名与 `ConversionStage` 枚举一一对应，CLI 表格与 JSON 不会各自造词。
+- **影响**：`CollectStats` 关闭时转换路径完全不读时钟、不加锁；`--json` 隐式开启收集。PNG 产物体积随等级变化，测试只能断言像素、不能断言字节。
+- **状态**：已定（v3.0.0）。
+
+## ADR-028 DXT 解压按块行并行，低于 256×256 保持串行
+- **决策**：`DXT.DecompressImage` 在 `width * height >= 256 * 256`（`ParallelDecompressMinimumPixels = 65536`）时用 `Parallel.For(0, blockRows, ...)` 按**块行**（每块行 4 行像素，`blockRows = (height + 3) / 4`）并行，每个线程自带 64 字节（`4 * 16`）暂存区；小于阈值走原来的串行循环。
+- **理由**：DXT 解压是纯 CPU 的逐块循环，并且块行之间**没有写冲突**——一个块行只写 `rgba` 里属于自己的那 4 行，所以按块行切分既不需要锁，也不会像按 4×4 块并行那样频繁伪共享邻近像素。阈值存在是因为小图上并行的调度开销会盖过收益。
+- **影响**：`decode` 阶段耗时随核数下降，DXT 路径的峰值内存不变（仍是最终 RGBA buffer + 每线程 64 B）；并行度交给运行时线程池，不额外限流。
+- **状态**：已定（v3.0.0）。
+
+## ADR-029 快速模式：不注入转换器，只报包级进度
+- **决策**：`ExportOptions.FastMode` + CLI `--fast`（隐含 `--no-tex-convert`）+ GUI「快速模式」勾选。开启后转换器为 `null`（走阶段 2 的纯复制分支），进度只按**包**汇报，不再逐条目回调。
+- **理由**：批量搬包时用户要的是「先把数据拿出来」，TEX 转换既慢又占内存；逐条进度在大批量下本身也是跨线程回调开销。做成显式开关而不是默认，是因为默认关掉转换会静默改变产物形态——「快速」必须由用户说出口。
+- **影响**：产物只有原始条目（`.tex` 仍是 `.tex`），失败/超限统计照常。GUI 里快速模式与「TEX 转 PNG·GIF」互斥（`ConvertTex && !FastMode` 才注入 `TexEntryConverter`）；CLI 里 `--fast` 与 `--no-tex-convert` 是同一件事的两种说法。
+- **状态**：已定（v3.0.0）。
+
+## ADR-030 MP4 / ogg 混流：进程内 libav（FFmpeg.LGPL）实现
+- **决策**：引入 `FFmpeg.LGPL` 20261129.1.0（LGPL-3.0-or-later，win-x64 共享库）+ `FFmpeg.AutoGen` 9.0.1.1 + `FFmpeg.AutoGen.Bindings.DynamicallyLoaded` 9.0.1.1，新增 `src/RePKG.Muxing` 做**进程内**混流（不拉起 `ffmpeg.exe`）：`FIF_MP4` 视频轨 H.264 **零转码直通**（`avcodec_parameters_copy` + `av_interleaved_write_frame`），`sounds/*.ogg`（vorbis/opus）解码后重采样并以 AAC 编码（48 kHz / 2 ch / 192 kbps）写入同一 MP4。CLI `--compose-mp4`、GUI「导出后合成 MP4」（`settings.json` 键 `composeMp4`，默认 `false`）触发；AOT 发布实测可行（`repkg.exe` 18,844,160 B，另随包 5 个 `av*.dll`）。
+- **理由**：用户明确选择「引入原生库并完整集成、接受 +122 MB」。H.264 零转码避免画质损失与二次编码耗时；进程内调用不依赖用户机器上的 `ffmpeg.exe`（路径/版本都不需要），并且能在导出队列全部落盘后直接复用每个包已展开的输出目录。
+- **影响**：
+  - 发布目录落盘 5 个 dll：`avcodec-63` 94,983,168 B、`avformat-63` 23,047,168 B、`avutil-61` 3,062,784 B、`swresample-7` 754,688 B、`swscale-10` 2,528,768 B，合计 124.4 MB（相对无混流版本约 +122 MB）。
+  - AutoGen 主版本必须与 avcodec 主版本一致：`9.x` ↔ `63`。
+  - LGPL 动态链接：发布产物需附 LGPL 许可文本；只动态链接、不修改 FFmpeg 源码。
+  - `ExcludeAssets` 不随传递依赖下发：CLI 侧必须**直接** `PackageReference` `FFmpeg.LGPL` 并设 `ExcludeAssets=all`，否则 `-r win-x64` 发布还会多拷 `avfilter-12`（32.4 MB）与 `avdevice-63`（4.95 MB）；只保留上述 5 个最少可用库。
+  - 只处理 `ogg`：`Mp4Composition` 只认 `sounds/` 下的 `.ogg`，`mp3` 音轨跳过（不转码）。
+  - 原生库缺失（`Mp4Composer.IsAvailable == false`）时降级为 `Skipped`，**不失败、不影响导出结果与退出码**；`Mp4Composition` 的公开契约是永不向导出主流程抛异常。
+- **状态**：已采纳（v3.0.0）。验证：`tests/RePKG.Tests.Muxing` 6/6、Shared 210/210、CLI 28/28、GUI 26/26；AOT 发布目录恰好 5 个原生 dll。

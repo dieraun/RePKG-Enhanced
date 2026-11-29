@@ -64,6 +64,7 @@ jobs:
           dotnet test tests\RePKG.Tests.Shared\RePKG.Tests.Shared.csproj -c $env:CONFIGURATION --no-build
           dotnet test tests\RePKG.Tests.Cli\RePKG.Tests.Cli.csproj -c $env:CONFIGURATION --no-build
           dotnet test tests\RePKG.Tests.Gui\RePKG.Tests.Gui.csproj -c $env:CONFIGURATION --no-build
+          dotnet test tests\RePKG.Tests.Muxing\RePKG.Tests.Muxing.csproj -c $env:CONFIGURATION --no-build
 
       - name: 发布 CLI（AOT 单文件）
         run: >
@@ -75,22 +76,35 @@ jobs:
           dotnet publish src\RePKG.Gui\RePKG.Gui.csproj
           -c $env:CONFIGURATION -r $env:RID -o artifacts\gui --nologo
 
-      - name: 校验产物（必须是单个 exe，旁边不许有 DLL）
+      - name: 校验产物（exe + 随包 5 个 libav 原生库）
         shell: pwsh
         run: |
           $ErrorActionPreference = "Stop"
+
+          # Skia / HarfBuzz / ANGLE 由 NativeBootstrap 内嵌进 exe；libav（MP4 合成）无法内嵌，
+          # 必须是 exe 旁边的 5 个共享库。多一个少一个都算打包回归。
+          $avDlls = @(
+            "avcodec-63.dll", "avformat-63.dll", "avutil-61.dll",
+            "swresample-7.dll", "swscale-10.dll"
+          )
 
           foreach ($pair in @(@{ Dir = "artifacts\cli"; Exe = "repkg.exe" },
                               @{ Dir = "artifacts\gui"; Exe = "RePKG-Enhanced.exe" })) {
             $exe = Join-Path $pair.Dir $pair.Exe
             if (-not (Test-Path $exe)) { throw "缺少 $exe" }
 
-            $dlls = Get-ChildItem $pair.Dir -Filter *.dll -ErrorAction SilentlyContinue
-            if ($dlls) { throw "$($pair.Dir) 里还有 DLL：$($dlls.Name -join ', ') —— 原生库没有内嵌成功" }
-
             $size = (Get-Item $exe).Length
             Write-Host "$exe = $size 字节"
             if ($size -lt 5MB) { throw "$exe 太小（$size 字节），原生库大概没打进去" }
+
+            $dlls = @(Get-ChildItem $pair.Dir -Filter *.dll -ErrorAction SilentlyContinue |
+                      Select-Object -ExpandProperty Name | Sort-Object)
+            if ($dlls.Count -ne $avDlls.Count) {
+              throw "$($pair.Dir) 里的 DLL 有 $($dlls.Count) 个：$($dlls -join ', ') —— 只应有 5 个 libav 原生库"
+            }
+            foreach ($name in $avDlls) {
+              if ($dlls -notcontains $name) { throw "$($pair.Dir) 缺少 $name" }
+            }
           }
 
       - name: 冒烟测试 CLI
@@ -100,17 +114,32 @@ jobs:
           .\artifacts\cli\repkg.exe --version
           if ($LASTEXITCODE -ne 0) { throw "repkg --version 退出码 $LASTEXITCODE" }
 
-      - name: 重命名产物
+      - name: 重命名产物并打包（exe + 5 个 libav 原生库）
         shell: pwsh
         run: |
+          $ErrorActionPreference = "Stop"
+
           Copy-Item artifacts\cli\repkg.exe "artifacts\repkg-win-x64.exe" -Force
           Copy-Item artifacts\gui\RePKG-Enhanced.exe "artifacts\RePKG-Enhanced-win-x64.exe" -Force
-          Get-ChildItem artifacts -Filter *.exe | Select-Object Name, Length
+
+          $stage = "artifacts\stage"
+          foreach ($pair in @(
+              @{ Src = "artifacts\cli"; Exe = "repkg.exe";          Zip = "artifacts\repkg-win-x64.zip" },
+              @{ Src = "artifacts\gui"; Exe = "RePKG-Enhanced.exe"; Zip = "artifacts\RePKG-Enhanced-win-x64.zip" })) {
+            Remove-Item $stage -Recurse -Force -ErrorAction SilentlyContinue
+            New-Item -ItemType Directory -Path $stage | Out-Null
+            Copy-Item (Join-Path $pair.Src $pair.Exe) $stage
+            Get-ChildItem $pair.Src -Filter *.dll | Copy-Item -Destination $stage
+            Compress-Archive -Path "$stage\*" -DestinationPath $pair.Zip -Force
+          }
+          Remove-Item $stage -Recurse -Force
+
+          Get-ChildItem artifacts -File | Select-Object Name, Length
 
       - name: 计算校验和
         shell: pwsh
         run: |
-          Get-ChildItem artifacts -Filter *.exe | ForEach-Object {
+          Get-ChildItem artifacts -File | Where-Object { $_.Extension -in ".exe", ".zip" } | ForEach-Object {
             $hash = (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower()
             "$hash  $($_.Name)" | Out-File artifacts\SHA256SUMS.txt -Append -Encoding utf8
           }
@@ -123,6 +152,8 @@ jobs:
           path: |
             artifacts/repkg-win-x64.exe
             artifacts/RePKG-Enhanced-win-x64.exe
+            artifacts/repkg-win-x64.zip
+            artifacts/RePKG-Enhanced-win-x64.zip
             artifacts/SHA256SUMS.txt
           if-no-files-found: error
 
@@ -141,19 +172,25 @@ jobs:
           Write-Host "Release tag = $tag"
 
           $notes = @'
-          Windows x64 原生单文件（NativeAOT）。
+          Windows x64 原生程序（NativeAOT）。
 
-          - repkg-win-x64.exe：命令行版
-          - RePKG-Enhanced-win-x64.exe：图形界面版
+          - repkg-win-x64.zip：命令行版（repkg.exe + 5 个 libav 原生库）**推荐下载**
+          - RePKG-Enhanced-win-x64.zip：图形界面版（RePKG-Enhanced.exe + 5 个 libav 原生库）
+          - repkg-win-x64.exe / RePKG-Enhanced-win-x64.exe：单独的 exe，解压即用；
+            缺少旁边的 libav DLL 时仍可导出/转 TEX，只是 --compose-mp4 / “导出后合成 MP4” 会被跳过
 
-          两个 exe 都是自包含单文件：SkiaSharp / HarfBuzz / ANGLE 原生库内嵌在 exe 内，
-          首次运行自解压到 %LOCALAPPDATA%\RePKG-Enhanced\native\<版本>。
+          SkiaSharp / HarfBuzz / ANGLE 内嵌在 exe 内（首次运行自解压到
+          %LOCALAPPDATA%\RePKG-Enhanced\native\<版本>）。libav（avcodec-63、avformat-63、
+          avutil-61、swresample-7、swscale-10，约 124 MB）是 LGPL 动态链接的共享库，
+          必须与 exe 放在同一目录，不能内嵌进单文件。
           校验和见 SHA256SUMS.txt。
           '@
 
           $files = @(
             "artifacts\repkg-win-x64.exe",
             "artifacts\RePKG-Enhanced-win-x64.exe",
+            "artifacts\repkg-win-x64.zip",
+            "artifacts\RePKG-Enhanced-win-x64.zip",
             "artifacts\SHA256SUMS.txt"
           )
 

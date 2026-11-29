@@ -50,6 +50,41 @@ namespace RePKG.Shared.Export
         /// <summary>是否在每个包的输出目录写一份 <c>manifest.json</c> 资源清单。</summary>
         public bool WriteManifest { get; set; }
 
+        /// <summary>
+        /// 单条 TEX 转换上限（字节）。语义是"单条条目原始数据字节上限"，不是总内存，也不是整包体积。
+        /// 命中上限的条目跳过转换、原样导出 .tex，并单独计入"超限"。
+        /// </summary>
+        public long MaxTexEntryBytes { get; set; } = TexLimits.BytesFromMegabytes(TexLimits.DefaultMegabytes);
+
+        /// <summary>PNG zlib 压缩等级：1（快）/ 6 / 9（小）。像素结果一致，只影响速度与体积。</summary>
+        public int PngCompressionLevel { get; set; } = 1;
+
+        /// <summary>是否收集分段计时（--stats）。关闭时转换路径不做任何计时。</summary>
+        public bool CollectStats { get; set; }
+
+        /// <summary>
+        /// 快速模式：不逐条目汇报进度（只保留包级进度与吞吐），配合 GUI 的"关闭预览、关闭 TEX 转换"使用。
+        /// </summary>
+        /// <summary>载入包时的默认选中模式（media/all/none）；All 表示不额外过滤。</summary>
+        public RePKG.Shared.Catalog.DefaultSelectionMode DefaultSelection { get; set; } = RePKG.Shared.Catalog.DefaultSelectionMode.All;
+
+        /// <summary>默认选中模式下是否把 materials/**/*.json 一并选中。</summary>
+        public bool IncludeMaterialJson { get; set; }
+
+        public bool FastMode { get; set; }
+
+        /// <summary>分段计时器；<see cref="CollectStats"/> 为 true 且为 null 时由队列创建。</summary>
+        public ExportMetrics? Metrics { get; set; }
+
+        /// <summary>把 MB 输入写进 <see cref="MaxTexEntryBytes"/>（自动归一化到 32~8192，0 回退默认）。</summary>
+        public void SetTexMaxMegabytes(int megabytes)
+        {
+            MaxTexEntryBytes = TexLimits.BytesFromMegabytes(megabytes);
+        }
+
+        /// <summary>当前上限换算回 MB（界面显示用）。</summary>
+        public int TexMaxMegabytes => TexLimits.MegabytesFromBytes(MaxTexEntryBytes);
+
         public void Validate()
         {
             if (string.IsNullOrWhiteSpace(OutputDirectory))
@@ -68,6 +103,12 @@ namespace RePKG.Shared.Export
                     CopyBufferSize,
                     $"缓冲区不得小于 {RePKG.Application.Constants.MinimumCopyBufferSize} 字节");
             }
+
+            if (MaxTexEntryBytes <= 0)
+                MaxTexEntryBytes = TexLimits.BytesFromMegabytes(TexLimits.DefaultMegabytes);
+
+            if (PngCompressionLevel is not (0 or 1 or 6 or 9))
+                PngCompressionLevel = 1;
         }
     }
 

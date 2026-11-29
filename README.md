@@ -87,7 +87,7 @@ Working set is printed but never asserted — on a 7.9 GB machine it is perturbe
 | Any image container format (`FIF_PNG` etc.) | as-is | Bytes are passed straight through |
 | Every TEX | `.json` | Wallpaper Engine texture metadata (`format`, flags, GIF sequence info) |
 
-`--no-tex-convert` disables conversion and exports the raw `.tex` — **use it for very large entries**: TEX conversion has to buffer that entry in memory (250 MB per-entry cap), while the pure streaming path has no such limit.
+`--no-tex-convert` disables conversion and exports the raw `.tex` — **use it for very large entries**: TEX conversion has to buffer that entry in memory (a per-entry cap of **250 MB by default, configurable** via `--tex-max-entry-mb` or the GUI; an entry over the cap is written out as the original `.tex` and counted as over-limit instead of failing), while the pure streaming path has no such limit.
 
 ### 4. GUI (Avalonia 12)
 - Load one or many packages, or drag and drop them; three panes: packages, entries, preview.
@@ -108,8 +108,8 @@ Working set is printed but never asserted — on a 7.9 GB machine it is perturbe
 
 ![About window](docs/images/about-en.png)
 
-### 6. Single file, zero dependencies
-`repkg.exe` (~14 MiB) and `RePKG-Enhanced.exe` (~35 MiB) are **NativeAOT single files**: the .NET runtime plus the SkiaSharp / HarfBuzz / ANGLE native libraries are all embedded, so they just run — no .NET installation on the target machine.
+### 6. NativeAOT executables, no .NET installation needed
+`repkg.exe` (~18 MiB) and `RePKG-Enhanced.exe` (~40 MiB) are **NativeAOT executables**: the .NET runtime plus the SkiaSharp / HarfBuzz / ANGLE native libraries are embedded, so they just run — no .NET installation on the target machine. The only files that stay next to the exe are the five libav DLLs (`avcodec` / `avformat` / `avutil` / `swresample` / `swscale`, ~124 MB in total), and **only MP4 composition** uses them; without them export and TEX conversion still work, and composition degrades to "skipped".
 
 ---
 
@@ -119,9 +119,13 @@ Grab the latest Windows x64 build from [Releases](https://github.com/dieraun/ReP
 
 | File | Description |
 |---|---|
-| `RePKG-Enhanced-win-x64.exe` | Graphical version (~35 MiB) |
-| `repkg-win-x64.exe` | Command-line version (~14 MiB) |
-| `SHA256SUMS.txt` | SHA-256 of both executables |
+| `RePKG-Enhanced-win-x64.zip` | Graphical version — **recommended**: the exe + the 5 libav DLLs |
+| `repkg-win-x64.zip` | Command-line version — **recommended**: the exe + the 5 libav DLLs |
+| `RePKG-Enhanced-win-x64.exe` | Bare GUI exe (~40 MiB); put the 5 `av*.dll` next to it if you want MP4 composition |
+| `repkg-win-x64.exe` | Bare CLI exe (~18 MiB); put the 5 `av*.dll` next to it if you want MP4 composition |
+| `SHA256SUMS.txt` | SHA-256 of the four files above |
+
+> **Prefer the `.zip`.** A bare `.exe` still exports packages and converts TEX, but `--compose-mp4` / "Compose MP4 after export" is skipped unless the 5 libav DLLs sit next to it.
 
 > **Windows will warn you once — that is expected.** See [Notes and known limitations](#notes-and-known-limitations).
 
@@ -138,6 +142,12 @@ repkg extract D:\workshop -r -o out -e tex,png
 
 # Very large package: raw entries only, no TEX conversion (pure streaming, flat memory)
 repkg extract huge.pkg --no-tex-convert -o out
+
+# Pre-tick only the finished media (mp4/png/gif, .tex, sounds) and raise the .tex ceiling
+repkg extract D:\workshop -r -o out --default-select media --tex-max-entry-mb 512
+
+# Fast mode (no TEX conversion) with per-stage timings; --json also prints a summary object
+repkg extract huge.pkg -o out --fast --stats --json
 
 # One subdirectory per package named after project.json's title, copy project.json, write a manifest
 repkg extract D:\workshop -r -n -c --manifest
@@ -164,12 +174,23 @@ Common options:
 | `-n, --usename` | Use `project.json`'s `title` as the output subdirectory name |
 | `-c, --copyproject` | Also write `project.json` |
 | `--no-tex-convert` | Export `.tex` untouched instead of converting |
+| `--default-select <all\|media\|none>` | Which entries are pre-selected: all / media only / none (default `all`) |
+| `--fast` | Fast mode: implies `--no-tex-convert`, package-level progress only |
 | `--overwrite` / `--no-log` / `--manifest` | Overwrite existing files / skip the log / write a resource manifest |
 | `--concurrency <n>` / `--queue-capacity <n>` | Packages processed at once (default 1) / queue limit (default 64) |
 | `--lang <zh\|en>` | Output language for this run (overrides `REPKG_LANG` and `settings.json`) |
+| `--tex-max-entry-mb <n>` | Per-entry `.tex` ceiling in MB, 32–8192 (default 250); `0` falls back to the default |
+| `--png-level <1\|6\|9>` | PNG compression level (default from `settings.json`, i.e. `1`) |
+| `--stats` | Print a per-stage timing table after the export |
+| `--json` | Machine-readable output: `info`, and for `extract` one summary object on stdout |
+| `--compose-mp4` | After export, mux the package's single top-level MP4 with `sounds/*.ogg` into one MP4 (needs the `av*.dll` next to the exe) |
 | `--check-update` | Ask GitHub for the latest release (the **only** command that uses the network) |
 
 **Exit codes**: `0` all succeeded · `1` some items failed · `2` usage error · `130` interrupted by the user.
+
+> **3.0 precedence and persistence**: the TEX ceiling resolves as `--tex-max-entry-mb` → `REPKG_TEX_MAX_ENTRY_MB` → `settings.json` → 250 MB. An explicitly passed `--default-select`, `--tex-max-entry-mb` or `--png-level` is written back to `settings.json` for the next run. `--json` on `extract` prints a single object (`packages`, `succeeded`, `skipped`, `failed`, `canceled`, `skippedTexLimit`, `bytesWritten`, `durationSeconds`, `isSuccess`, `stageTimings[]`, `errors[]`) and turns stage timing on.
+
+> **MP4 composition (3.0)**: `--compose-mp4` (GUI: "Compose MP4 after export") runs in-process through libav — no `ffmpeg.exe` is spawned. The H.264 video track is copied without re-encoding (`avcodec_parameters_copy` + `av_interleaved_write_frame`); every `sounds/*.ogg` is decoded and AAC-encoded at 48 kHz / 2 ch / 192 kbps. It fires only when the package's output directory has exactly one top-level `.mp4` and at least one `.ogg`; results are reported as composed / skipped / failed, and a failure never changes the export result or the exit code. The native libraries are LGPL-3.0-or-later, dynamically linked (~124 MB, 5 `av*.dll`); when they are missing, composition degrades to "skipped".
 
 > **Deliberate differences from the original CLI**: in batch mode each package is exported into its own subdirectory (the original flattened everything into one directory, so same-named entries overwrote each other); the `interactive` sub-command is not provided. Both are stated in `--help`.
 
@@ -194,9 +215,9 @@ out\
 1. Double-click `RePKG-Enhanced.exe` (the first start extracts the native libraries — see the notes).
 2. Use "Add pkg" / "Add folder", or simply drop `.pkg` files onto the window.
    The **Language** menu (System / 简体中文 / English) switches the whole interface instantly, and **About** carries version info plus the manual update check.
-3. Tick entries in the middle pane as needed; the filter at the top right narrows it to images/text/videos, and the right pane previews the selection live.
-4. Choose an output directory → tick the options (recursive subdirectories / overwrite / TEX to PNG·GIF / write .json metadata / write manifest / concurrency) → "开始导出".
-5. While exporting you can pause, resume or cancel; the progress bar and status line show the current package, current entry, cumulative bytes and failure count.
+3. Tick entries in the middle pane as needed; the filter at the top right narrows it to images/text/videos, and the right pane previews the selection live. **Select all / none / invert** only touch the entries visible under the current filter, and the package-level box is a tri-state all/none switch.
+4. Choose an output directory → tick the options (recursive subdirectories / overwrite / TEX to PNG·GIF / material JSON next to textures / compose MP4 after export / write manifest), pick a **default selection** (all / media only / none), and use the **Performance** group — export concurrency (default 2, capped at `max(1, ProcessorCount/2)`), per-entry TEX limit (32–8192 MB) and PNG level (1/6/9) → "开始导出".
+5. While exporting you can pause, resume or cancel; the progress bar and status line show the current package, current entry, cumulative bytes and failure count. Entries over the TEX limit show up as a separate **"over limit"** chip (not a failure), failures appear as a **non-modal toast**, **fast mode** skips TEX conversion and reports package-level progress only, and the left/right pane widths are remembered.
 
 ---
 
@@ -220,20 +241,20 @@ dotnet test tests\RePKG.Tests.BigFiles -c Release
 
 Current test size: `RePKG.Tests` 40 + `RePKG.Tests.Shared` 113 + `RePKG.Tests.Cli` 19 + `RePKG.Tests.Gui` 26 = **198 unit/integration tests**, plus 2 large-file gates.
 
-### Publishing (Windows x64, NativeAOT single file)
+### Publishing (Windows x64, NativeAOT)
 
 ```powershell
 dotnet publish src\RePKG.Cli\RePKG.Cli.csproj -c Release -r win-x64 -o artifacts\cli
 dotnet publish src\RePKG.Gui\RePKG.Gui.csproj -c Release -r win-x64 -o artifacts\gui
 ```
 
-Pushing a `v*` tag triggers [release.yml](.github/workflows/release.yml): on `windows-latest` it restores → builds → runs the four test suites → publishes with AOT → verifies that **no DLL is left in the output directory** → uploads both executables and `SHA256SUMS.txt` to the release.
+Pushing a `v*` tag triggers [release.yml](.github/workflows/release.yml): on `windows-latest` it restores → builds → runs the five test suites (including `RePKG.Tests.Muxing`) → publishes with AOT → verifies that each output directory contains **exactly the 5 expected libav DLLs** → zips each exe together with those DLLs → uploads the two exes, the two zips and `SHA256SUMS.txt` to the release.
 
 ### Why not `PublishSingleFile`
 
 `PublishAot` and `PublishSingleFile` **cannot be combined** on .NET 10 ([dotnet/runtime#117986](https://github.com/dotnet/runtime/discussions/117986): the native DLLs still end up next to the exe), and .NET 10 also removed the behaviour where a single-file app searches its own directory for native libraries.
 
-So this project takes a different route: `libSkiaSharp.dll` / `libHarfBuzzSharp.dll` / `av_libglesv2.dll` are compiled into the exe as `EmbeddedResource`s; at startup `NativeBootstrap` extracts them to `%LOCALAPPDATA%` and **pre-loads** them with `NativeLibrary.Load`. Afterwards SkiaSharp's bare-name `DllImport("libSkiaSharp")` resolves to the already-loaded module — nothing else needs to change.
+So this project takes a different route: `libSkiaSharp.dll` / `libHarfBuzzSharp.dll` / `av_libglesv2.dll` are compiled into the exe as `EmbeddedResource`s; at startup `NativeBootstrap` extracts them to `%LOCALAPPDATA%` and **pre-loads** them with `NativeLibrary.Load`. Afterwards SkiaSharp's bare-name `DllImport("libSkiaSharp")` resolves to the already-loaded module — nothing else needs to change. The five libav DLLs are a different story: `FFmpeg.AutoGen` loads them at runtime through P/Invoke, so they cannot be embedded and ship next to the exe — only MP4 composition needs them.
 
 > War story: in MSBuild this target must hang off `BeforeTargets="SplitResourcesByCulture"`. Hooking before `PrepareResourceNames` is **already too late** — `SplitResourcesByCulture` is a dependency of it and snapshots `@(EmbeddedResource)` first, so the resource is silently dropped (symptom: a 31 KB `repkg.dll`). Details in [docs/06-publish-and-ci.md](docs/06-publish-and-ci.md).
 
@@ -274,15 +295,17 @@ DXT1/3/5 decoding is the managed implementation that shipped with upstream RePKG
 2. **The first start self-extracts the native libraries.**
    SkiaSharp / HarfBuzz / ANGLE are embedded as resources and extracted to `%LOCALAPPDATA%\RePKG-Enhanced\native\<version>\` on first run (about 11.6 MB for the CLI, 19 MB for the GUI). Subsequent starts reuse them with no extra cost. **Upgrading extracts into a new version directory and the old one is not cleaned up automatically** — delete it by hand if you like.
 3. **Only Windows x64 binaries are published.** The code itself stays cross-platform (the `Core/Application/Shared` layers and the GUI all build and run on Linux/macOS), but the current release pipeline covers Windows x64 only.
-4. **TEX conversion needs the whole entry in memory.** A single mipmap is capped at 250 MB (an upstream constraint that guards against malformed packages). For very large entries use `--no-tex-convert` for the pure streaming path, where memory stays flat.
+4. **TEX conversion needs the whole entry in memory, but the ceiling is configurable.** A single mipmap is capped at **250 MB by default**; `--tex-max-entry-mb` (or the GUI per-entry TEX limit, 32–8192 MB) changes it. An entry over the ceiling is **no longer a failure**: it is written out as the original `.tex` and reported as over-limit (CLI summary `tex-limit=N`, JSON `skippedTexLimit`, a separate GUI chip). For very large entries `--no-tex-convert` still gives the pure streaming path, where memory stays flat.
 5. **Animated GIF output is lossy**: at most 255 colours plus one transparent index (the trade-off of the self-written quantiser), and only raw mipmap formats are supported — same as upstream.
 6. **The in-package path limit was raised from 255 to 1024 bytes** (the original silently truncated longer paths). If you depended on the old "truncate but still export" behaviour, you will see a difference.
-7. **A `.pdb` is produced** by AOT compilation; it is not distributed with releases (only the executables and the checksum file are attached).
+7. **A `.pdb` is produced** by AOT compilation; it is not distributed with releases (only the two executables, the two zips and the checksum file are attached).
 8. **Not supported**: cloud sync, online workshop downloads, **writing back / repacking** a pkg, and the `interactive` mode.
 9. **No end-to-end regression against real workshop packages** — the test packages are synthetic (covering malformed, truncated, path-traversal and very large entries). If a specific package fails to parse, an issue with the output of `repkg info` is the fastest way to get it looked at.
 10. **The language follows the system on first start, not the installer.** Detection uses the Windows UI language (falling back to `LANG` on Unix); if it guesses wrong, pick the language in the **Language** menu (GUI) or pass `--lang` (CLI) — the choice is saved.
 11. **The update check is manual and online-only on demand.** Nothing is downloaded or installed: the About window (or `repkg --check-update`) performs one HTTPS request to the GitHub releases API and shows the result. Offline, it simply reports that it could not reach GitHub.
-12. **`settings.json` lives in `%APPDATA%\RePKG-Enhanced\`** and holds a single field (`language`). Delete the file to fall back to "follow the system".
+12. **`settings.json` lives in `%APPDATA%\RePKG-Enhanced\`** and holds the language, the default selection, `includeMaterialJson`, the TEX ceiling, concurrency, copy buffer size, PNG level, fast mode and the pane widths. Delete the file to fall back to the defaults (language: follow the system).
+13. **MP4 composition only handles ogg audio tracks.** The H.264 video track is passed through untouched, but `sounds/` audio must be `.ogg` (vorbis/opus); `.mp3` tracks are skipped rather than transcoded.
+14. **The publish directory must carry 5 `av*.dll` files** (`avcodec-63`, `avformat-63`, `avutil-61`, `swresample-7`, `swscale-10`, ~124 MB in total). Keep them next to the exe; without them MP4 composition degrades to "skipped" and everything else keeps working.
 
 ---
 
@@ -306,6 +329,6 @@ DXT1/3/5 decoding is the managed implementation that shipped with upstream RePKG
 | [Stage 3: Shared layer](docs/03-shared-layer.md) | Export queue, atomic writes, path-traversal defence, JSONL log |
 | [Stage 4: TEX stack and CLI](docs/04-cli-and-textures.md) | SkiaSharp migration, self-written GIF encoder, CLI semantics |
 | [Stage 5: GUI and manifest](docs/05-gui.md) | Avalonia 12 UI, headless rendering tests, manifest |
-| [Stage 6: publishing and CI](docs/06-publish-and-ci.md) | AOT single-file approach, embedded native libraries, release pipeline |
+| [Stage 6: publishing and CI](docs/06-publish-and-ci.md) | AOT approach, embedded SkiaSharp/HarfBuzz/ANGLE, 5 libav DLLs next to the exe, release pipeline |
 | [Stage 7: v2.0.0 — i18n and update check](docs/07-i18n-and-updates.md) | Runtime language switching, settings persistence, offline-first update check |
-| [Decision records](docs/DECISIONS.md) | 24 ADRs: the "why not that" behind every choice |
+| [Decision records](docs/DECISIONS.md) | 30 ADRs: the "why not that" behind every choice |

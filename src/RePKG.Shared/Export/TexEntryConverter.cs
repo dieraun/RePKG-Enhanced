@@ -1,10 +1,13 @@
 // 基于 notscuffed/RePKG (MIT) 二次修改 —— 新增文件（RePKG-Enhanced）
 // 改动点：原版在 Extract.cs 里直接 File.ReadAllBytes + ImageSharp 转码并写盘；
 //         这里把 TEX 转换收敛为一个 IEntryConverter，由导出队列统一调度与原子写入。
+//         新增：单条上限命中/OOM 时降级为原样导出 .tex（记 skipped-tex-limit），不再让整批失败。
 
 using System;
+using System.Diagnostics;
 using System.IO;
 using System.Threading;
+using RePKG.Application.Exceptions;
 using RePKG.Application.Package;
 using RePKG.Application.Texture;
 using RePKG.Core.Package;
@@ -16,8 +19,9 @@ namespace RePKG.Shared.Export
     /// <summary>
     /// 把 pkg 里的 .tex 条目转成 png/gif/mp4，并可选写出同名 .json 元信息。
     ///
-    /// 内存说明：TEX 解码必须把 mipmap 字节读入内存（LZ4/DXT 解压后可能进一步放大，单条上限 250 MB），
-    /// 这是格式本身决定的；非 TEX 条目仍然全程流式。因此"1 GB 单条目"验收只走原始导出。
+    /// 内存说明：TEX 解码必须把 mipmap 字节读入内存（LZ4/DXT 解压后可能进一步放大），
+    /// 上限由 <see cref="ExportOptions.MaxTexEntryBytes"/> 给出（默认 250 MB，可配置 32~8192 MB）；
+    /// 超过上限时不做转换，改为原样导出 .tex。非 TEX 条目仍然全程流式。
     /// </summary>
     public sealed class TexEntryConverter : IEntryConverter
     {
@@ -49,10 +53,37 @@ namespace RePKG.Shared.Export
 
             cancellationToken.ThrowIfCancellationRequested();
 
-            ITex tex;
+            var maxBytes = options.MaxTexEntryBytes > 0
+                ? options.MaxTexEntryBytes
+                : TexLimits.BytesFromMegabytes(TexLimits.DefaultMegabytes);
+            var timer = options.CollectStats ? options.Metrics as IConversionStageTimer : null;
+            var writeOptions = new TexImageWriteOptions
+            {
+                PngCompressionLevel = options.PngCompressionLevel,
+                Timer = timer
+            };
 
-            using (var stream = source.OpenEntry(entry))
-                tex = TexReader.Default.ReadFrom(stream, leaveOpen: false);
+            ITex tex;
+            var readWatch = Stopwatch.StartNew();
+
+            try
+            {
+                using (var stream = source.OpenEntry(entry))
+                    tex = TexReader.Create(maxBytes, decompressMipmaps: true).ReadFrom(stream, leaveOpen: false);
+            }
+            catch (TexEntryLimitException)
+            {
+                return ExportRawTex(source, entry, targetPath, options, cancellationToken);
+            }
+            catch (OutOfMemoryException)
+            {
+                // 内存不足也按"超限"处理：导出原始 .tex，不中断整批
+                return ExportRawTex(source, entry, targetPath, options, cancellationToken);
+            }
+            finally
+            {
+                timer?.Add("tex-read", readWatch.Elapsed);
+            }
 
             cancellationToken.ThrowIfCancellationRequested();
 
@@ -65,12 +96,13 @@ namespace RePKG.Shared.Export
                 return ConversionResult.Skip;
 
             long bytesWritten;
+            var writeWatch = Stopwatch.StartNew();
 
             using (var writer = AtomicFileWriter.Create(imagePath))
             {
                 try
                 {
-                    _imageConverter.WriteTo(tex, writer.Stream);
+                    _imageConverter.WriteTo(tex, writer.Stream, writeOptions);
                 }
                 catch
                 {
@@ -82,10 +114,53 @@ namespace RePKG.Shared.Export
                 bytesWritten = writer.BytesWritten;
             }
 
+            timer?.Add("write", writeWatch.Elapsed);
+
             if (options.WriteTexInfo)
                 WriteJsonInfo(tex, jsonPath, options);
 
             return new ConversionResult(imagePath, bytesWritten);
+        }
+
+        /// <summary>超过单条上限（或 OOM）时的降级：原样导出 .tex，标记为 SkippedByLimit。</summary>
+        private static ConversionResult ExportRawTex(
+            PackageFileSource source,
+            PackageEntry entry,
+            string targetPath,
+            ExportOptions options,
+            CancellationToken cancellationToken)
+        {
+            var rawPath = targetPath.EndsWith(TexExtension, StringComparison.OrdinalIgnoreCase)
+                ? targetPath
+                : Path.ChangeExtension(targetPath, TexExtension);
+
+            if (!options.Overwrite && File.Exists(rawPath))
+                return ConversionResult.Skip;
+
+            long written;
+
+            using (var writer = AtomicFileWriter.Create(rawPath))
+            {
+                try
+                {
+                    written = EntryExtractor.CopyEntry(
+                        source,
+                        entry,
+                        writer.Stream,
+                        options.CopyBufferSize,
+                        null,
+                        cancellationToken);
+
+                    writer.Commit();
+                }
+                catch
+                {
+                    writer.Abort();
+                    throw;
+                }
+            }
+
+            return ConversionResult.Limit(rawPath, written);
         }
 
         /// <summary>转换独立的 .tex 文件（`repkg tex` 子命令用），返回主输出路径。</summary>
@@ -96,13 +171,31 @@ namespace RePKG.Shared.Export
             CancellationToken cancellationToken = default)
         {
             if (texPath == null) throw new ArgumentNullException(nameof(texPath));
+            if (options == null) throw new ArgumentNullException(nameof(options));
 
             cancellationToken.ThrowIfCancellationRequested();
 
+            var maxBytes = options.MaxTexEntryBytes > 0
+                ? options.MaxTexEntryBytes
+                : TexLimits.BytesFromMegabytes(TexLimits.DefaultMegabytes);
+            var writeOptions = new TexImageWriteOptions
+            {
+                PngCompressionLevel = options.PngCompressionLevel,
+                Timer = options.CollectStats ? options.Metrics as IConversionStageTimer : null
+            };
+
             ITex tex;
 
-            using (var stream = new FileStream(texPath, FileMode.Open, FileAccess.Read, FileShare.Read))
-                tex = TexReader.Default.ReadFrom(stream, leaveOpen: false);
+            try
+            {
+                using (var stream = new FileStream(texPath, FileMode.Open, FileAccess.Read, FileShare.Read))
+                    tex = TexReader.Create(maxBytes, decompressMipmaps: true).ReadFrom(stream, leaveOpen: false);
+            }
+            catch (TexEntryLimitException)
+            {
+                // 单文件模式下没有"原样导出"的语义，直接跳过并让上层记 skipped-tex-limit
+                return ConversionResult.Limit(texPath, 0);
+            }
 
             var format = _imageConverter.GetConvertedFormat(tex);
             var imagePath = Path.ChangeExtension(targetPath, "." + format.GetFileExtension());
@@ -117,7 +210,7 @@ namespace RePKG.Shared.Export
             {
                 try
                 {
-                    _imageConverter.WriteTo(tex, writer.Stream);
+                    _imageConverter.WriteTo(tex, writer.Stream, writeOptions);
                 }
                 catch
                 {

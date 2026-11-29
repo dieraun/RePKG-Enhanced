@@ -58,6 +58,24 @@ namespace RePKG.Cli
 
         public int? QueueCapacity { get; set; }
 
+        /// <summary>默认条目筛选模式（media|all|none）；null 表示未显式指定。</summary>
+        public string? DefaultSelection { get; set; }
+
+        /// <summary>单个 .tex 条目大小上限（MB）；null 表示未显式指定，0 表示回退默认。</summary>
+        public int? TexMaxEntryMb { get; set; }
+
+        /// <summary>PNG 压缩等级（1|6|9）；null 表示跟随设置。</summary>
+        public int? PngLevel { get; set; }
+
+        /// <summary>导出结束后打印分段计时表（<c>--stats</c>）。</summary>
+        public bool Stats { get; set; }
+
+        /// <summary>快速模式：等价于 --no-tex-convert + 不逐条进度 + FastMode（<c>--fast</c>）。</summary>
+        public bool Fast { get; set; }
+
+        /// <summary>导出后把包内唯一顶层 MP4 与 sounds 下的 ogg 混成 MP4（<c>--compose-mp4</c>）。</summary>
+        public bool ComposeMp4 { get; set; }
+
         public bool Verbose { get; set; }
 
         /// <summary>只检查更新，不做任何导出（<c>--check-update</c>）。</summary>

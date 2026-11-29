@@ -21,6 +21,15 @@
     <ProjectReference Include="..\RePKG.Shared\RePKG.Shared.csproj" />
   </ItemGroup>
 
+  <!-- FFmpeg.LGPL 是 RePKG.Muxing 的实现细节（那边 ExcludeAssets=all，只借 GeneratePathProperty 取
+       5 个 dll）。但 CLI 自己的还原图仍会把包内 7 个原生 dll 全拷进发布目录 —— 多出来的 avfilter-12
+       (32.4 MB) 与 avdevice-63 (4.95 MB) 用不上。这里在消费者侧再排除一次资产，原生库仍由
+       RePKG.Muxing 的 5 条 None 精确拷贝。改动 csproj 后请跑一次强制还原（ops_edit_file 不改 mtime，增量还原会跳过）。 -->
+  <ItemGroup>
+    <!-- 必须是直接 PackageReference：ExcludeAssets 不随传递依赖下发，Update 对传递项也不生效。 -->
+    <PackageReference Include="FFmpeg.LGPL" ExcludeAssets="all" PrivateAssets="all" />
+  </ItemGroup>
+
   <Import Project="..\..\build\NativeBundle.targets" />
 
 </Project>

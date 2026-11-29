@@ -87,7 +87,7 @@ Assert.True(allocated < 32 * 1024 * 1024);   // 实测 1.0 MiB
 | 任意图片容器格式（`FIF_PNG` 等） | 原样 | 直接透传字节 |
 | 每个 TEX | `.json` | Wallpaper Engine 的纹理元信息（`format`、flags、GIF 序列信息） |
 
-`--no-tex-convert` 可关掉转换、导出原始 `.tex`——**超大条目请用它**：TEX 转换必须把该条目读进内存（单条上限 250 MB），纯流式导出没有这个限制。
+`--no-tex-convert` 可关掉转换、导出原始 `.tex`——**超大条目请用它**：TEX 转换必须把该条目读进内存（单条上限**默认 250 MB、可配置**：CLI 的 `--tex-max-entry-mb` 或 GUI 的上限控件；超过上限的条目会原样导出 `.tex` 并计入「超限」，不再算失败），纯流式导出没有这个限制。
 
 ### 4. GUI（Avalonia 12）
 - 单/批量加载 pkg，拖拽导入；包列表 + 条目列表 + 预览三栏。
@@ -108,8 +108,8 @@ Assert.True(allocated < 32 * 1024 * 1024);   // 实测 1.0 MiB
 
 ![关于窗口](docs/images/about-zh.png)
 
-### 6. 单文件、零依赖
-`repkg.exe`（约 14 MiB）与 `RePKG-Enhanced.exe`（约 35 MiB）都是 **NativeAOT 单文件**：.NET 运行时、SkiaSharp / HarfBuzz / ANGLE 的原生库全部内嵌，解压即用，目标机器不需要装 .NET。
+### 6. NativeAOT 原生程序，无需安装 .NET
+`repkg.exe`（约 18 MiB）与 `RePKG-Enhanced.exe`（约 40 MiB）都是 **NativeAOT 原生程序**：.NET 运行时、SkiaSharp / HarfBuzz / ANGLE 的原生库全部内嵌，解压即用，目标机器不需要装 .NET。唯一需要与 exe 放在一起的是 5 个 libav DLL（`avcodec` / `avformat` / `avutil` / `swresample` / `swscale`，合计约 124 MB），且**只有 MP4 合成**会用到；缺了它们导出与 TEX 转换照常工作，合成降级为「跳过」。
 
 ---
 
@@ -119,9 +119,13 @@ Assert.True(allocated < 32 * 1024 * 1024);   // 实测 1.0 MiB
 
 | 文件 | 说明 |
 |---|---|
-| `RePKG-Enhanced-win-x64.exe` | 图形界面版（约 35 MiB） |
-| `repkg-win-x64.exe` | 命令行版（约 14 MiB） |
-| `SHA256SUMS.txt` | 两个 exe 的 SHA-256 |
+| `RePKG-Enhanced-win-x64.zip` | 图形界面版——**推荐下载**：exe + 5 个 libav DLL |
+| `repkg-win-x64.zip` | 命令行版——**推荐下载**：exe + 5 个 libav DLL |
+| `RePKG-Enhanced-win-x64.exe` | 裸 GUI exe（约 40 MiB）；要做 MP4 合成请把 5 个 `av*.dll` 放在旁边 |
+| `repkg-win-x64.exe` | 裸 CLI exe（约 18 MiB）；要做 MP4 合成请把 5 个 `av*.dll` 放在旁边 |
+| `SHA256SUMS.txt` | 上面前四个文件的 SHA-256 |
+
+> **优先下 `.zip`。** 单独一个 `.exe` 仍能导出、转 TEX；但只有 5 个 libav DLL 与它同目录时，`--compose-mp4` /「导出后合成 MP4」才不会降级为跳过。
 
 > **Windows 会拦一下，这是正常的。** 见下面的[注意事项](#注意事项与已知限制)。
 
@@ -138,6 +142,12 @@ repkg extract D:\workshop -r -o out -e tex,png
 
 # 超大包：只导原始条目，不做 TEX 转换（纯流式，内存恒定）
 repkg extract huge.pkg --no-tex-convert -o out
+
+# 只默认勾选成品媒体（mp4/png/gif、.tex、音频），并把 .tex 单条上限提到 512 MB
+repkg extract D:\workshop -r -o out --default-select media --tex-max-entry-mb 512
+
+# 快速模式（不转 TEX）+ 分段计时；再加 --json 会输出一份汇总 JSON
+repkg extract huge.pkg -o out --fast --stats --json
 
 # 每个 pkg 一个子目录，目录名取 project.json 的 title，附带复制 project.json，并写资源清单
 repkg extract D:\workshop -r -n -c --manifest
@@ -164,12 +174,23 @@ repkg tex quad.tex -o out
 | `-n, --usename` | 用 `project.json` 的 `title` 作输出子目录名 |
 | `-c, --copyproject` | 同时写出 `project.json` |
 | `--no-tex-convert` | 不转换 TEX，原样导出 `.tex` |
+| `--default-select <all\|media\|none>` | 默认勾选哪些条目：全部 / 仅媒体 / 不选（默认 `all`） |
+| `--fast` | 快速模式：隐含 `--no-tex-convert`，只报包级进度 |
 | `--overwrite` / `--no-log` / `--manifest` | 覆盖已有文件 / 不写日志 / 写资源清单 |
 | `--concurrency <n>` / `--queue-capacity <n>` | 同时处理的包数（默认 1）/ 排队上限（默认 64） |
 | `--lang <zh\|en>` | 本次运行的语言（优先于 `REPKG_LANG` 与 `settings.json`） |
+| `--tex-max-entry-mb <n>` | 单条 `.tex` 上限（MB，32–8192，默认 250；`0` 表示回退默认） |
+| `--png-level <1\|6\|9>` | PNG 压缩等级（默认取 `settings.json`，即 `1`） |
+| `--stats` | 导出结束后打印分段计时表 |
+| `--json` | 机器可读输出：`info`；`extract` 时向 stdout 输出一份汇总对象 |
+| `--compose-mp4` | 导出后用包内唯一的顶层 MP4 与 `sounds/*.ogg` 合成一个 MP4（需随 exe 分发 `av*.dll`） |
 | `--check-update` | 向 GitHub 查询最新版本（**唯一**会联网的命令） |
 
 **退出码**：`0` 全部成功 · `1` 有失败项 · `2` 参数错误 · `130` 被用户中断。
+
+> **3.0 的优先级与写回**：TEX 上限的解析顺序是 `--tex-max-entry-mb` → 环境变量 `REPKG_TEX_MAX_ENTRY_MB` → `settings.json` → 250 MB。显式传入的 `--default-select`、`--tex-max-entry-mb`、`--png-level` 会写回 `settings.json` 供下次沿用。`extract` 配 `--json` 时 stdout 只有一个对象（`packages`、`succeeded`、`skipped`、`failed`、`canceled`、`skippedTexLimit`、`bytesWritten`、`durationSeconds`、`isSuccess`、`stageTimings[]`、`errors[]`），并同时开启分段计时。
+
+> **MP4 合成（3.0）**：`--compose-mp4`（GUI 的「导出后合成 MP4」）在**进程内**经 libav 完成，不拉起 `ffmpeg.exe`。H.264 视频轨零转码直通（`avcodec_parameters_copy` + `av_interleaved_write_frame`），`sounds/*.ogg` 逐条解码后以 AAC 编码（48 kHz / 2 声道 / 192 kbps）。仅当包的输出目录顶层恰好 1 个 `.mp4` 且至少有 1 个 `.ogg` 时触发；结果分「成功 / 跳过 / 失败」计数，失败不改变导出结论，也不影响退出码。原生库为 LGPL-3.0-or-later 动态链接（约 124 MB，5 个 `av*.dll`）；缺失时合成降级为「跳过」。
 
 > 与原版 CLI 的**有意差异**：批量时每个 pkg 导出到自己的子目录（原版摊平到同一目录，同名条目会互相覆盖）；不提供 `interactive` 子模式。`--help` 里写明了这两点。
 
@@ -194,9 +215,9 @@ out\
 1. 双击 `RePKG-Enhanced.exe`（首次启动会解压原生库，见注意事项）。
 2. 「添加 pkg」/「添加目录」，或直接把 `.pkg` 拖进窗口。
    **语言**菜单（跟随系统 / 简体中文 / English）即时切换整个界面，**关于**窗口里有版本信息与手动更新检查。
-3. 中间栏按需勾选条目，右上角筛选可只看图片/文本/视频；右侧实时预览。
-4. 选输出目录 → 勾选选项（递归子目录 / 覆盖已有文件 / TEX 转 PNG·GIF / 写 .json 元信息 / 写 manifest 清单 / 并发数）→「开始导出」。
-5. 导出中可「暂停 / 继续 / 取消」；进度条与状态栏显示当前包、当前条目、累计字节与失败数。
+3. 中间栏按需勾选条目，右上角筛选可只看图片/文本/视频；右侧实时预览。**全选 / 全不选 / 反选**只作用于当前筛选下可见的条目，包级三态框就是全选 / 全不选。
+4. 选输出目录 → 勾选选项（递归子目录 / 覆盖已有文件 / TEX 转 PNG·GIF / 随贴图导出材质 JSON / 导出后合成 MP4 / 写 manifest 清单），并选**默认选中**（全部 / 仅媒体 / 不选）；**性能**分组里是导出并发（默认 2，上限 `max(1, ProcessorCount/2)`）、单条 TEX 上限（32–8192 MB）与 PNG 等级（1/6/9）→「开始导出」。
+5. 导出中可「暂停 / 继续 / 取消」；进度条与状态栏显示当前包、当前条目、累计字节与失败数。超过 TEX 上限的条目单独显示为**「超限 N」chip（不算失败）**，导出失败以**非模态 toast** 提示，**快速模式**不转 TEX、只报包级进度；左右栏宽度会被记住。
 
 ---
 
@@ -220,20 +241,20 @@ dotnet test tests\RePKG.Tests.BigFiles -c Release
 
 当前测试规模：`RePKG.Tests` 40 + `RePKG.Tests.Shared` 113 + `RePKG.Tests.Cli` 19 + `RePKG.Tests.Gui` 26 = **198 个单元/集成测试**，外加 2 个大文件门禁。
 
-### 发布（Windows x64，NativeAOT 单文件）
+### 发布（Windows x64，NativeAOT）
 
 ```powershell
 dotnet publish src\RePKG.Cli\RePKG.Cli.csproj -c Release -r win-x64 -o artifacts\cli
 dotnet publish src\RePKG.Gui\RePKG.Gui.csproj -c Release -r win-x64 -o artifacts\gui
 ```
 
-打 `v*` tag 会触发 [release.yml](.github/workflows/release.yml)：`windows-latest` 上 还原 → 编译 → 四套单测 → AOT 发布 → 校验「产物目录里不许有 DLL」→ 上传两个 exe 与 `SHA256SUMS.txt` 到 Release。
+打 `v*` tag 会触发 [release.yml](.github/workflows/release.yml)：`windows-latest` 上 还原 → 编译 → 五套单测（含 `RePKG.Tests.Muxing`）→ AOT 发布 → 校验产物目录**恰好**有 5 个预期的 libav DLL → 把每个 exe 与这 5 个 DLL 打成 zip → 上传两个 exe、两个 zip 与 `SHA256SUMS.txt` 到 Release。
 
 ### 为什么不是 `PublishSingleFile`
 
 `PublishAot` 与 `PublishSingleFile` 在 .NET 10 **无法共存**（[dotnet/runtime#117986](https://github.com/dotnet/runtime/discussions/117986)：原生 DLL 依旧躺在 exe 旁边），而 .NET 10 又取消了单文件应用在 exe 目录搜索原生库的行为。
 
-所以本项目换了个路子：把 `libSkiaSharp.dll` / `libHarfBuzzSharp.dll` / `av_libglesv2.dll` 作为 `EmbeddedResource` **编进 exe**，启动时由 `NativeBootstrap` 解压到 `%LOCALAPPDATA%` 并 `NativeLibrary.Load` **预加载**；之后 SkiaSharp 的 `DllImport("libSkiaSharp")` 裸名加载会命中已加载模块，什么都不用改。
+所以本项目换了个路子：把 `libSkiaSharp.dll` / `libHarfBuzzSharp.dll` / `av_libglesv2.dll` 作为 `EmbeddedResource` **编进 exe**，启动时由 `NativeBootstrap` 解压到 `%LOCALAPPDATA%` 并 `NativeLibrary.Load` **预加载**；之后 SkiaSharp 的 `DllImport("libSkiaSharp")` 裸名加载会命中已加载模块，什么都不用改。5 个 libav DLL 则不同：`FFmpeg.AutoGen` 在运行时通过 P/Invoke 动态加载它们，无法内嵌，只能与 exe 同目录分发——只有 MP4 合成需要它们。
 
 > 踩坑记录：MSBuild 里这个目标必须挂 `BeforeTargets="SplitResourcesByCulture"`。挂在 `PrepareResourceNames` 之前**已经太晚**——`SplitResourcesByCulture` 是它的依赖，会先把 `@(EmbeddedResource)` 快照走，资源被静默丢弃（现象：`repkg.dll` 只有 31 KB）。细节见 [docs/06-publish-and-ci.md](docs/06-publish-and-ci.md)。
 
@@ -274,15 +295,17 @@ DXT1/3/5 解码是原版 RePKG 自带的托管实现，没有引入额外原生�
 2. **首次启动会自解压原生库。**
    SkiaSharp / HarfBuzz / ANGLE 以资源形式内嵌在 exe 里，首次运行会解压到 `%LOCALAPPDATA%\RePKG-Enhanced\native\<版本>\`（CLI 约 11.6 MB，GUI 约 19 MB）。之后启动直接复用，没有额外开销。**升级版本会解压到新的版本目录，旧目录不会自动清理**，可手动删除。
 3. **只提供 Windows x64 预编译产物。** 代码本身保持跨平台（`Core/Application/Shared` 与 GUI 都能在 Linux/macOS 上构建运行），但当前发布流水线只覆盖 Windows x64。
-4. **TEX 转换需要整条读入内存。** 单条 mipmap 上限 250 MB（原版约束，防畸形包）。超大条目请用 `--no-tex-convert` 走纯流式导出——那条路径内存恒定。
+4. **TEX 转换需要整条读入内存，但上限可配。** 单条 mipmap **默认上限 250 MB**，可用 `--tex-max-entry-mb`（或 GUI 的「单条 TEX 上限」，32–8192 MB）修改。超过上限**不再算失败**：改为原样导出 `.tex` 并计入「超限」（CLI 汇总行 `tex-limit=N`、JSON 的 `skippedTexLimit`、GUI 单独的超限 chip）。超大条目仍可用 `--no-tex-convert` 走纯流式导出——那条路径内存恒定。
 5. **动画 GIF 是有损的**：≤255 色 + 1 个透明索引（自研量化器的取舍）；只支持 raw mipmap 格式的 TEX，与上游行为一致。
 6. **包内路径上限从 255 字节放宽到 1024 字节**（原版超长路径会被静默截断）。若你依赖「截断后仍能导出」的旧行为，会有差异。
-7. **产物里会有 `.pdb`**：AOT 编译产生，不随 Release 分发（Release 只挂 exe 与校验和）。
+7. **产物里会有 `.pdb`**：AOT 编译产生，不随 Release 分发（Release 只挂两个 exe、两个 zip 与校验和）。
 8. **不支持**：云同步、在线工坊下载、pkg 的**写回/重打包**、`interactive` 交互模式。
 9. **没有真实工坊样本做过端到端回归**：测试用的 pkg 是合成样本（含畸形/截断/路径穿越/超大条目等用例）。遇到具体包解析异常，欢迎带 `repkg info` 的输出提 issue。
 10. **首次启动按系统语言选择，可能猜错。** 探测用的是 Windows 的界面语言（类 Unix 回退到 `LANG`）；猜错时在 GUI 的**语言**菜单里改，或给 CLI 传 `--lang`——选择会被记住。
 11. **更新检查是手动的，只有需要时联网。** 不下载也不安装任何东西：关于窗口（或 `repkg --check-update`）向 GitHub releases API 发一次 HTTPS 请求并显示结果；离线时只会提示连不上 GitHub。
-12. **`settings.json` 位于 `%APPDATA%\RePKG-Enhanced\`**，只有一个字段（`language`）。删掉该文件即恢复「跟随系统」。
+12. **`settings.json` 位于 `%APPDATA%\RePKG-Enhanced\`**，保存语言、默认选中、`includeMaterialJson`、TEX 上限、并发数、复制缓冲区大小、PNG 等级、快速模式与三栏宽度。删掉该文件即恢复全部默认值（语言回到「跟随系统」）。
+13. **MP4 合成只支持 ogg 音轨。** H.264 视频轨原样直通，但 `sounds/` 下的音频必须是 `.ogg`（vorbis/opus）；`.mp3` 音轨会被跳过，不做转码。
+14. **发布目录必须带 5 个 `av*.dll`**（`avcodec-63`、`avformat-63`、`avutil-61`、`swresample-7`、`swscale-10`，合计约 124 MB）。请与 exe 放在同一目录；缺失时 MP4 合成降级为「跳过」，其余功能不受影响。
 
 ---
 
@@ -306,6 +329,6 @@ DXT1/3/5 解码是原版 RePKG 自带的托管实现，没有引入额外原生�
 | [阶段 3：Shared 层](docs/03-shared-layer.md) | 导出队列、原子写入、路径穿越防御、JSONL 日志 |
 | [阶段 4：TEX 栈与 CLI](docs/04-cli-and-textures.md) | SkiaSharp 迁移、自研 GIF 编码器、CLI 语义 |
 | [阶段 5：GUI 与清单](docs/05-gui.md) | Avalonia 12 界面、无头渲染测试、manifest |
-| [阶段 6：发布与 CI](docs/06-publish-and-ci.md) | AOT 单文件方案、内嵌原生库、Release 流水线 |
+| [阶段 6：发布与 CI](docs/06-publish-and-ci.md) | AOT 方案、内嵌 SkiaSharp/HarfBuzz/ANGLE、随包 5 个 libav DLL、Release 流水线 |
 | [阶段 7：v2.0.0 —— 双语与更新检查](docs/07-i18n-and-updates.md) | 运行时切换语言、设置持久化、离线优先的更新检查 |
-| [决策记录](docs/DECISIONS.md) | 24 条 ADR：每个"为什么不那样做" |
+| [决策记录](docs/DECISIONS.md) | 30 条 ADR：每个"为什么不那样做" |

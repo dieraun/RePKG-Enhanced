@@ -9,13 +9,27 @@ using RePKG.Core.Package;
 
 namespace RePKG.Shared.Export
 {
+    /// <summary>一次条目转换的结果分类。</summary>
+    public enum ConversionOutcome
+    {
+        /// <summary>转换成功，写出了主输出。</summary>
+        Converted,
+
+        /// <summary>按"不覆盖"规则跳过。</summary>
+        Skipped,
+
+        /// <summary>超过单条 TEX 上限：未转换，原样导出 .tex（单独计入"超限"）。</summary>
+        SkippedByLimit
+    }
+
     /// <summary>一次条目转换的结果。</summary>
     public readonly struct ConversionResult
     {
-        public ConversionResult(string? primaryPath, long bytesWritten)
+        public ConversionResult(string? primaryPath, long bytesWritten, ConversionOutcome outcome = ConversionOutcome.Converted)
         {
             PrimaryPath = primaryPath;
             BytesWritten = bytesWritten;
+            Outcome = outcome;
         }
 
         /// <summary>主输出文件路径；为 null 表示按"不覆盖"规则跳过。</summary>
@@ -23,9 +37,19 @@ namespace RePKG.Shared.Export
 
         public long BytesWritten { get; }
 
-        public bool Skipped => PrimaryPath == null;
+        /// <summary>结果分类。</summary>
+        public ConversionOutcome Outcome { get; }
 
-        public static ConversionResult Skip => new ConversionResult(null, 0);
+        public bool Skipped => Outcome == ConversionOutcome.Skipped;
+
+        /// <summary>是否因超过单条上限而降级为原始导出。</summary>
+        public bool SkippedByLimit => Outcome == ConversionOutcome.SkippedByLimit;
+
+        public static ConversionResult Skip => new ConversionResult(null, 0, ConversionOutcome.Skipped);
+
+        /// <summary>超过上限：导出原始 .tex，并把计为"超限"而不是失败。</summary>
+        public static ConversionResult Limit(string rawTexPath, long bytesWritten)
+            => new ConversionResult(rawTexPath, bytesWritten, ConversionOutcome.SkippedByLimit);
     }
 
     /// <summary>

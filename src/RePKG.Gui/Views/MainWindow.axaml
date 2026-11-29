@@ -56,7 +56,7 @@
     </Border>
 
     <!-- ───────── 主体三栏 ───────── -->
-    <Grid Grid.Row="2" ColumnDefinitions="300,4,*,4,380" Margin="0,10,0,10">
+    <Grid Grid.Row="2" x:Name="MainGrid" ColumnDefinitions="300,4,*,4,380" Margin="0,10,0,10">
 
       <!-- 包列表 -->
       <Border Grid.Column="0" BorderThickness="1" BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}"
@@ -144,18 +144,60 @@
           <Button Grid.Column="3" Content="{DynamicResource gui.open}" Command="{CompiledBinding RevealOutputCommand}" />
         </Grid>
 
-        <!-- 导出选项 -->
-        <WrapPanel Grid.Row="1" Orientation="Horizontal">
-          <CheckBox Content="{DynamicResource gui.recursive}" IsChecked="{CompiledBinding Recursive}" Margin="0,0,12,4" />
-          <CheckBox Content="{DynamicResource gui.overwrite}" IsChecked="{CompiledBinding Overwrite}" Margin="0,0,12,4" />
-          <CheckBox Content="{DynamicResource gui.convertTex}" IsChecked="{CompiledBinding ConvertTex}" Margin="0,0,12,4" />
-          <CheckBox Content="{DynamicResource gui.writeTexInfo}" IsChecked="{CompiledBinding WriteTexInfo}" Margin="0,0,12,4" />
-          <CheckBox Content="{DynamicResource gui.writeManifest}" IsChecked="{CompiledBinding WriteManifest}" Margin="0,0,16,4" />
+        <!-- 导出选项：基础 + 性能 -->
+        <StackPanel Grid.Row="1" Spacing="4">
+          <WrapPanel Orientation="Horizontal">
+            <CheckBox Content="{DynamicResource gui.recursive}" IsChecked="{CompiledBinding Recursive}" Margin="0,0,12,4" />
+            <CheckBox Content="{DynamicResource gui.overwrite}" IsChecked="{CompiledBinding Overwrite}" Margin="0,0,12,4" />
+            <CheckBox Content="{DynamicResource gui.convertTex}" IsChecked="{CompiledBinding ConvertTex}" Margin="0,0,12,4" />
+            <CheckBox Content="{DynamicResource gui.writeTexInfo}" IsChecked="{CompiledBinding WriteTexInfo}" Margin="0,0,12,4" />
+            <CheckBox Content="{DynamicResource gui.writeManifest}" IsChecked="{CompiledBinding WriteManifest}" Margin="0,0,16,4" />
 
-          <TextBlock Text="{DynamicResource gui.concurrency}" VerticalAlignment="Center" Margin="0,0,4,4" />
-          <NumericUpDown Value="{CompiledBinding Concurrency}" Minimum="1" Maximum="4"
-                         Increment="1" FormatString="0" Width="96" Margin="0,0,0,4" />
-        </WrapPanel>
+            <TextBlock Text="{DynamicResource gui.defaultSelection}" VerticalAlignment="Center" Margin="0,0,4,4" />
+            <ComboBox ItemsSource="{CompiledBinding DefaultSelectionOptions}"
+                      SelectedItem="{CompiledBinding SelectedDefaultSelection, Mode=TwoWay}"
+                      Width="150" Margin="0,0,16,4">
+              <ComboBox.ItemTemplate>
+                <DataTemplate x:DataType="vm:DefaultSelectionOption">
+                  <TextBlock Text="{CompiledBinding Name}" />
+                </DataTemplate>
+              </ComboBox.ItemTemplate>
+            </ComboBox>
+
+            <CheckBox Content="{DynamicResource gui.includeMaterialJson}"
+                      IsChecked="{CompiledBinding IncludeMaterialJson}" Margin="0,0,12,4" />
+            <CheckBox Content="{DynamicResource gui.composeMp4}"
+                      IsChecked="{CompiledBinding ComposeMp4}" Margin="0,0,12,4" />
+            <CheckBox Content="{DynamicResource gui.fastMode}"
+                      IsChecked="{CompiledBinding FastMode}" Margin="0,0,0,4" />
+          </WrapPanel>
+
+          <WrapPanel Orientation="Horizontal">
+            <TextBlock Text="{DynamicResource gui.perf.group}" FontWeight="SemiBold"
+                       VerticalAlignment="Center" Margin="0,0,12,4" />
+
+            <TextBlock Text="{DynamicResource gui.concurrency}" VerticalAlignment="Center" Margin="0,0,4,4" />
+            <NumericUpDown Value="{CompiledBinding Concurrency}" Minimum="1"
+                           Maximum="{CompiledBinding ConcurrencyMax}"
+                           Increment="1" FormatString="0" Width="96" Margin="0,0,16,4" />
+
+            <TextBlock Text="{DynamicResource gui.texLimit}" VerticalAlignment="Center" Margin="0,0,4,4" />
+            <NumericUpDown Value="{CompiledBinding TexMaxMegabytes}" Minimum="32" Maximum="8192"
+                           Increment="8" FormatString="0" Width="116" Margin="0,0,4,4"
+                           IsEnabled="{CompiledBinding ConvertTex}" />
+            <TextBlock Text="{DynamicResource gui.texLimit.unit}" VerticalAlignment="Center" Margin="0,0,16,4" />
+
+            <TextBlock Text="{DynamicResource gui.pngLevel}" VerticalAlignment="Center" Margin="0,0,4,4" />
+            <ComboBox ItemsSource="{CompiledBinding PngCompressionLevels}"
+                      SelectedItem="{CompiledBinding PngCompressionLevel, Mode=TwoWay}"
+                      Width="90" Margin="0,0,0,4" />
+          </WrapPanel>
+
+          <TextBlock Text="{CompiledBinding TexMaxWarningText}" IsVisible="{CompiledBinding HasTexMaxWarning}"
+                     Foreground="#C9A227" FontSize="11" TextWrapping="Wrap" />
+          <TextBlock Text="{DynamicResource gui.fastMode.hint}" IsVisible="{CompiledBinding FastMode}"
+                     Opacity="0.7" FontSize="11" TextWrapping="Wrap" />
+        </StackPanel>
 
         <!-- 进度、状态与动作按钮（动作按钮独立一行，避免英文界面换行错位） -->
         <Grid Grid.Row="2" ColumnDefinitions="*,Auto">
@@ -165,6 +207,10 @@
           </StackPanel>
 
           <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Margin="12,0,0,0">
+            <Border IsVisible="{CompiledBinding HasSkippedTexLimit}" Background="#33C9A227"
+                    CornerRadius="4" Padding="6,1" VerticalAlignment="Center" Margin="0,0,8,0">
+              <TextBlock Text="{CompiledBinding SkippedTexLimitText}" FontSize="11" Foreground="#C9A227" />
+            </Border>
             <TextBlock Text="{CompiledBinding StatusText}" FontSize="11" VerticalAlignment="Center"
                        TextWrapping="Wrap" MaxWidth="420" Margin="0,0,12,0" />
             <Button Content="{DynamicResource gui.start}" Command="{CompiledBinding ExportCommand}"
@@ -175,6 +221,17 @@
           </StackPanel>
         </Grid>
       </Grid>
+    </Border>
+
+    <!-- 非模态轻提示：失败时淡入、3s 后自动消失，不拦截点击 -->
+    <Border Grid.Row="0" Grid.RowSpan="4" VerticalAlignment="Top" HorizontalAlignment="Center"
+            Margin="0,52,0,0" Padding="18,10" CornerRadius="6" MaxWidth="680"
+            Background="#E6303030" BorderBrush="#55FFFFFF" BorderThickness="1"
+            IsHitTestVisible="False"
+            IsVisible="{CompiledBinding IsToastVisible}"
+            Opacity="{CompiledBinding ToastOpacity}">
+      <TextBlock Text="{CompiledBinding ToastMessage}" Foreground="White"
+                 TextWrapping="Wrap" FontSize="12" />
     </Border>
   </Grid>
 </Window>

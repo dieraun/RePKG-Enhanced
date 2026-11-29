@@ -11,6 +11,12 @@ namespace RePKG.Application.Texture
         public bool ReadMipmapBytes { get; set; } = true;
         public bool DecompressMipmapBytes { get; set; } = true;
 
+        /// <summary>
+        /// 单条 mipmap 允许的最大字节数，可由 <see cref="TexReader.Create"/> 参数化。
+        /// 默认沿用 <see cref="Constants.MaximumMipmapByteCount"/>。
+        /// </summary>
+        public long MaxMipmapByteCount { get; set; } = Constants.MaximumMipmapByteCount;
+
         public TexImageReader(ITexMipmapDecompressor texMipmapDecompressor)
         {
             _texMipmapDecompressor = texMipmapDecompressor;
@@ -111,9 +117,8 @@ namespace RePKG.Application.Texture
             if (byteCount < 0)
                 throw new UnsafeTexException($"Detected invalid mipmap byte count: {byteCount}");
 
-            if (byteCount > Constants.MaximumMipmapByteCount)
-                throw new UnsafeTexException(
-                    $"Mipmap byte count exceeds maximum size: {byteCount}/{Constants.MaximumMipmapByteCount}");
+            if (byteCount > MaxMipmapByteCount)
+                throw new TexEntryLimitException(byteCount, MaxMipmapByteCount);
 
             var stream = reader.BaseStream;
 

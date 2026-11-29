@@ -21,6 +21,9 @@ namespace RePKG.Gui.Localization
 
         public static void Apply(Avalonia.Application application, ILocalizer localizer)
         {
+            // 先把 GUI 侧新增的键补进文案表（幂等），再整本挂到 Avalonia 资源上
+            GuiCatalogKeys.Ensure(localizer.Catalog);
+
             var values = localizer.Catalog.For(localizer.Resolved);
 
             if (_bundle is null || !ReferenceEquals(_owner, application))

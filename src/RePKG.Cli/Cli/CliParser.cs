@@ -7,6 +7,7 @@
 using System;
 using System.Collections.Generic;
 using RePKG.Shared.Catalog;
+using RePKG.Shared.Export;
 using RePKG.Shared.Localization;
 
 namespace RePKG.Cli
@@ -160,6 +161,36 @@ namespace RePKG.Cli
                         options.Concurrency = ParsePositiveInt(name, RequireValue(name, inlineValue, args, ref i, localizer), localizer);
                         break;
 
+                    case "--default-select":
+                        options.DefaultSelection = ParseDefaultSelection(
+                            name, RequireValue(name, inlineValue, args, ref i, localizer), localizer);
+                        break;
+
+                    case "--tex-max-entry-mb":
+                        options.TexMaxEntryMb = ParseTexMaxEntryMb(
+                            name, RequireValue(name, inlineValue, args, ref i, localizer), localizer);
+                        break;
+
+                    case "--png-level":
+                        options.PngLevel = ParsePngLevel(
+                            name, RequireValue(name, inlineValue, args, ref i, localizer), localizer);
+                        break;
+
+                    case "--stats":
+                        options.Stats = true;
+                        break;
+
+                    case "--compose-mp4":
+                        // 导出后再做一次进程内 MP4 合成（需要 av*.dll，缺了就跳过）。
+                        options.ComposeMp4 = true;
+                        break;
+
+                    case "--fast":
+                        // --fast 蕴含不转 TEX；FastMode 在 ExtractCommand 里映射到 ExportOptions。
+                        options.Fast = true;
+                        options.NoTexConvert = true;
+                        break;
+
                     case "--queue-capacity":
                         options.QueueCapacity = ParsePositiveInt(name, RequireValue(name, inlineValue, args, ref i, localizer), localizer);
                         break;
@@ -236,6 +267,43 @@ namespace RePKG.Cli
 
             return parsed;
         }
+
+        private static string ParseDefaultSelection(string name, string value, ILocalizer localizer)
+        {
+            var normalized = (value ?? string.Empty).Trim().ToLowerInvariant();
+
+            if (normalized is "media" or "all" or "none")
+                return normalized;
+
+            throw new CliUsageException(InvalidValueMessage(name, value ?? string.Empty, "media|all|none", localizer));
+        }
+
+        private static int ParseTexMaxEntryMb(string name, string value, ILocalizer localizer)
+        {
+            // 0 表示"回退默认"（环境变量 → settings → 250 MB），由 ExtractCommand 处理；
+            // 上限直接用 TexLimits 的常量，避免与 Shared 的规定脱节。
+            if (!int.TryParse(value, out var parsed) || parsed < 0 || parsed > TexLimits.MaximumMegabytes)
+                throw new CliUsageException(InvalidValueMessage(name, value, "0-" + TexLimits.MaximumMegabytes, localizer));
+
+            return parsed;
+        }
+
+        private static int ParsePngLevel(string name, string value, ILocalizer localizer)
+        {
+            if (!int.TryParse(value, out var parsed) || parsed is not (1 or 6 or 9))
+                throw new CliUsageException(InvalidValueMessage(name, value, "1|6|9", localizer));
+
+            return parsed;
+        }
+
+        /// <summary>
+        /// 取值非法时的提示。Shared 的文案表没有对应键，CLI 又不允许改 Shared，
+        /// 所以沿用"参数错误：…"的整体风格，在这里按语言拼一句话。
+        /// </summary>
+        private static string InvalidValueMessage(string name, string? value, string allowed, ILocalizer localizer)
+            => localizer.IsChinese
+                ? $"参数 {name} 的取值无效：{value ?? string.Empty}（可选 {allowed}）"
+                : $"Invalid value for {name}: {value ?? string.Empty} (expected {allowed})";
 
         private static string[] ParseExtensions(string value, string optionName, ILocalizer localizer)
         {

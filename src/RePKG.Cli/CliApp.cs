@@ -88,7 +88,7 @@ namespace RePKG.Cli
                                 .GetResult();
 
                         default:
-                            return (int) ExtractCommand.RunAsync(options, output, cancellation.Token, localizer)
+                            return (int) ExtractCommand.RunAsync(options, output, cancellation.Token, localizer, store)
                                 .GetAwaiter()
                                 .GetResult();
                     }

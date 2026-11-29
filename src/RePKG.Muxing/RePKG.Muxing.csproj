@@ -1,0 +1,43 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <IsAotCompatible>true</IsAotCompatible>
+    <RootNamespace>RePKG.Muxing</RootNamespace>
+    <Description>进程内 FFmpeg 封装：把已编码的 H.264 视频轨与 ogg 音频混成 MP4，不拉起 ffmpeg.exe。</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- 进程内绑定（MIT）：只提供托管声明，原生库由下面的 FFmpeg.LGPL 提供 -->
+    <PackageReference Include="FFmpeg.AutoGen" GeneratePathProperty="true" />
+    <PackageReference Include="FFmpeg.AutoGen.Bindings.DynamicallyLoaded" />
+    <!-- win-x64 共享构建的原生库（LGPL-3.0-or-later）
+         ExcludeAssets=runtime：带上 -r win-x64 发布时 NuGet 会把包里 7 个原生 dll 全拷过来
+         （多出 avfilter 32 MB + avdevice 5 MB），这里屏蔽掉，改由下面的 None 列只拷 5 个。 -->
+    <PackageReference Include="FFmpeg.LGPL" GeneratePathProperty="true" ExcludeAssets="all" PrivateAssets="all" />
+  </ItemGroup>
+
+  <!--
+    net10.0 下 FFmpeg.LGPL 自带的 build/*.props 只对 .NET Framework 生效，不会把原生库复制到输出目录，
+    所以这里用 GeneratePathProperty 生成的 $(PkgFFmpeg_LGPL) 直接取包内的原生库。
+
+    只复制最小可用集合（视频直通 + ogg 解码 + AAC 编码 + 重采样）：
+    avfilter / avdevice / postproc 对合成没有用处，省掉约 37 MB。
+    用 None + CopyToOutputDirectory 而不是 Build 后的 Copy 任务，是因为这样引用本项目的
+    测试工程 / CLI 发布也能自动带上这些 dll（GetCopyToOutputDirectoryItems 会传递）。
+  -->
+  <PropertyGroup>
+    <RePkgFfmpegNativeDirectory>$(PkgFFmpeg_LGPL)/runtimes/win-x64/native</RePkgFfmpegNativeDirectory>
+  </PropertyGroup>
+
+  <ItemGroup Condition="Exists('$(RePkgFfmpegNativeDirectory)/avcodec-63.dll')">
+    <None Include="$(RePkgFfmpegNativeDirectory)/avcodec-63.dll" Link="avcodec-63.dll" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" Visible="false" Pack="false" />
+    <None Include="$(RePkgFfmpegNativeDirectory)/avformat-63.dll" Link="avformat-63.dll" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" Visible="false" Pack="false" />
+    <None Include="$(RePkgFfmpegNativeDirectory)/avutil-61.dll" Link="avutil-61.dll" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" Visible="false" Pack="false" />
+    <None Include="$(RePkgFfmpegNativeDirectory)/swresample-7.dll" Link="swresample-7.dll" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" Visible="false" Pack="false" />
+    <None Include="$(RePkgFfmpegNativeDirectory)/swscale-10.dll" Link="swscale-10.dll" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" Visible="false" Pack="false" />
+  </ItemGroup>
+
+</Project>

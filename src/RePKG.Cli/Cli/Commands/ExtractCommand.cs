@@ -2,17 +2,23 @@
 // extract 子命令：解析输入 → 构造 ExportOptions → 全部交给同一个 ExportQueue。
 // 入口层在这里只做"发现输入 + 打印结果"，条目循环一行都没有。
 // 2.0.0：文案走本地化表。
+// 3.0.0：新增 --default-select / --tex-max-entry-mb / --png-level / --stats / --fast。
 
 using System;
+using System.Buffers;
 using System.Collections.Generic;
 using System.IO;
+using System.Text;
+using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 using RePKG.Application.Package;
+using RePKG.Shared.Catalog;
 using RePKG.Shared.Export;
 using RePKG.Shared.Localization;
 using RePKG.Shared.Logging;
 using RePKG.Shared.Paths;
+using RePKG.Shared.Settings;
 
 namespace RePKG.Cli
 {
@@ -22,11 +28,31 @@ namespace RePKG.Cli
             CliOptions options,
             TextWriter output,
             CancellationToken cancellationToken,
-            ILocalizer localizer)
+            ILocalizer localizer,
+            SettingsStore settingsStore)
         {
-            var reporter = new ConsoleReporter(output, interactive: !Console.IsOutputRedirected, localizer);
+            // --json 时 stdout 只放一个 JSON 对象，人类可读输出全部丢弃（进度条也关掉）。
+            var jsonMode = options.Json;
+            var reporter = new ConsoleReporter(
+                jsonMode ? TextWriter.Null : output,
+                interactive: !jsonMode && !Console.IsOutputRedirected,
+                localizer);
             var packages = InputResolver.CollectPackages(options.Inputs, options.Recursive, localizer);
             var outputRoot = Path.GetFullPath(options.Output ?? "output");
+
+            var hasSettings = settingsStore.Exists;
+            var settings = settingsStore.Load();
+
+            // --default-select 未给出时：有 settings.json 就用里面的值；没有则不过滤（All），
+            // 保持 1.x 的旧行为。
+            var selection = options.DefaultSelection != null
+                ? EntrySelectionRules.ParseMode(options.DefaultSelection)
+                : hasSettings ? settings.DefaultSelection : DefaultSelectionMode.All;
+
+            // 优先级：--tex-max-entry-mb（0 视为未指定）> 环境变量 > settings > 250 MB。
+            var cliTexMaxMegabytes = options.TexMaxEntryMb is int cliMb && cliMb > 0 ? cliMb : (int?) null;
+            var texMaxMegabytes = TexLimits.NormalizeMegabytes(
+                cliTexMaxMegabytes ?? TexLimits.FromEnvironment() ?? settings.TexMaxEntryMegabytes);
 
             var exportOptions = new ExportOptions
             {
@@ -35,13 +61,24 @@ namespace RePKG.Cli
                 IgnoreExtensions = options.IgnoreExtensions,
                 SingleDirectory = options.SingleDirectory,
                 Overwrite = options.Overwrite,
-                Concurrency = options.Concurrency ?? 1,
+                // 没有 settings.json 时保留旧的并发默认值 1。
+                Concurrency = options.Concurrency ?? (hasSettings ? Math.Max(1, settings.Concurrency) : 1),
                 QueueCapacity = options.QueueCapacity ?? 64,
                 WriteLog = !options.NoLog,
-                WriteManifest = options.Manifest
+                WriteManifest = options.Manifest,
+                PngCompressionLevel = options.PngLevel ?? (hasSettings ? settings.PngCompressionLevel : 1),
+                MaxTexEntryBytes = TexLimits.BytesFromMegabytes(texMaxMegabytes),
+                FastMode = options.Fast,
+                // JSON 汇总里要带分段计时，所以 --json 隐式开启统计。
+                CollectStats = options.Stats || jsonMode,
+                DefaultSelection = selection,
+                IncludeMaterialJson = settings.IncludeMaterialJson
             };
 
+            PersistOverrides(settingsStore, settings, options);
+
             var converter = options.NoTexConvert ? null : new TexEntryConverter();
+            var problems = new List<string>();
 
             await using (var queue = new ExportQueue(exportOptions, NullExportLog.Instance, converter))
             {
@@ -72,19 +109,46 @@ namespace RePKG.Cli
                         }
                         catch (Exception ex) when (ex is IOException || ex is InvalidDataException || ex is UnauthorizedAccessException)
                         {
-                            reporter.Error(localizer.Format("cli.extract.skipped", Path.GetFileName(package), ex.Message));
+                            var message = localizer.Format("cli.extract.skipped", Path.GetFileName(package), ex.Message);
+
+                            if (jsonMode)
+                                problems.Add(message);
+                            else
+                                reporter.Error(message);
+
                             continue;
                         }
 
                         jobs.Add(queue.EnqueueAsync(package, packageDirectory));
                     }
 
+                    var jobResults = new List<ExportJobResult>(jobs.Count);
+
                     foreach (var job in jobs)
-                        await job.ConfigureAwait(false);
+                        jobResults.Add(await job.ConfigureAwait(false));
 
                     var summary = await queue.CompleteAsync().ConfigureAwait(false);
 
-                    reporter.Summary(summary);
+                    // 导出已全部落盘：需要混流时逐包做一次进程内 MP4 合成。
+                    // 合成失败只记录，不影响导出结果与退出码。
+                    var composeSummary = options.ComposeMp4
+                        ? Mp4Composition.ComposeExported(jobResults, cancellationToken)
+                        : null;
+
+                    if (jsonMode)
+                    {
+                        WriteJsonSummary(output, summary, problems);
+                    }
+                    else
+                    {
+                        reporter.Summary(summary);
+
+                        if (composeSummary != null && composeSummary.Total > 0)
+                            reporter.Mp4Composition(composeSummary);
+
+                        if (options.Stats)
+                            reporter.StageTimings(summary);
+                    }
 
                     if (summary.Canceled > 0)
                         return ExitCode.Canceled;
@@ -92,6 +156,80 @@ namespace RePKG.Cli
                     return summary.IsSuccess ? ExitCode.Success : ExitCode.PartialFailure;
                 }
             }
+        }
+
+        /// <summary>
+        /// 用户显式给了 --default-select / --tex-max-entry-mb / --png-level 时写回 settings.json：
+        /// 先读现有值 → Clone → 只改这几个字段 → Save，其余字段原样保留。
+        /// </summary>
+        private static void PersistOverrides(SettingsStore store, AppSettings settings, CliOptions options)
+        {
+            var hasOverride = options.DefaultSelection != null ||
+                              options.TexMaxEntryMb is int megabytes && megabytes > 0 ||
+                              options.PngLevel != null;
+
+            if (!hasOverride)
+                return;
+
+            var updated = settings.Clone();
+
+            if (options.DefaultSelection != null)
+                updated.DefaultSelection = EntrySelectionRules.ParseMode(options.DefaultSelection);
+
+            if (options.TexMaxEntryMb is int texMaxMegabytes && texMaxMegabytes > 0)
+                updated.TexMaxEntryMegabytes = TexLimits.NormalizeMegabytes(texMaxMegabytes);
+
+            if (options.PngLevel is int pngLevel)
+                updated.PngCompressionLevel = pngLevel;
+
+            store.Save(updated);
+        }
+
+        /// <summary>
+        /// --json：stdout 上只写这一个汇总对象（含 tex 超限数与分段计时）。
+        /// 用 Utf8JsonWriter 而不是反射序列化，保持 AOT 友好。
+        /// </summary>
+        private static void WriteJsonSummary(TextWriter output, ExportSummary summary, List<string> problems)
+        {
+            var buffer = new ArrayBufferWriter<byte>(512);
+
+            using (var writer = new Utf8JsonWriter(buffer, new JsonWriterOptions { Indented = true }))
+            {
+                writer.WriteStartObject();
+                writer.WriteNumber("packages", summary.Packages);
+                writer.WriteNumber("succeeded", summary.Succeeded);
+                writer.WriteNumber("skipped", summary.Skipped);
+                writer.WriteNumber("failed", summary.Failed);
+                writer.WriteNumber("canceled", summary.Canceled);
+                writer.WriteNumber("skippedTexLimit", summary.SkippedTexLimit);
+                writer.WriteNumber("bytesWritten", summary.BytesWritten);
+                writer.WriteNumber("durationSeconds", Math.Round(summary.Duration.TotalSeconds, 3));
+                writer.WriteBoolean("isSuccess", summary.IsSuccess);
+
+                writer.WriteStartArray("stageTimings");
+
+                foreach (var timing in summary.StageTimings)
+                {
+                    writer.WriteStartObject();
+                    writer.WriteString("name", timing.Name);
+                    writer.WriteNumber("milliseconds", Math.Round(timing.Elapsed.TotalMilliseconds, 3));
+                    writer.WriteNumber("count", timing.Count);
+                    writer.WriteEndObject();
+                }
+
+                writer.WriteEndArray();
+
+                writer.WriteStartArray("errors");
+
+                foreach (var problem in problems)
+                    writer.WriteStringValue(problem);
+
+                writer.WriteEndArray();
+
+                writer.WriteEndObject();
+            }
+
+            output.WriteLine(Encoding.UTF8.GetString(buffer.WrittenSpan));
         }
 
         /// <summary>

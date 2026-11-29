@@ -21,6 +21,7 @@
 // most of the algorithms and data used in this Class-file has been ported from LibSquish!
 // http://code.google.com/p/libsquish/
 
+using System.Threading.Tasks;
 using RePKG.Core.Texture;
 
 namespace RePKG.Application.Texture.Helpers
@@ -190,57 +191,100 @@ namespace RePKG.Application.Texture.Helpers
             return value;
         }
 
+        // 低于该像素数时串行解码：线程调度开销会盖过并行收益。
+        private const int ParallelDecompressMinimumPixels = 256 * 256;
+
         public static byte[] DecompressImage(int width, int height, byte[] data, DXTFlags flags)
         {
             var rgba = new byte[width * height * 4];
 
-            // initialise the block input
-            var sourceBlock_pos = 0;
+            // 每块 8 字节（DXT1）或 16 字节（DXT3/DXT5）
             var bytesPerBlock = (flags & DXTFlags.DXT1) != 0 ? 8 : 16;
-            var targetRGBA = new byte[4 * 16];
+            var blockColumns = (width + 3) / 4;
+            var blockRows = (height + 3) / 4;
 
-            // loop over blocks
-            for (var y = 0; y < height; y += 4)
+            // 大图按块行并行：一个块行只写 rgba 中属于自己那 4 行像素，行与行之间没有写冲突。
+            if ((long) width * height >= ParallelDecompressMinimumPixels)
             {
-                for (var x = 0; x < width; x += 4)
-                {
-                    // decompress the block
-                    var targetRGBA_pos = 0;
-
-                    if (data.Length == sourceBlock_pos)
-                        continue;
-
-                    Decompress(targetRGBA, data, sourceBlock_pos, flags);
-
-                    // Write the decompressed pixels to the correct image locations
-                    for (var py = 0; py < 4; py++)
+                Parallel.For(
+                    0,
+                    blockRows,
+                    () => new byte[4 * 16],
+                    (blockRow, _, targetRGBA) =>
                     {
-                        for (var px = 0; px < 4; px++)
-                        {
-                            var sx = x + px;
-                            var sy = y + py;
-                            if (sx < width && sy < height)
-                            {
-                                var targetPixel = 4 * (width * sy + sx);
+                        DecompressBlockRow(
+                            rgba, data, width, height, blockColumns, blockRow, bytesPerBlock, flags, targetRGBA);
+                        return targetRGBA;
+                    },
+                    _ => { });
+            }
+            else
+            {
+                var targetRGBA = new byte[4 * 16];
 
-                                rgba[targetPixel + 0] = targetRGBA[targetRGBA_pos + 0];
-                                rgba[targetPixel + 1] = targetRGBA[targetRGBA_pos + 1];
-                                rgba[targetPixel + 2] = targetRGBA[targetRGBA_pos + 2];
-                                rgba[targetPixel + 3] = targetRGBA[targetRGBA_pos + 3];
+                for (var blockRow = 0; blockRow < blockRows; blockRow++)
+                    DecompressBlockRow(
+                        rgba, data, width, height, blockColumns, blockRow, bytesPerBlock, flags, targetRGBA);
+            }
 
-                                targetRGBA_pos += 4;
-                            }
-                            else
-                            {
-                                // Ignore that pixel
-                                targetRGBA_pos += 4;
-                            }
-                        }
+            return rgba;
+        }
+
+        /// <summary>
+        /// 解压一个块行（最多 4 行像素）。只写入 <paramref name="rgba"/> 中该块行对应的像素区间，
+        /// 因此不同块行可以安全地并行执行。
+        /// </summary>
+        private static void DecompressBlockRow(
+            byte[] rgba,
+            byte[] data,
+            int width,
+            int height,
+            int blockColumns,
+            int blockRow,
+            int bytesPerBlock,
+            DXTFlags flags,
+            byte[] targetRGBA)
+        {
+            var y = blockRow * 4;
+            var firstBlock = blockRow * blockColumns;
+
+            for (var blockColumn = 0; blockColumn < blockColumns; blockColumn++)
+            {
+                var sourceBlock_pos = (firstBlock + blockColumn) * bytesPerBlock;
+
+                // 与上游行为一致：数据提前结束时，剩余块保持全 0（透明黑）
+                if ((long) sourceBlock_pos + bytesPerBlock > data.Length)
+                    return;
+
+                Decompress(targetRGBA, data, sourceBlock_pos, flags);
+
+                var x = blockColumn * 4;
+
+                // Write the decompressed pixels to the correct image locations
+                for (var py = 0; py < 4; py++)
+                {
+                    var sy = y + py;
+
+                    if (sy >= height)
+                        break;
+
+                    for (var px = 0; px < 4; px++)
+                    {
+                        var sx = x + px;
+
+                        if (sx >= width)
+                            continue;
+
+                        var targetPixel = 4 * (width * sy + sx);
+                        var targetRGBA_pos = 4 * (py * 4 + px);
+
+                        rgba[targetPixel + 0] = targetRGBA[targetRGBA_pos + 0];
+                        rgba[targetPixel + 1] = targetRGBA[targetRGBA_pos + 1];
+                        rgba[targetPixel + 2] = targetRGBA[targetRGBA_pos + 2];
+                        rgba[targetPixel + 3] = targetRGBA[targetRGBA_pos + 3];
                     }
-                    sourceBlock_pos += bytesPerBlock;
                 }
             }
-            return rgba;
         }
     }
 }

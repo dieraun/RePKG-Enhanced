@@ -69,24 +69,34 @@ namespace RePKG.Gui.ViewModels
         [ObservableProperty]
         private int _selectedCount;
 
+        /// <summary>
+        /// 用户点击包级三态框：只做「全选本包 / 全不选本包」，不保留部分态。
+        /// 三态框点击会在 true→null→false 之间循环，null 视为取消全选（点一个全选的包通常是想取消它）。
+        /// </summary>
         partial void OnIsSelectedChanged(bool? value)
         {
-            if (_suppressSelectionPropagation || value == null)
+            if (_suppressSelectionPropagation)
                 return;
 
+            ApplyAllEntries(value == true);
+        }
+
+        private void ApplyAllEntries(bool selected)
+        {
             _suppressSelectionPropagation = true;
 
             try
             {
                 foreach (var entry in Entries)
-                    entry.IsSelected = value;
+                    entry.IsSelected = selected;
+
+                SelectedCount = selected ? Entries.Count : 0;
+                IsSelected = selected;
             }
             finally
             {
                 _suppressSelectionPropagation = false;
             }
-
-            SelectedCount = value == true ? Entries.Count : 0;
         }
 
         /// <summary>用户勾选单个条目后，重新计算包的三态。</summary>

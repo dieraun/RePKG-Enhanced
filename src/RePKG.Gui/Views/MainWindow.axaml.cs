@@ -22,6 +22,28 @@ namespace RePKG.Gui.Views
             DragDrop.SetAllowDrop(this, true);
             AddHandler(DragDrop.DragOverEvent, OnDragOver);
             AddHandler(DragDrop.DropEvent, OnDrop);
+
+            // 三栏宽度来自设置；关闭窗口时把用户拖动后的宽度写回视图模型（由它去持久化）
+            Opened += (_, _) => ApplyPaneWidths();
+            Closing += (_, _) => CapturePaneWidths();
+        }
+
+        private void ApplyPaneWidths()
+        {
+            if (DataContext is not MainWindowViewModel viewModel || this.FindControl<Grid>("MainGrid") is not { } grid)
+                return;
+
+            grid.ColumnDefinitions[0].Width = new GridLength(Math.Clamp(viewModel.PackagePaneWidth, 160, 2000));
+            grid.ColumnDefinitions[4].Width = new GridLength(Math.Clamp(viewModel.PreviewPaneWidth, 200, 2000));
+        }
+
+        private void CapturePaneWidths()
+        {
+            if (DataContext is not MainWindowViewModel viewModel || this.FindControl<Grid>("MainGrid") is not { } grid)
+                return;
+
+            viewModel.PackagePaneWidth = grid.ColumnDefinitions[0].Width.Value;
+            viewModel.PreviewPaneWidth = grid.ColumnDefinitions[4].Width.Value;
         }
 
         private void InitializeComponent() => AvaloniaXamlLoader.Load(this);

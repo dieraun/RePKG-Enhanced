@@ -84,7 +84,7 @@
    GUI 阶段只要 `new ExportQueue(options, log, new TexEntryConverter())`，与 CLI 完全同一条路径。
 2. **跳过判定分两处**：非转换条目在队列层用 `File.Exists(target)` 判（便宜）；转换条目的目标扩展名要解析 TEX 头才知道（`.png` / `.gif` / `.mp4`），由转换器自己判并返回 `ConversionResult.Skip`。
 3. **GIF 不物化全部帧**：`GifFrameEnumerator` 逐帧合成 → 量化 → 写 LZW → 立刻释放位图；内存 ≈ 单帧 RGBA + 索引 + 调色板，与动画帧数脱钩（原版 ImageSharp 路径是 帧数 × W × H × 4）。
-4. **图片编码仍需要整帧在内存**：单张 mipmap 上限 250 MB（`Constants.MaximumMipmapByteCount`），转换路径的内存天花板由这个常量决定，而不是由 pkg 体积决定；≥1 GB 的大文件门禁因此只用非 TEX 条目（阶段 0 - Q3）。
+4. **图片编码仍需要整帧在内存**：单张 mipmap 的默认上限 250 MB（`TexLimits.DefaultMegabytes`），自 3.0 起可经 CLI `--tex-max-entry-mb` / GUI 的上限控件配到 32–8192 MB；超过上限的条目不再让整包失败，而是原样导出 `.tex` 并计入 `SkippedTexLimit`（ADR-026）。转换路径的内存天花板由这个上限决定，而不是由 pkg 体积决定；≥1 GB 的大文件门禁因此只用非 TEX 条目（阶段 0 - Q3）。
 5. **每包一个输出子目录**：`<输出根>/<pkg 名>`（`-n` 用 `project.json` 的 title），批量提取不会互相覆盖；title 经 `SafePath.TryResolve` 校验，非法则 `FileNameSanitizer.Flatten`。
 6. **退出码**：`0` 全成功 / `1` 有失败项 / `2` 参数错误 / `130` 用户取消。批量里坏包只影响自己那一个 job（`FatalError`），汇总里 `Failed>0` → 1。
 7. **不做 interactive 子模式**（Q7）：`--help` 里也不提。
@@ -183,7 +183,7 @@ Passed!  - Failed: 0, Passed: 2, Skipped: 0, Total: 2, Duration: 2 m 8 s - RePKG
 
 ## 6. 已知限制
 
-1. **TEX 图像路径仍需要整帧内存**：单张 mipmap ≤ 250 MB（上游常量），加上 Skia 位图与 PNG 缓冲，峰值约为 3–4 倍 mipmap 体积。≥1 GB 的条目只能原样导出（`--no-tex-convert`）。
+1. **TEX 图像路径仍需要整帧内存**：单张 mipmap **默认 ≤ 250 MB**（可配到 8192 MB，见 §7 与 ADR-026），加上 Skia 位图与 PNG 缓冲，峰值约为 3–4 倍 mipmap 体积；超过上限的条目会被降级为原样 `.tex`（计入 `SkippedTexLimit`，不算失败）。≥1 GB 的条目仍建议用 `--no-tex-convert` 走纯流式路径。
 2. **GIF 只支持 raw mipmap**（RGBA8888/R8/RG88）：压缩（DXT/LZ4）纹理走 `WriteGif` 会抛「Only raw mipmap formats are supported right now while converting gif」——与原版一致。
 3. **量化是有损的**：5 bit/通道分桶 + 中位切分，最多 255 色 + 1 个透明索引；渐变会有轻微分层，这是 GIF 格式本身的上限。
 4. **无真实 WE 样本**（阶段 0 - Q9）：所有 TEX 用例都是合成数据，真实素材的边界情况（奇怪的帧表、`TEXB0004` 的 `conditionJson`）未被真实样本验证过。
@@ -192,7 +192,26 @@ Passed!  - Failed: 0, Passed: 2, Skipped: 0, Total: 2, Duration: 2 m 8 s - RePKG
 7. **`repkg info --json` 会把整张条目表读进内存**（只读元数据，不碰数据区）；对有百万条目的畸形包，`MaximumEntryCount=1_000_000` 是最后防线。
 8. **取消粒度**是条目：正在复制的大条目会跑到当前块结束（1 MiB），不会立即中断。
 
-## 7. 下一步（阶段 5：`RePKG.Gui`）
+## 7. 3.0 增强（CLI 参数与纹理路径）
+
+自 v3.0.0 起 `extract` 新增六个参数与一份机器可读输出；`CliOptions` 只做搬运，判定与默认值全在 Shared 层。
+
+| 参数 | 作用 | 实现要点 |
+|---|---|---|
+| `--default-select <all\|media\|none>` | 默认勾选规则 | `EntrySelectionRules`：`media` = 成品媒体 `.mp4/.png/.gif/.jpg/.jpeg/.webp` + `materials/**/*.tex` + `sounds/` 下 `.ogg/.mp3/.wav/.flac/.aac/.m4a`；`includeMaterialJson` 打开时再加 `materials/**/*.json`；无法识别回退 `all` |
+| `--tex-max-entry-mb <n>` | 单条 `.tex` 上限（MB） | `TexLimits`：默认 250、生效范围 32–8192、`0` 回退；优先级 CLI > `REPKG_TEX_MAX_ENTRY_MB` > `settings.json` > 250 |
+| `--png-level <1\|6\|9>` | PNG 压缩等级 | `SKPngEncoderOptions`；默认 1（最快），6/9 用 CPU 换体积 |
+| `--stats` | 导出后打印分段计时表 | `ExportMetrics` 十个阶段，按耗时降序；关闭时不读时钟 |
+| `--fast` | 快速模式 | 隐含 `--no-tex-convert`，不注入转换器，只报包级进度 |
+| `--compose-mp4` | 导出后用包内视频与 `sounds/` 合成 MP4 | 取导出目录**顶层唯一** `.mp4` 与 `sounds/` 下全部 `.ogg`（任意深度），进程内 libav 混流：H.264 视频轨零转码直通，ogg 解码后 AAC 编码；只支持 ogg、mp3 跳过；导出后多一行「成功/跳过/失败/产出」，失败不影响导出与退出码；`--json` **不含**合成字段 |
+| `--json` | 汇总 JSON 到 stdout | `packages/succeeded/skipped/failed/canceled/skippedTexLimit/bytesWritten/durationSeconds/stageTimings[]/errors[]`，并隐式开启分段计时 |
+
+- **超限降级**：`TexEntryConverter` 捕获 `TexEntryLimitException` / `OutOfMemoryException` 后调用 `ExportRawTex` 原样写 `.tex`，`ExportQueue` 把 `ConversionResult.Limit` 计入 `SkippedTexLimit`；汇总行打印 `tex-limit=N`，GUI 显示独立的「超限 N」chip，`ExportSummary.IsSuccess`（`Failed == 0`）不受影响。
+- **写回设置**：显式给了 `--default-select` / `--tex-max-entry-mb`（>0）/ `--png-level` 时，`ExtractCommand` 读 `settings.json` → `Clone` → 只改这三项 → `Save`，其余字段原样保留。
+- **合成时机**：`ExtractCommand` 在全部 job 落盘后调用 `Mp4Composition.ComposeExported(jobResults, …)` 逐包合成；`FatalError` 或无输出目录的 job 直接跳过。合成结果只经 `reporter.Mp4Composition` 打一行，**不改变导出结论**；缺 `av*.dll` 时整批记 `Skipped`。
+- **材质 JSON**：CLI **没有**独立开关，取 `settings.json` 的 `includeMaterialJson`（GUI 的「随贴图导出材质 JSON」勾选写的就是它）；`EntrySelectionRules` 只决定「是否默认勾选」，不决定「是否导出」——后者是 `-e/-i` 扩展名过滤的职责。
+
+## 8. 下一步（阶段 5：`RePKG.Gui`）
 
 - Avalonia 12.1.4 + CommunityToolkit.Mvvm，`PublishAot`/`IsAotCompatible`/`BuiltInComInteropSupport=false`（阶段 0 已实测 0 warning 发布成功）。
 - 复用 `ExportQueue`（含 `TexEntryConverter`）与 `SafePath`/`JsonlExportLog`，GUI 不新增第二条导出路径。

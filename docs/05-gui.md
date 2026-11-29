@@ -145,22 +145,44 @@ dotnet run --project src\RePKG.Gui -c Release
 1. **视频预览只显示提示**（不内嵌播放器）：条目体积可能很大且需要解码器，属于「臃肿依赖」，按功能规范不引入。
 2. **大包清单加载是全量元数据**：`PackageFileSource.Open` 会读完整条目表（只读元数据，不碰数据区）。10 万条目级别的包会占用可观内存（每条 ≈ 100 B 级）；阶段 0 已确认这是可接受口径，未做分页。
 3. **预览是 fire-and-forget**：快速连点条目时只保留最后一次结果（VM 用 token 丢弃过期结果），预览无进度条。
-4. **并发上限硬编码 1–4**：GUI 用 `Math.Clamp(Concurrency, 1, 4)`，CLI 可到任意值；GUI 不放开的理由是笔记本上 >4 个并发读写同一磁盘只会更慢。
+4. **导出并发默认 2，上限 `max(1, ProcessorCount/2)`**：GUI 的并发 NumericUpDown 由 `ConcurrencyMax` 封顶，`settings.json` 载入时取值被夹到 `[1, ProcessorCount]`；CLI 的 `--concurrency` 不受此限。默认 2 而非 CPU 数，是因为并发写同一块磁盘时收益很快变负。
 5. **`manifest.json` 写失败只记警告**：不把 job 判失败（清单是「包内容快照」，不是导出产物），因此失败时用户只会在日志里看到 `manifest.failed`。
 6. **无头测试不能替代真机**：Linux/macOS 的字体、窗口装饰、文件管理器「显示」行为未在本机验证（阶段 6 由 CI 覆盖构建，交互仍需人工）。
 7. **AOT 与 GUI**：`IsAotCompatible=true` 且阶段 0 的探针已证明 Avalonia 12 + SkiaSharp 可 AOT 发布，但**完整 GUI 的 AOT 发布要到阶段 6 才实跑**（本阶段只保证 `dotnet build` 与无头测试）。
 
 ---
 
-## 7. 决策记录（本阶段新增 ADR，详见 `docs\DECISIONS.md`）
+## 7. 3.0 增强（GUI 控件与交互）
+
+v3.0.0 在导出面板与条目列表上新增：
+
+| 位置 | 控件 | 行为 |
+|---|---|---|
+| 导出选项 | **默认选中**下拉 | `DefaultSelectionOptions`：全部 / 仅媒体 / 不选，对应 `DefaultSelectionMode`，默认「全部」；与 `settings.json` 的 `defaultSelection` 同步 |
+| 导出选项 | **随贴图导出材质 JSON** 勾选 | 写入 `includeMaterialJson`；打开后 `materials/**/*.json` 也默认勾选 |
+| 导出选项 | **快速模式** 勾选（提示文案 `gui.fastMode.hint`） | `FastMode`：不注入 `TexEntryConverter`，只报包级进度；与「TEX 转 PNG·GIF」互斥 |
+| 导出选项 | **导出后合成 MP4** 勾选 | 写入 `settings.json` 的 `composeMp4`（默认 `false`）；导出成功且未取消时逐包调用 `Mp4Composition.TryCompose`，成功/跳过/失败计数进状态栏（`gui.status.composeDone`），有失败时弹 `gui.toast.composeFailed` toast，但**不改导出结论与退出码** |
+| 性能分组 | **并发度** NumericUpDown | 1 .. `ConcurrencyMax = max(1, ProcessorCount/2)`，默认 2 |
+| 性能分组 | **单条 TEX 上限（MB）** NumericUpDown | 32–8192，默认 250；大值时有内存提示文案（`gui.texLimit.memoryWarning`） |
+| 性能分组 | **PNG 等级** ComboBox | 1 / 6 / 9，默认 1 |
+| 状态区 | **「超限 N」chip** | `HasSkippedTexLimit`，琥珀色（#C9A227），**不计入失败** |
+| 状态区 | **失败 toast** | 导出失败改为非模态 toast，不再弹模态对话框 |
+| 条目列表 | **全选 / 全不选 / 反选** | 只作用于**当前筛选下可见**的条目；包级三态框 = 全选 / 全不选 |
+| 布局 | 左右栏宽度持久化 | `PackagePaneWidth`（默认 280）/ `PreviewPaneWidth`（默认 340）随窗口关闭写回 `settings.json`；中栏（条目栏）宽度的键已存在但**尚未接线** |
+
+- 导出选项构造：`SetTexMaxMegabytes(TexMaxMegabytes)` 归一化上限；`converter = ConvertTex && !FastMode ? new TexEntryConverter() : null`；汇总后 `SkippedTexLimit = summary.SkippedTexLimit`。
+- 新增本地化键：`gui.export.skippedTexLimit`（「超限 {0}」/「{0} over limit」）、`gui.texLimit.memoryWarning`、`gui.fastMode.hint`、`gui.defaultSelection.{media,all,none}`；中英两本字典的键集合与占位符必须一致（见 ADR-022）。
+
+## 8. 决策记录（本阶段新增 ADR，详见 `docs\DECISIONS.md`）
 
 - **ADR-016**：GUI 通过 `ExportQueue.EnqueueAsync(entrySelector:)` 复用导出内核，不在 GUI 里写条目循环。理由：功能规范要求「CLI 与 GUI 共用同一流式内核与导出队列」，selector 是唯一需要的差异点（勾选集合）。
 - **ADR-017**：`manifest.json` 归 `RePKG.Shared/Catalog`，CLI 与 GUI 共用。理由：清单是包的属性，不是导出器的属性；两处各写一份必然格式漂移（`info --json` 与 `extract --manifest` 必须同构）。
 - **ADR-018**：Avalonia 12 拖拽迁移到 `IDataTransfer`/`DataFormat`（`DataFormats` 已废弃）；测试用 `RawDragEventType.Drop` 走真实事件链而不是直接调 VM。
+- **ADR-025 / 026 / 027 / 029 / 030**：3.0 的默认选中规则、TEX 上限与超限降级、PNG 等级与分段计时、快速模式、MP4 混流（详见 `docs\DECISIONS.md`）。
 
 ---
 
-## 8. 阶段 6 计划（下一步）
+## 9. 阶段 6 计划（下一步）
 
 1. `docs\06-release.md`：三平台产物形态（Win/Linux 单文件 + macOS `.app`）与阶段 0 的 B′ 方案一致。
 2. `build\publish.ps1`：`win-x64`/`linux-x64`/`linux-arm64`/`osx-x64`/`osx-arm64` 的 `PublishAot` + 原生库自解压引导（`NativeBootstrap`）。

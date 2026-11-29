@@ -137,6 +137,9 @@ internal static class CatalogCli
                 "汇总：{0} 个包，成功 {1} / 跳过 {2} / 失败 {3} / 取消 {4}，共 {5}，用时 {6}",
                 "Summary: {0} package(s), {1} ok / {2} skipped / {3} failed / {4} canceled, {5} in {6}")
             .Add("cli.report.progress", "[{0}] {1}/{2} ({3:0}%)", "[{0}] {1}/{2} ({3:0}%)")
+            .Add("cli.report.compose",
+                "MP4 合成：成功 {0} / 跳过 {1} / 失败 {2}，共 {3}",
+                "MP4 compose: {0} ok / {1} skipped / {2} failed, {3} total")
 
             // 更新检查
             .Add("cli.update.checking", "正在检查 GitHub 上的最新版本…", "Checking GitHub for the latest release…")

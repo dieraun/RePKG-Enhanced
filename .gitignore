@@ -20,3 +20,5 @@ Thumbs.db
 
 # 本地发布自检目录
 .publish-check/
+.publish-gui-check/
+.publish-*/

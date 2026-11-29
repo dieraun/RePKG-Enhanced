@@ -32,6 +32,7 @@ namespace RePKG.Shared.Export
         private readonly PackageEntryFilter _filter;
         private readonly IExportLog _log;
         private readonly IEntryConverter? _converter;
+        private readonly ExportMetrics? _metrics;
         private readonly Channel<WorkItem> _channel;
         private readonly List<Task> _workers = new List<Task>();
         private readonly ConcurrentBag<ExportJobResult> _results = new ConcurrentBag<ExportJobResult>();
@@ -53,6 +54,8 @@ namespace RePKG.Shared.Export
             _filter = new PackageEntryFilter(_options.OnlyExtensions, _options.IgnoreExtensions);
             _log = log ?? NullExportLog.Instance;
             _converter = converter;
+            _metrics = _options.CollectStats ? _options.Metrics ?? new ExportMetrics() : null;
+            if (_metrics != null) _options.Metrics = _metrics;
             Control = new ExportControl();
 
             _channel = Channel.CreateBounded<WorkItem>(new BoundedChannelOptions(_options.QueueCapacity)
@@ -206,6 +209,7 @@ namespace RePKG.Shared.Export
             var skipped = 0;
             var failed = 0;
             var canceled = 0;
+            var skippedTexLimit = 0;
             var bytes = 0L;
             var duration = TimeSpan.Zero;
 
@@ -215,12 +219,15 @@ namespace RePKG.Shared.Export
                 skipped += result.Skipped;
                 failed += result.Failed + (result.FatalError != null ? 1 : 0);
                 canceled += result.Canceled;
+                skippedTexLimit += result.SkippedTexLimit;
                 bytes += result.BytesWritten;
 
                 if (result.Duration > duration) duration = result.Duration;
             }
 
-            return new ExportSummary(packages, succeeded, skipped, failed, canceled, bytes, duration);
+            return new ExportSummary(
+                packages, succeeded, skipped, failed, canceled, bytes, duration,
+                skippedTexLimit, _metrics?.Snapshot());
         }
 
         private void EnsureStarted()
@@ -274,9 +281,13 @@ namespace RePKG.Shared.Export
 
             var succeeded = 0;
             var skipped = 0;
+            var skippedTexLimit = 0;
             var failed = 0;
             var canceled = 0;
             var bytesWritten = 0L;
+
+            if (_metrics != null)
+                _metrics.Add(ConversionStage.QueueWait, System.Diagnostics.Stopwatch.GetElapsedTime(item.EnqueuedTicks));
             var writtenFiles = new List<string>();
 
             JsonlExportLog? jobLog = null;
@@ -291,7 +302,10 @@ namespace RePKG.Shared.Export
                 _log.Info("package.start", item.PackagePath, message: outputDirectory);
                 jobLog?.Info("package.start", item.PackagePath, message: outputDirectory);
 
+                var stageWatch = System.Diagnostics.Stopwatch.StartNew();
                 using var source = PackageFileSource.Open(item.PackagePath);
+                _metrics?.Measure(ConversionStage.PackageOpen, stageWatch);
+                stageWatch.Restart();
 
                 var targets = new List<(PackageEntry Entry, string Target)>();
                 var collisions = new HashSet<string>(OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
@@ -299,6 +313,12 @@ namespace RePKG.Shared.Export
                 foreach (var entry in source.Entries)
                 {
                     if (!_filter.Matches(entry))
+                        continue;
+
+                    // 默认选中规则（media/none）在 Shared 层统一生效，CLI 与 GUI 共用同一份判定
+                    if (_options.DefaultSelection != RePKG.Shared.Catalog.DefaultSelectionMode.All &&
+                        !RePKG.Shared.Catalog.EntrySelectionRules.IsSelectedByDefault(
+                            entry.FullPath, _options.DefaultSelection, _options.IncludeMaterialJson))
                         continue;
 
                     // GUI 的逐条目勾选：选中集合随 job 一起进来，避免队列知道任何 UI 概念
@@ -328,6 +348,8 @@ namespace RePKG.Shared.Export
 
                     targets.Add((entry, target));
                 }
+
+                _metrics?.Measure(ConversionStage.PackageIndex, stageWatch);
 
                 var total = targets.Count;
                 var done = 0;
@@ -378,7 +400,17 @@ namespace RePKG.Shared.Export
                         {
                             var conversion = _converter!.Convert(source, entry, target, _options, Control.Token);
 
-                            if (conversion.Skipped)
+                            if (conversion.SkippedByLimit)
+                            {
+                                entryBytes = conversion.BytesWritten;
+                                skippedTexLimit++;
+                                bytesWritten += entryBytes;
+                                writtenFiles.Add(conversion.PrimaryPath!);
+
+                                _log.Warn("entry.skipped-tex-limit", item.PackagePath, entry.FullPath, "超过单条 TEX 转换上限，已导出原始 .tex");
+                                jobLog?.Warn("entry.skipped-tex-limit", item.PackagePath, entry.FullPath, "超过单条 TEX 转换上限，已导出原始 .tex");
+                            }
+                            else if (conversion.Skipped)
                             {
                                 skipped++;
                             }
@@ -400,6 +432,7 @@ namespace RePKG.Shared.Export
                                 ReportProgress(item, entry.FullPath, copied, entry.Length, done, total, bytesWritten + copied));
 
                             var writer = AtomicFileWriter.Create(target);
+                            var copyWatch = System.Diagnostics.Stopwatch.StartNew();
 
                             try
                             {
@@ -411,7 +444,10 @@ namespace RePKG.Shared.Export
                                     progress,
                                     Control.Token);
 
+                                _metrics?.Measure(ConversionStage.Copy, copyWatch);
+                                copyWatch.Restart();
                                 writer.Commit();
+                                _metrics?.Measure(ConversionStage.Write, copyWatch);
                             }
                             finally
                             {
@@ -441,7 +477,11 @@ namespace RePKG.Shared.Export
                     }
 
                     done++;
-                    ReportProgress(item, entry.FullPath, entryBytes, entry.Length, done, total, bytesWritten);
+
+                    if (_options.FastMode)
+                        ReportProgress(item, null, entry.Length, entry.Length, done, total, bytesWritten);
+                    else
+                        ReportProgress(item, entry.FullPath, entryBytes, entry.Length, done, total, bytesWritten);
                 }
 
                 if (canceledRest && _options.RollbackOnCancel)
@@ -478,10 +518,12 @@ namespace RePKG.Shared.Export
                     bytesWritten,
                     stopwatch.Elapsed,
                     null,
-                    jobLog?.FilePath);
+                    jobLog?.FilePath,
+                    skippedTexLimit);
 
-                _log.Info("package.done", item.PackagePath, message: $"ok={succeeded} skipped={skipped} failed={failed} canceled={canceled}");
-                jobLog?.Info("package.done", item.PackagePath, message: $"ok={succeeded} skipped={skipped} failed={failed} canceled={canceled}");
+                var summaryLine = $"ok={succeeded} skipped={skipped} tex-limit={skippedTexLimit} failed={failed} canceled={canceled}";
+                _log.Info("package.done", item.PackagePath, message: summaryLine);
+                jobLog?.Info("package.done", item.PackagePath, message: summaryLine);
 
                 Interlocked.Add(ref _bytesWrittenTotal, bytesWritten);
                 return result;
@@ -562,7 +604,7 @@ namespace RePKG.Shared.Export
             return _sharedLogs.GetOrAdd(path, static p => new JsonlExportLog(p, append: true));
         }
 
-        private void ReportProgress(WorkItem item, string entryPath, long done, long total, int entriesDone, int entriesTotal, long bytesSoFar)
+        private void ReportProgress(WorkItem item, string? entryPath, long done, long total, int entriesDone, int entriesTotal, long bytesSoFar)
         {
             var handler = ProgressChanged;
             if (handler == null) return;
@@ -665,6 +707,8 @@ namespace RePKG.Shared.Export
             public Func<PackageEntry, bool>? EntrySelector { get; }
 
             public TaskCompletionSource<ExportJobResult> Completion { get; }
+
+            public long EnqueuedTicks { get; } = System.Diagnostics.Stopwatch.GetTimestamp();
         }
     }
 }

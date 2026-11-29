@@ -10,6 +10,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\RePKG.Application\RePKG.Application.csproj" />
+    <ProjectReference Include="..\RePKG.Muxing\RePKG.Muxing.csproj" />
   </ItemGroup>
 
 </Project>

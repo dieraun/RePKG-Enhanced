@@ -2,6 +2,10 @@
 
   <PropertyGroup>
     <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
+
+    <!-- 进程内 FFmpeg：AutoGen 的大版本必须与原生库的 avcodec 大版本一致（9.x ↔ avcodec-63） -->
+    <FFmpegAutoGenVersion>9.0.1.1</FFmpegAutoGenVersion>
+    <FFmpegLgplVersion>20261129.1.0</FFmpegLgplVersion>
   </PropertyGroup>
 
   <ItemGroup Label="运行时依赖">
@@ -9,6 +13,15 @@
     <PackageVersion Include="K4os.Compression.LZ4" Version="1.3.8" />
     <!-- 图像编码栈：MIT，Avalonia 12 的 Skia 后端已依赖同一版本；NativeAOT 实测可裁剪 -->
     <PackageVersion Include="SkiaSharp" Version="3.119.4" />
+  </ItemGroup>
+
+  <ItemGroup Label="进程内 MP4 合成">
+    <!-- 进程内绑定（MIT）：函数指针 + 运行时动态加载，不拉起 ffmpeg.exe；AOT 已验证可用 -->
+    <PackageVersion Include="FFmpeg.AutoGen" Version="$(FFmpegAutoGenVersion)" />
+    <!-- 动态加载绑定必须单独引用，否则第一次调用会抛 NotSupportedException -->
+    <PackageVersion Include="FFmpeg.AutoGen.Bindings.DynamicallyLoaded" Version="$(FFmpegAutoGenVersion)" />
+    <!-- win-x64 共享构建原生库（LGPL-3.0-or-later）；GPL 包体积更大且本例不需要 x264 -->
+    <PackageVersion Include="FFmpeg.LGPL" Version="$(FFmpegLgplVersion)" />
   </ItemGroup>
 
   <ItemGroup Label="GUI（阶段 5）">

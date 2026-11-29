@@ -5,6 +5,7 @@
 using System;
 using System.Globalization;
 using System.IO;
+using System.Linq;
 using RePKG.Shared.Export;
 using RePKG.Shared.Localization;
 
@@ -94,15 +95,64 @@ namespace RePKG.Cli
                 var duration = summary.Duration.TotalSeconds.ToString("0.0", CultureInfo.CurrentCulture) + "s";
 
                 _out.WriteLine();
-                _out.WriteLine(_localizer.Format(
-                    "cli.report.summary",
-                    summary.Packages,
-                    summary.Succeeded,
-                    summary.Skipped,
-                    summary.Failed,
-                    summary.Canceled,
-                    FormatBytes(summary.BytesWritten),
-                    duration));
+                _out.WriteLine(
+                    _localizer.Format(
+                        "cli.report.summary",
+                        summary.Packages,
+                        summary.Succeeded,
+                        summary.Skipped,
+                        summary.Failed,
+                        summary.Canceled,
+                        FormatBytes(summary.BytesWritten),
+                        duration) +
+                    (_localizer.IsChinese
+                        ? $"，tex-limit={summary.SkippedTexLimit}"
+                        : $", tex-limit={summary.SkippedTexLimit}"));
+            }
+        }
+
+        /// <summary><c>--compose-mp4</c> 的合成汇总：一行，成功/跳过/失败/产出。</summary>
+        public void Mp4Composition(Mp4CompositionSummary summary)
+        {
+            if (summary == null) throw new ArgumentNullException(nameof(summary));
+
+            lock (_gate)
+            {
+                ClearLine();
+
+                _out.WriteLine(
+                    _localizer.Format(
+                        "cli.report.compose",
+                        summary.Composed,
+                        summary.Skipped,
+                        summary.Failed,
+                        FormatBytes(summary.BytesWritten)));
+            }
+        }
+
+        /// <summary>
+        /// 分段计时表（<c>--stats</c>）：阶段名、耗时、次数，按耗时降序。
+        /// 文案表里没有对应键，这里按语言直接拼。
+        /// </summary>
+        public void StageTimings(ExportSummary summary)
+        {
+            var timings = summary.StageTimings;
+
+            if (timings.Count == 0) return;
+
+            lock (_gate)
+            {
+                ClearLine();
+
+                _out.WriteLine(_localizer.IsChinese
+                    ? "分段耗时（降序）："
+                    : "Stage timings (slowest first):");
+
+                foreach (var timing in timings.OrderByDescending(static t => t.Elapsed))
+                {
+                    var milliseconds = timing.Elapsed.TotalMilliseconds.ToString("0.0", CultureInfo.CurrentCulture);
+                    _out.WriteLine($"  {timing.Name,-14} {milliseconds,10} ms {timing.Count,8}");
+                }
             }
         }
 

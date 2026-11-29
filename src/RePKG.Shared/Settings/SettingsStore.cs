@@ -2,8 +2,11 @@
 
 using System;
 using System.Buffers;
+using System.Collections.Generic;
 using System.IO;
 using System.Text.Json;
+using RePKG.Shared.Catalog;
+using RePKG.Shared.Export;
 using RePKG.Shared.Localization;
 
 namespace RePKG.Shared.Settings;
@@ -14,12 +17,86 @@ public sealed class AppSettings
     /// <summary>界面语言；默认跟随系统。</summary>
     public AppLanguage Language { get; set; } = AppLanguage.System;
 
+    /// <summary>载入 pkg 时的默认勾选模式：all（默认，保持旧行为）/ media / none。</summary>
+    public DefaultSelectionMode DefaultSelection { get; set; } = DefaultSelectionMode.All;
+
+    /// <summary>"随贴图导出材质 JSON"：开启后 materials/**/*.json 跟随同目录贴图一起默认勾选。</summary>
+    public bool IncludeMaterialJson { get; set; }
+
+    /// <summary>单条 TEX 转换上限（MB）；0 回退 250，不表示无限制。</summary>
+    public int TexMaxEntryMegabytes { get; set; } = TexLimits.DefaultMegabytes;
+
+    /// <summary>导出并发度（GUI 默认 2，上限取核数一半）。</summary>
+    public int Concurrency { get; set; } = 2;
+
+    /// <summary>流式复制分块大小（MB），只能取 1 / 4 / 8。</summary>
+    public int CopyBufferMegabytes { get; set; } = 1;
+
+    /// <summary>PNG zlib 等级（1 快 / 6 / 9 小）。</summary>
+    public int PngCompressionLevel { get; set; } = 1;
+
+    /// <summary>快速模式：关闭预览与逐条进度，只保留总进度与吞吐。</summary>
+    public bool FastMode { get; set; }
+
+    /// <summary>导出后把 pkg 里的成品 mp4 视频轨与 sounds/*.ogg 混成 mp4（需要本机 av*.dll）。</summary>
+    public bool ComposeMp4 { get; set; }
+
+    /// <summary>左栏（包列表）宽度。</summary>
+    public double PackagePaneWidth { get; set; } = 280;
+
+    /// <summary>中栏（条目列表）宽度。</summary>
+    public double EntryPaneWidth { get; set; } = 620;
+
+    /// <summary>右栏（预览）宽度。</summary>
+    public double PreviewPaneWidth { get; set; } = 340;
+
+    /// <summary>最近使用过的输出/输入目录（最多 8 条，新的在前）。</summary>
+    public List<string> RecentDirectories { get; set; } = new();
+
     /// <summary>克隆一份，避免外部改到已保存的实例。</summary>
-    public AppSettings Clone() => new() { Language = Language };
+    public AppSettings Clone()
+    {
+        var clone = new AppSettings
+        {
+            Language = Language,
+            DefaultSelection = DefaultSelection,
+            IncludeMaterialJson = IncludeMaterialJson,
+            TexMaxEntryMegabytes = TexMaxEntryMegabytes,
+            Concurrency = Concurrency,
+            CopyBufferMegabytes = CopyBufferMegabytes,
+            PngCompressionLevel = PngCompressionLevel,
+            FastMode = FastMode,
+            ComposeMp4 = ComposeMp4,
+            PackagePaneWidth = PackagePaneWidth,
+            EntryPaneWidth = EntryPaneWidth,
+            PreviewPaneWidth = PreviewPaneWidth
+        };
+
+        clone.RecentDirectories.AddRange(RecentDirectories);
+
+        return clone;
+    }
+
+    /// <summary>把所有取值归一化到合法范围（读文件后调用，防止手改坏值）。</summary>
+    public AppSettings Normalize()
+    {
+        TexMaxEntryMegabytes = TexLimits.NormalizeMegabytes(TexMaxEntryMegabytes);
+        Concurrency = Math.Clamp(Concurrency, 1, Math.Max(1, Environment.ProcessorCount));
+        CopyBufferMegabytes = CopyBufferMegabytes is 1 or 4 or 8 ? CopyBufferMegabytes : 1;
+        PngCompressionLevel = PngCompressionLevel is 1 or 6 or 9 ? PngCompressionLevel : 1;
+        PackagePaneWidth = Math.Clamp(PackagePaneWidth, 160, 2000);
+        EntryPaneWidth = Math.Clamp(EntryPaneWidth, 240, 4000);
+        PreviewPaneWidth = Math.Clamp(PreviewPaneWidth, 200, 2000);
+
+        if (RecentDirectories.Count > 8)
+            RecentDirectories.RemoveRange(8, RecentDirectories.Count - 8);
+
+        return this;
+    }
 }
 
 /// <summary>
-/// <c>%APPDATA%\RePKG-Enhanced\settings.json</c> 读写。
+/// <c>%APPDATA%RePKG-Enhancedsettings.json</c> 读写。
 /// 读失败（文件损坏、权限不足）一律退回默认值——设置永远不能阻止程序启动。
 /// </summary>
 public sealed class SettingsStore
@@ -30,7 +107,10 @@ public sealed class SettingsStore
     /// <summary>设置文件名。</summary>
     public const string FileName = "settings.json";
 
-    /// <summary>默认设置目录（<c>%APPDATA%\RePKG-Enhanced</c>）。</summary>
+    /// <summary>当前写出的设置版本（读取兼容更早的版本）。</summary>
+    public const int CurrentVersion = 2;
+
+    /// <summary>默认设置目录（<c>%APPDATA%RePKG-Enhanced</c>）。</summary>
     public static string DefaultDirectory
         => System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), FolderName);
 
@@ -84,7 +164,39 @@ public sealed class SettingsStore
                 settings.Language = AppLanguages.FromSettingValue(language.GetString());
             }
 
-            return settings;
+            if (root.TryGetProperty("defaultSelection", out var selection) && selection.ValueKind == JsonValueKind.String)
+            {
+                settings.DefaultSelection = EntrySelectionRules.ParseMode(selection.GetString());
+            }
+
+            settings.IncludeMaterialJson = ReadBool(root, "includeMaterialJson", settings.IncludeMaterialJson);
+            settings.TexMaxEntryMegabytes = ReadInt(root, "texMaxEntryMegabytes", settings.TexMaxEntryMegabytes);
+            settings.Concurrency = ReadInt(root, "concurrency", settings.Concurrency);
+            settings.CopyBufferMegabytes = ReadInt(root, "copyBufferMegabytes", settings.CopyBufferMegabytes);
+            settings.PngCompressionLevel = ReadInt(root, "pngCompressionLevel", settings.PngCompressionLevel);
+            settings.FastMode = ReadBool(root, "fastMode", settings.FastMode);
+            settings.ComposeMp4 = ReadBool(root, "composeMp4", settings.ComposeMp4);
+            settings.PackagePaneWidth = ReadDouble(root, "packagePaneWidth", settings.PackagePaneWidth);
+            settings.EntryPaneWidth = ReadDouble(root, "entryPaneWidth", settings.EntryPaneWidth);
+            settings.PreviewPaneWidth = ReadDouble(root, "previewPaneWidth", settings.PreviewPaneWidth);
+
+            if (root.TryGetProperty("recentDirectories", out var recent) && recent.ValueKind == JsonValueKind.Array)
+            {
+                foreach (var item in recent.EnumerateArray())
+                {
+                    if (item.ValueKind == JsonValueKind.String)
+                    {
+                        var value = item.GetString();
+
+                        if (!string.IsNullOrWhiteSpace(value))
+                        {
+                            settings.RecentDirectories.Add(value!);
+                        }
+                    }
+                }
+            }
+
+            return settings.Normalize();
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or NotSupportedException)
         {
@@ -113,12 +225,32 @@ public sealed class SettingsStore
                 Directory.CreateDirectory(directory);
             }
 
-            var buffer = new ArrayBufferWriter<byte>(128);
+            var normalized = settings.Normalize();
+            var buffer = new ArrayBufferWriter<byte>(256);
+
             using (var writer = new Utf8JsonWriter(buffer, new JsonWriterOptions { Indented = true }))
             {
                 writer.WriteStartObject();
-                writer.WriteNumber("version", 1);
-                writer.WriteString("language", AppLanguages.ToSettingValue(settings.Language));
+                writer.WriteNumber("version", CurrentVersion);
+                writer.WriteString("language", AppLanguages.ToSettingValue(normalized.Language));
+                writer.WriteString("defaultSelection", EntrySelectionRules.ToSettingValue(normalized.DefaultSelection));
+                writer.WriteBoolean("includeMaterialJson", normalized.IncludeMaterialJson);
+                writer.WriteNumber("texMaxEntryMegabytes", normalized.TexMaxEntryMegabytes);
+                writer.WriteNumber("concurrency", normalized.Concurrency);
+                writer.WriteNumber("copyBufferMegabytes", normalized.CopyBufferMegabytes);
+                writer.WriteNumber("pngCompressionLevel", normalized.PngCompressionLevel);
+                writer.WriteBoolean("fastMode", normalized.FastMode);
+                writer.WriteBoolean("composeMp4", normalized.ComposeMp4);
+                writer.WriteNumber("packagePaneWidth", normalized.PackagePaneWidth);
+                writer.WriteNumber("entryPaneWidth", normalized.EntryPaneWidth);
+                writer.WriteNumber("previewPaneWidth", normalized.PreviewPaneWidth);
+
+                writer.WriteStartArray("recentDirectories");
+
+                foreach (var recent in normalized.RecentDirectories)
+                    writer.WriteStringValue(recent);
+
+                writer.WriteEndArray();
                 writer.WriteEndObject();
             }
 
@@ -147,4 +279,19 @@ public sealed class SettingsStore
             }
         }
     }
+
+    private static bool ReadBool(JsonElement root, string name, bool fallback)
+        => root.TryGetProperty(name, out var value) && value.ValueKind is JsonValueKind.True or JsonValueKind.False
+            ? value.GetBoolean()
+            : fallback;
+
+    private static int ReadInt(JsonElement root, string name, int fallback)
+        => root.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.Number && value.TryGetInt32(out var number)
+            ? number
+            : fallback;
+
+    private static double ReadDouble(JsonElement root, string name, double fallback)
+        => root.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.Number && value.TryGetDouble(out var number)
+            ? number
+            : fallback;
 }

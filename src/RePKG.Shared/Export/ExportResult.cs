@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 
 namespace RePKG.Shared.Export
 {
@@ -61,7 +62,8 @@ namespace RePKG.Shared.Export
             long bytesWritten,
             TimeSpan duration,
             string? fatalError,
-            string? logPath)
+            string? logPath,
+            int skippedTexLimit = 0)
         {
             PackagePath = packagePath;
             OutputDirectory = outputDirectory;
@@ -73,6 +75,7 @@ namespace RePKG.Shared.Export
             Duration = duration;
             FatalError = fatalError;
             LogPath = logPath;
+            SkippedTexLimit = skippedTexLimit;
         }
 
         public string PackagePath { get; }
@@ -81,6 +84,10 @@ namespace RePKG.Shared.Export
         public int Skipped { get; }
         public int Failed { get; }
         public int Canceled { get; }
+
+        /// <summary>超过单条 TEX 上限、已原样导出 .tex 的条目数（不算失败，也不混进 <see cref="Skipped"/>）。</summary>
+        public int SkippedTexLimit { get; }
+
         public long BytesWritten { get; }
         public TimeSpan Duration { get; }
 
@@ -96,7 +103,16 @@ namespace RePKG.Shared.Export
     /// <summary>整体导出的汇总（多次 <see cref="ExportJobResult"/> 之和）。</summary>
     public sealed class ExportSummary
     {
-        public ExportSummary(int packages, int succeeded, int skipped, int failed, int canceled, long bytesWritten, TimeSpan duration)
+        public ExportSummary(
+            int packages,
+            int succeeded,
+            int skipped,
+            int failed,
+            int canceled,
+            long bytesWritten,
+            TimeSpan duration,
+            int skippedTexLimit = 0,
+            IReadOnlyList<ExportStageTiming>? stageTimings = null)
         {
             Packages = packages;
             Succeeded = succeeded;
@@ -105,6 +121,8 @@ namespace RePKG.Shared.Export
             Canceled = canceled;
             BytesWritten = bytesWritten;
             Duration = duration;
+            SkippedTexLimit = skippedTexLimit;
+            StageTimings = stageTimings ?? Array.Empty<ExportStageTiming>();
         }
 
         public int Packages { get; }
@@ -112,8 +130,15 @@ namespace RePKG.Shared.Export
         public int Skipped { get; }
         public int Failed { get; }
         public int Canceled { get; }
+
+        /// <summary>超过单条 TEX 上限、已原样导出的条目数；不算失败，单独显示为"超限"。</summary>
+        public int SkippedTexLimit { get; }
+
         public long BytesWritten { get; }
         public TimeSpan Duration { get; }
+
+        /// <summary>--stats 的分段计时（未开启时为空）。</summary>
+        public IReadOnlyList<ExportStageTiming> StageTimings { get; }
 
         /// <summary>有失败条目或整包失败时为 false（CLI 据此返回非零退出码）。</summary>
         public bool IsSuccess => Failed == 0;

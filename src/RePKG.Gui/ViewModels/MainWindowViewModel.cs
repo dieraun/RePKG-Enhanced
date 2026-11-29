@@ -18,6 +18,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using RePKG.Application.Package;
 using RePKG.Gui.Services;
+using RePKG.Shared.Catalog;
 using RePKG.Shared.Export;
 using RePKG.Shared.Localization;
 using RePKG.Shared.Logging;
@@ -37,6 +38,13 @@ namespace RePKG.Gui.ViewModels
         private Bitmap? _previewImage;
         private string _statusKey = "gui.status.ready";
         private object?[] _statusArgs = Array.Empty<object?>();
+        private readonly DispatcherTimer _toastTimer;
+        private readonly DispatcherTimer _settingsSaveTimer;
+        private bool _suspendSettingsSave;
+        private int _toastPhase;
+        private int _toastTicksInPhase;
+        private const int ToastFadeTicks = 5;    // 5 × 25ms = 125ms 淡入/淡出
+        private const int ToastHoldTicks = 120;  // 停留 3s
 
         /// <summary>最小构造（测试/无设置场景）：内部使用内存设置，不写用户目录。</summary>
         public MainWindowViewModel(IDialogService dialogs, Action<Action>? post = null)
@@ -55,12 +63,46 @@ namespace RePKG.Gui.ViewModels
             _settings = settings ?? SettingsStore.InMemory();
             _post = post ?? (action => Dispatcher.UIThread.Post(action));
 
+            _toastTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(25) };
+            _toastTimer.Tick += (_, _) => AdvanceToast();
+
+            _settingsSaveTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(400) };
+            _settingsSaveTimer.Tick += (_, _) =>
+            {
+                _settingsSaveTimer.Stop();
+                PersistSettings();
+            };
+
+            ConcurrencyMax = Math.Max(1, Environment.ProcessorCount / 2);
+            PngCompressionLevels = new[] { 1, 6, 9 };
+
+            var saved = _settings.Load();
+
+            // 载入设置期间不写盘，避免构造过程把默认值反复落盘
+            _suspendSettingsSave = true;
+
+            DefaultSelectionOptions = new ObservableCollection<DefaultSelectionOption>();
+            BuildDefaultSelectionOptions(saved.DefaultSelection);
+
+            IncludeMaterialJson = saved.IncludeMaterialJson;
+            TexMaxMegabytes = TexLimits.NormalizeMegabytes(saved.TexMaxEntryMegabytes);
+            PngCompressionLevel = saved.PngCompressionLevel;
+            FastMode = saved.FastMode;
+            ComposeMp4 = saved.ComposeMp4;
+            Concurrency = Math.Clamp(saved.Concurrency, 1, ConcurrencyMax);
+            PackagePaneWidth = Math.Clamp(saved.PackagePaneWidth, 160, 2000);
+            PreviewPaneWidth = Math.Clamp(saved.PreviewPaneWidth, 200, 2000);
+
             FilterOptions = new ObservableCollection<EntryKindFilter>();
             BuildFilterOptions();
 
-            OutputDirectory = Path.Combine(
-                Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),
-                "RePKG-Enhanced");
+            OutputDirectory = saved.RecentDirectories.Count > 0
+                ? saved.RecentDirectories[0]
+                : Path.Combine(
+                    Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),
+                    "RePKG-Enhanced");
+
+            _suspendSettingsSave = false;
 
             _localizer.LanguageChanged += OnLanguageChanged;
             RenderStatus();
@@ -126,6 +168,64 @@ namespace RePKG.Gui.ViewModels
         [ObservableProperty]
         private bool _isPaused;
 
+        /// <summary>并发上限：CPU 核数的一半，至少 1。</summary>
+        public int ConcurrencyMax { get; }
+
+        /// <summary>PNG 压缩等级可选项（1 快 / 6 / 9 小）。</summary>
+        public IReadOnlyList<int> PngCompressionLevels { get; }
+
+        /// <summary>默认勾选模式的三项（文案随语言重建）。</summary>
+        public ObservableCollection<DefaultSelectionOption> DefaultSelectionOptions { get; }
+
+        [ObservableProperty]
+        private DefaultSelectionOption _selectedDefaultSelection = null!;
+
+        [ObservableProperty]
+        private bool _includeMaterialJson;
+
+        [ObservableProperty]
+        private int _texMaxMegabytes = TexLimits.DefaultMegabytes;
+
+        [ObservableProperty]
+        private int _pngCompressionLevel = 1;
+
+        [ObservableProperty]
+        private bool _fastMode;
+
+        /// <summary>导出后把成品视频与 sounds 下的 ogg 混成 MP4（需要本机 av*.dll）。</summary>
+        [ObservableProperty]
+        private bool _composeMp4;
+
+        /// <summary>本次导出超过单条 TEX 上限、原样导出 .tex 的条目数（不算失败）。</summary>
+        [ObservableProperty]
+        private int _skippedTexLimit;
+
+        public bool HasSkippedTexLimit => SkippedTexLimit > 0;
+
+        public string SkippedTexLimitText => _localizer.Format("gui.export.skippedTexLimit", SkippedTexLimit);
+
+        /// <summary>上限是否超过物理内存的 1/4（只提示，不阻断保存）。</summary>
+        [ObservableProperty]
+        private bool _hasTexMaxWarning;
+
+        [ObservableProperty]
+        private string _texMaxWarningText = string.Empty;
+
+        [ObservableProperty]
+        private bool _isToastVisible;
+
+        [ObservableProperty]
+        private string _toastMessage = string.Empty;
+
+        [ObservableProperty]
+        private double _toastOpacity;
+
+        [ObservableProperty]
+        private double _packagePaneWidth = 280;
+
+        [ObservableProperty]
+        private double _previewPaneWidth = 340;
+
         public Bitmap? PreviewImage
         {
             get => _previewImage;
@@ -160,6 +260,189 @@ namespace RePKG.Gui.ViewModels
             }
         }
 
+        // ───────────────────────────── 设置 ─────────────────────────────
+
+        /// <summary>把界面上的选项写回 settings.json（先读当前设置再 Clone，避免覆盖其它字段）。</summary>
+        private void PersistSettings()
+        {
+            if (_suspendSettingsSave)
+                return;
+
+            var settings = _settings.Load().Clone();
+
+            settings.Language = _localizer.Setting;
+            settings.DefaultSelection = SelectedDefaultSelection?.Mode ?? DefaultSelectionMode.All;
+            settings.IncludeMaterialJson = IncludeMaterialJson;
+            settings.TexMaxEntryMegabytes = TexLimits.NormalizeMegabytes(TexMaxMegabytes);
+            settings.Concurrency = Math.Clamp(Concurrency, 1, ConcurrencyMax);
+            settings.PngCompressionLevel = PngCompressionLevel is 1 or 6 or 9 ? PngCompressionLevel : 1;
+            settings.FastMode = FastMode;
+            settings.ComposeMp4 = ComposeMp4;
+            settings.PackagePaneWidth = Math.Clamp(PackagePaneWidth, 160, 2000);
+            settings.PreviewPaneWidth = Math.Clamp(PreviewPaneWidth, 200, 2000);
+
+            _settings.Save(settings);
+        }
+
+        /// <summary>拖动分隔条时高频触发，合并成 400ms 后再落盘。</summary>
+        private void ScheduleSettingsSave()
+        {
+            if (_suspendSettingsSave)
+                return;
+
+            _settingsSaveTimer.Stop();
+            _settingsSaveTimer.Start();
+        }
+
+        private void BuildDefaultSelectionOptions(DefaultSelectionMode selected)
+        {
+            DefaultSelectionOptions.Clear();
+            DefaultSelectionOptions.Add(new DefaultSelectionOption(_localizer.Get("gui.defaultSelection.media"), DefaultSelectionMode.Media));
+            DefaultSelectionOptions.Add(new DefaultSelectionOption(_localizer.Get("gui.defaultSelection.all"), DefaultSelectionMode.All));
+            DefaultSelectionOptions.Add(new DefaultSelectionOption(_localizer.Get("gui.defaultSelection.none"), DefaultSelectionMode.None));
+
+            SelectedDefaultSelection = DefaultSelectionOptions.FirstOrDefault(option => option.Mode == selected)
+                                       ?? DefaultSelectionOptions[0];
+        }
+
+        partial void OnSelectedDefaultSelectionChanged(DefaultSelectionOption value) => PersistSettings();
+
+        partial void OnIncludeMaterialJsonChanged(bool value)
+        {
+            if (value)
+                SelectMaterialJsonEntries();
+
+            PersistSettings();
+        }
+
+        partial void OnTexMaxMegabytesChanged(int value)
+        {
+            RefreshTexMaxWarning();
+            PersistSettings();
+        }
+
+        partial void OnPngCompressionLevelChanged(int value) => PersistSettings();
+
+        partial void OnConcurrencyChanged(int value) => PersistSettings();
+
+        partial void OnPackagePaneWidthChanged(double value) => ScheduleSettingsSave();
+
+        partial void OnPreviewPaneWidthChanged(double value) => ScheduleSettingsSave();
+
+        partial void OnFastModeChanged(bool value)
+        {
+            if (value)
+            {
+                ConvertTex = false;
+                PreviewImage = null;
+                PreviewText = null;
+                PreviewNote = _localizer.Get("gui.preview.fastModeSuspended");
+            }
+            else if (SelectedEntry != null)
+            {
+                _ = LoadPreviewAsync(SelectedEntry);
+            }
+
+            PersistSettings();
+        }
+
+        partial void OnComposeMp4Changed(bool value) => PersistSettings();
+
+        partial void OnSkippedTexLimitChanged(int value)
+        {
+            OnPropertyChanged(nameof(HasSkippedTexLimit));
+            OnPropertyChanged(nameof(SkippedTexLimitText));
+        }
+
+        /// <summary>打开「随贴图导出材质 JSON」时把已加载包里的材质 JSON 一并勾上，不回改其它条目。</summary>
+        private void SelectMaterialJsonEntries()
+        {
+            foreach (var package in Packages)
+            {
+                foreach (var entry in package.Entries)
+                {
+                    if (EntrySelectionRules.IsMaterialJson(entry.FullPath))
+                        entry.IsSelected = true;
+                }
+
+                package.RefreshSelectionState();
+            }
+        }
+
+        private void RefreshTexMaxWarning()
+        {
+            var budget = MemoryBudgetMegabytes();
+
+            HasTexMaxWarning = TexMaxMegabytes > budget;
+            TexMaxWarningText = _localizer.Format("gui.texLimit.memoryWarning", TexMaxMegabytes, budget);
+        }
+
+        /// <summary>物理内存的 1/4（MB）；用 GC 的可用内存近似，容器里也成立。</summary>
+        private static int MemoryBudgetMegabytes()
+        {
+            var available = GC.GetGCMemoryInfo().TotalAvailableMemoryBytes;
+
+            if (available <= 0)
+                return TexLimits.MaximumMegabytes;
+
+            return (int) Math.Clamp(available / 4 / (1024L * 1024L), 1, TexLimits.MaximumMegabytes);
+        }
+
+        // ───────────────────────────── 轻提示 ─────────────────────────────
+
+        /// <summary>主窗口内非模态提示条：125ms 淡入、停留 3s、125ms 淡出。</summary>
+        public void ShowToast(string message)
+        {
+            ToastMessage = message;
+            ToastOpacity = 0;
+            IsToastVisible = true;
+
+            _toastPhase = 0;
+            _toastTicksInPhase = 0;
+
+            _toastTimer.Stop();
+            _toastTimer.Start();
+        }
+
+        private void AdvanceToast()
+        {
+            _toastTicksInPhase++;
+
+            switch (_toastPhase)
+            {
+                case 0:
+                    ToastOpacity = Math.Min(1, (double) _toastTicksInPhase / ToastFadeTicks);
+
+                    if (_toastTicksInPhase >= ToastFadeTicks)
+                    {
+                        _toastPhase = 1;
+                        _toastTicksInPhase = 0;
+                    }
+
+                    break;
+
+                case 1:
+                    if (_toastTicksInPhase >= ToastHoldTicks)
+                    {
+                        _toastPhase = 2;
+                        _toastTicksInPhase = 0;
+                    }
+
+                    break;
+
+                default:
+                    ToastOpacity = Math.Max(0, 1 - (double) _toastTicksInPhase / ToastFadeTicks);
+
+                    if (_toastTicksInPhase >= ToastFadeTicks)
+                    {
+                        _toastTimer.Stop();
+                        IsToastVisible = false;
+                    }
+
+                    break;
+            }
+        }
+
         // ───────────────────────────── 语言 ─────────────────────────────
 
         [RelayCommand]
@@ -168,7 +451,9 @@ namespace RePKG.Gui.ViewModels
             var language = AppLanguages.FromSettingValue(value);
 
             _localizer.SetLanguage(language);
-            _settings.Save(new AppSettings { Language = language });
+
+            // 只改语言：读当前设置再 Clone 后保存，别把并发/上限等其它字段冲成默认值
+            PersistSettings();
             OnPropertyChanged(nameof(LanguageSettingValue));
         }
 
@@ -181,13 +466,17 @@ namespace RePKG.Gui.ViewModels
 
             BuildFilterOptions(previousKind);
 
+            BuildDefaultSelectionOptions(SelectedDefaultSelection?.Mode ?? DefaultSelectionMode.All);
+
             foreach (var package in Packages)
                 package.RefreshLanguage();
 
             RenderStatus();
+            RefreshTexMaxWarning();
 
             OnPropertyChanged(nameof(PackageCountText));
             OnPropertyChanged(nameof(LanguageSettingValue));
+            OnPropertyChanged(nameof(SkippedTexLimitText));
         }
 
         private void BuildFilterOptions(EntryKind? selected = null)
@@ -306,9 +595,17 @@ namespace RePKG.Gui.ViewModels
                 using var source = PackageFileSource.Open(path);
 
                 var entries = new List<EntryViewModel>(source.Entries.Count);
+                var selectionMode = SelectedDefaultSelection?.Mode ?? DefaultSelectionMode.All;
+                var includeMaterialJson = IncludeMaterialJson;
 
+                // 默认勾选只在这里注入一次；判定完全交给 Shared 规则（与 CLI 同一份实现），界面层不另写。
                 foreach (var entry in source.Entries)
-                    entries.Add(new EntryViewModel(entry.FullPath, entry.Length, _localizer));
+                {
+                    entries.Add(new EntryViewModel(entry.FullPath, entry.Length, _localizer)
+                    {
+                        IsSelected = EntrySelectionRules.IsSelectedByDefault(entry.FullPath, selectionMode, includeMaterialJson)
+                    });
+                }
 
                 string? title = null;
 
@@ -399,11 +696,12 @@ namespace RePKG.Gui.ViewModels
 
         // ───────────────────────────── 勾选与筛选 ─────────────────────────────
 
+        // 全选/全不选/反选只作用于「当前筛选后可见条目」，不碰其它包，也不碰被筛掉的条目。
         [RelayCommand]
-        private void SelectAll() => SetAllEntries(true);
+        private void SelectAll() => SetVisibleEntriesSelected(true);
 
         [RelayCommand]
-        private void SelectNone() => SetAllEntries(false);
+        private void SelectNone() => SetVisibleEntriesSelected(false);
 
         [RelayCommand]
         private void InvertSelection()
@@ -411,16 +709,21 @@ namespace RePKG.Gui.ViewModels
             if (SelectedPackage == null)
                 return;
 
-            foreach (var entry in SelectedPackage.Entries)
+            foreach (var entry in VisibleEntries)
                 entry.IsSelected = entry.IsSelected != true;
 
             SelectedPackage.RefreshSelectionState();
         }
 
-        private void SetAllEntries(bool selected)
+        private void SetVisibleEntriesSelected(bool selected)
         {
-            foreach (var package in Packages)
-                package.IsSelected = selected;
+            if (SelectedPackage == null)
+                return;
+
+            foreach (var entry in VisibleEntries)
+                entry.IsSelected = selected;
+
+            SelectedPackage.RefreshSelectionState();
         }
 
         partial void OnSelectedPackageChanged(PackageViewModel? value)
@@ -456,6 +759,13 @@ namespace RePKG.Gui.ViewModels
             PreviewImage = null;
             PreviewText = null;
             PreviewNote = null;
+
+            // 快速模式挂起预览：不读字节、不建 Bitmap，也不在导出中反复刷新
+            if (FastMode)
+            {
+                PreviewNote = _localizer.Get("gui.preview.fastModeSuspended");
+                return;
+            }
 
             if (entry == null || SelectedPackage == null)
                 return;
@@ -514,6 +824,7 @@ namespace RePKG.Gui.ViewModels
             IsPaused = false;
             ProgressValue = 0;
             ProgressText = string.Empty;
+            SkippedTexLimit = 0;
             SetStatus("gui.status.exporting", targets.Count);
 
             _exportCancellation = new CancellationTokenSource();
@@ -522,15 +833,21 @@ namespace RePKG.Gui.ViewModels
             {
                 OutputDirectory = OutputDirectory,
                 Overwrite = Overwrite,
-                Concurrency = Math.Clamp(Concurrency, 1, 4),
+                Concurrency = Math.Clamp(Concurrency, 1, ConcurrencyMax),
                 QueueCapacity = 16,
                 WriteLog = true,
                 WriteTexInfo = WriteTexInfo,
                 WriteManifest = WriteManifest,
-                RollbackOnCancel = false
+                RollbackOnCancel = false,
+                PngCompressionLevel = PngCompressionLevel,
+                CollectStats = true,
+                FastMode = FastMode
             };
 
-            IEntryConverter? converter = ConvertTex ? new TexEntryConverter() : null;
+            options.SetTexMaxMegabytes(TexMaxMegabytes);
+
+            // 快速模式一定不转换 TEX（否则「快速」名不副实，也与「不逐条汇报」冲突）
+            IEntryConverter? converter = ConvertTex && !FastMode ? new TexEntryConverter() : null;
 
             try
             {
@@ -570,8 +887,48 @@ namespace RePKG.Gui.ViewModels
                 else
                     SetStatus("gui.status.exportDoneWithFailures", summary.Succeeded, summary.Skipped, summary.Failed, ByteSize.Format(summary.BytesWritten), summary.Duration.TotalSeconds);
 
+                SkippedTexLimit = summary.SkippedTexLimit;
+
+                // 导出后置：把包内的成品视频与 sounds/*.ogg 混成 MP4。失败只提示，不改导出结论。
+                if (ComposeMp4 && summary.Canceled == 0)
+                {
+                    SetStatus("gui.status.composing");
+                    ProgressText = _localizer.Get("gui.status.composing");
+
+                    var composed = 0;
+                    var composeSkipped = 0;
+                    var composeFailed = 0;
+                    string? firstFailure = null;
+
+                    foreach (var package in targets)
+                    {
+                        var result = Mp4Composition.TryCompose(
+                            package.Path,
+                            Path.Combine(OutputDirectory, SafeDirectoryName(package)),
+                            _exportCancellation?.Token ?? CancellationToken.None);
+
+                        if (result.Success)
+                            composed++;
+                        else if (result.Skipped)
+                            composeSkipped++;
+                        else
+                        {
+                            composeFailed++;
+                            firstFailure ??= result.Reason;
+                        }
+                    }
+
+                    ProgressText = _localizer.Format("gui.status.composeDone", composed, composeSkipped, composeFailed);
+
+                    if (composeFailed > 0)
+                        ShowToast(_localizer.Format("gui.toast.composeFailed", composeFailed, firstFailure ?? string.Empty));
+                }
+
                 if (summary.Failed > 0)
+                {
                     ProgressText = _localizer.Format("gui.status.exportFailedHint", summary.Failed);
+                    ShowToast(_localizer.Format("gui.toast.exportFailed", summary.Failed));
+                }
 
                 ProgressValue = 100;
             }
@@ -582,6 +939,7 @@ namespace RePKG.Gui.ViewModels
             catch (Exception ex)
             {
                 SetStatus("gui.status.exportFailed", ex.Message);
+                ShowToast(_localizer.Format("gui.toast.exportError", ex.Message));
             }
             finally
             {
@@ -613,18 +971,34 @@ namespace RePKG.Gui.ViewModels
 
         private void ApplyProgress(ExportProgress progress)
         {
+            if (progress.PackagesTotal <= 0)
+            {
+                ProgressText = _localizer.Get("gui.progress.preparing");
+                ProgressValue = 0;
+
+                return;
+            }
+
+            // 快速模式不推逐条进度，只保留包级进度
+            if (FastMode)
+            {
+                ProgressText = _localizer.Format("gui.progress.fastMode",
+                    Math.Min(progress.PackagesDone + 1, progress.PackagesTotal),
+                    progress.PackagesTotal);
+
+                ProgressValue = progress.PackagesDone * 100.0 / progress.PackagesTotal;
+
+                return;
+            }
+
             var current = progress.CurrentEntry ?? _localizer.Get("gui.progress.preparing");
 
-            ProgressText = progress.PackagesTotal > 0
-                ? _localizer.Format("gui.progress.package",
-                    Math.Min(progress.PackagesDone + 1, progress.PackagesTotal),
-                    progress.PackagesTotal,
-                    current)
-                : _localizer.Get("gui.progress.preparing");
+            ProgressText = _localizer.Format("gui.progress.package",
+                Math.Min(progress.PackagesDone + 1, progress.PackagesTotal),
+                progress.PackagesTotal,
+                current);
 
-            ProgressValue = progress.PackagesTotal > 0
-                ? (progress.PackagesDone + progress.EntryFraction) * 100.0 / progress.PackagesTotal
-                : 0;
+            ProgressValue = (progress.PackagesDone + progress.EntryFraction) * 100.0 / progress.PackagesTotal;
         }
 
         private void ApplyJobResult(ExportJobResult result)
@@ -683,6 +1057,11 @@ namespace RePKG.Gui.ViewModels
 
         public void Dispose()
         {
+            PersistSettings();
+
+            _toastTimer.Stop();
+            _settingsSaveTimer.Stop();
+
             _localizer.LanguageChanged -= OnLanguageChanged;
 
             _exportCancellation?.Cancel();
@@ -703,6 +1082,21 @@ namespace RePKG.Gui.ViewModels
 
         public string Name { get; }
         public EntryKind? Kind { get; }
+
+        public override string ToString() => Name;
+    }
+
+    /// <summary>默认勾选模式的下拉项（文案随语言重建，Mode 是唯一语义）。</summary>
+    public sealed class DefaultSelectionOption
+    {
+        public DefaultSelectionOption(string name, DefaultSelectionMode mode)
+        {
+            Name = name;
+            Mode = mode;
+        }
+
+        public string Name { get; }
+        public DefaultSelectionMode Mode { get; }
 
         public override string ToString() => Name;
     }
