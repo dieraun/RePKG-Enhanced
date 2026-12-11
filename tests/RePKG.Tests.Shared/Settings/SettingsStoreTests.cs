@@ -5,6 +5,7 @@ using System;
 using System.Globalization;
 using System.IO;
 using System.Text.Json;
+using RePKG.Shared.Catalog;
 using RePKG.Shared.Export;
 using RePKG.Shared.Localization;
 using RePKG.Shared.Settings;
@@ -190,6 +191,75 @@ namespace RePKG.Tests.Shared.Settings
             Assert.Equal(TexLimits.DefaultMegabytes, loaded.PreviewMaxMegabytes);
             // CLI 仍允许 8192：设置文件层不按 GUI 硬顶裁剪。
             Assert.Equal(TexLimits.MaximumMegabytes, loaded.TexMaxEntryMegabytes);
+        }
+
+        [Fact]
+        public void Load_LegacyVersionTwo_ChainsThroughCurrentVersionWithoutLosingValues()
+        {
+            File.WriteAllText(
+                SettingsPath,
+                """
+                {
+                  "version": 2,
+                  "language": "en",
+                  "defaultSelection": "media",
+                  "includeMaterialJson": true,
+                  "texMaxEntryMegabytes": 8192,
+                  "concurrency": 3,
+                  "pngCompressionLevel": 9,
+                  "fastMode": true
+                }
+                """);
+
+            var store = new SettingsStore(SettingsPath);
+            var loaded = store.Load();
+
+            Assert.Equal(AppLanguage.English, loaded.Language);
+            Assert.Equal(DefaultSelectionMode.Recommended, loaded.DefaultSelection);
+            Assert.True(loaded.IncludeMaterialJson);
+            Assert.Equal(TexLimits.MaximumMegabytes, loaded.TexMaxEntryMegabytes);
+            Assert.Equal(Math.Min(3, Environment.ProcessorCount), loaded.Concurrency);
+            Assert.Equal(9, loaded.PngCompressionLevel);
+            Assert.True(loaded.FastMode);
+            Assert.Equal(TexLimits.DefaultMegabytes, loaded.PreviewMaxMegabytes);
+            Assert.Equal(1, loaded.EntryConcurrency);
+            Assert.Equal(1, loaded.ConversionQuality);
+            Assert.True(loaded.AutoCheckUpdate);
+            Assert.False(loaded.AutoCheckUpdateDone);
+
+            Assert.True(store.Save(loaded));
+            var reloaded = store.Load();
+
+            Assert.Equal(AppLanguage.English, reloaded.Language);
+            Assert.Equal(DefaultSelectionMode.Recommended, reloaded.DefaultSelection);
+            Assert.True(reloaded.IncludeMaterialJson);
+            Assert.Equal(TexLimits.MaximumMegabytes, reloaded.TexMaxEntryMegabytes);
+            Assert.Equal(Math.Min(3, Environment.ProcessorCount), reloaded.Concurrency);
+            Assert.Equal(9, reloaded.PngCompressionLevel);
+            Assert.True(reloaded.FastMode);
+            Assert.True(reloaded.AutoCheckUpdate);
+
+            using var document = JsonDocument.Parse(File.ReadAllText(SettingsPath));
+            Assert.Equal(SettingsStore.CurrentVersion, document.RootElement.GetProperty("version").GetInt32());
+        }
+
+        [Fact]
+        public void AutoCheckUpdate_DefaultsToTrue_AndDoneMarkerRoundTrips()
+        {
+            File.WriteAllText(SettingsPath, """{"version":5,"language":"en"}""");
+
+            var loaded = new SettingsStore(SettingsPath).Load();
+
+            Assert.True(loaded.AutoCheckUpdate);
+            Assert.False(loaded.AutoCheckUpdateDone);
+
+            loaded.AutoCheckUpdate = false;
+            loaded.AutoCheckUpdateDone = true;
+            Assert.True(new SettingsStore(SettingsPath).Save(loaded));
+
+            var reloaded = new SettingsStore(SettingsPath).Load();
+            Assert.False(reloaded.AutoCheckUpdate);
+            Assert.True(reloaded.AutoCheckUpdateDone);
         }
 
         [Fact]

@@ -54,6 +54,8 @@ namespace RePKG.Tests.Gui
             {
             }
 
+            public Task OpenExternalAsync(string url) => Task.CompletedTask;
+
             public Task ShowAboutAsync() => Task.CompletedTask;
         }
 

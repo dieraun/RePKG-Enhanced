@@ -27,6 +27,9 @@ public static class AppInfo
     /// <summary>许可证名称。</summary>
     public const string LicenseName = "MIT";
 
+    /// <summary>FFmpeg 源码下载页（LGPL 合规：提供获取对应源码的途径）。</summary>
+    public const string FfmpegSourceUrl = "https://ffmpeg.org/download.html";
+
     /// <summary>语义化版本号（不含构建元数据），例如 <c>2.0.0</c>。</summary>
     public static string Version => ParseVersion(InformationalVersion);
 

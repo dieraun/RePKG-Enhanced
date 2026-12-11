@@ -1,6 +1,6 @@
 // 说明：本文件是项目文档（阶段 7 报告），不含代码。
 
-# 阶段 7：v2.0.0 —— 中英双语、关于窗口、手动更新检查
+# 阶段 7：v2.0.0 —— 中英双语、关于窗口、更新检查
 
 阶段 7 的目标（用户 m02091 + m02134）：
 把 GUI 与 CLI 做成**中英双语**（首次启动跟随系统、切换立即生效、记住选择），新增**关于**窗口与**手动**更新检查，
@@ -35,7 +35,7 @@
 - 同一个 `ResourceDictionary` 实例不能挂到两个 `Application` 上（无头测试每题一个 App 会报
   `The ResourceDictionary already has a parent`），所以 `LocalizationResources` 在宿主变化时新建实例。
 
-## 3. 关于窗口与手动更新检查
+## 3. 关于窗口与更新检查（首启一次 + 手动）
 
 | 需求 | 实现 |
 |---|---|
@@ -44,10 +44,16 @@
 | 运行环境 | `AppInfo.RuntimeDescription`（`.NET 10.0.12 · win-x64`） |
 | 检查更新 | `UpdateChecker.CheckAsync` → `GET https://api.github.com/repos/dieraun/RePKG-Enhanced/releases/latest` |
 | 版本比较 | `SemanticVersion.IsNewer`（逐段数字比较，忽略 `-beta` 之类的后缀） |
-| 联网边界 | **只有**点「检查更新」或 `repkg --check-update` 才发请求；启动、加载、导出全程不联网 |
+| 联网边界 | 首次启动自动检查一次（可在关于页关闭，成功/失败都写 `autoCheckUpdateDone`）；之后只有点「检查更新」或 `repkg --check-update` 才发请求；加载与导出全程不联网 |
+| 自动检查设置 | `settings.json` 的 `autoCheckUpdate`（默认 `true`）与 `autoCheckUpdateDone`（内部标记，默认 `false`），版本升到 6 |
 
 `UpdateChecker` 支持注入 `HttpMessageHandler`（`UpdateChecker.CreateForTesting`），
 所以更新检查的测试完全离线：正常应答、403、断网、坏 JSON 都有覆盖。
+
+自 v3.1.0（T9）起，主窗口显示后会调用一次 `AutoCheckOnStartupAsync()`：开关关闭或标记已写入时直接返回；
+否则先把 `autoCheckUpdateDone` 落盘，再发一次请求。标记在请求**之前**写入，断网或崩溃不会导致每次启动重试。
+这条产品决策推翻了 ADR-024 的「绝不启动时调用」部分，见 ADR-036。
+关于页同时列出第三方组件许可证，FFmpeg 共享库标注 LGPL-3.0-or-later 并提供源码下载入口。
 
 ## 4. CLI
 

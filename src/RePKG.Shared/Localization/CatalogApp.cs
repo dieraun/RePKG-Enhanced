@@ -42,10 +42,21 @@ internal static class CatalogApp
             .Add("about.build.value", "{0} · {1}", "{0} · {1}")
             .Add("about.runtime", "运行环境", "Runtime")
             .Add("about.offline", "联网状态", "Network")
-            .Add("about.offline.value", "仅在你点击「检查更新」时联网", "Connects only when you click \"Check for updates\"")
+            .Add("about.offline.value",
+                "首次启动自动检查一次更新（可在关于页关闭）；其余时间仅在你点击「检查更新」时联网",
+                "Checks once on first launch (disable it in About); otherwise connects only when you click \"Check for updates\"")
             .Add("about.reveal", "打开所在文件夹", "Show in folder")
             .Add("about.copied", "已复制到剪贴板", "Copied to clipboard")
             .Add("about.copyDiagnostics", "复制诊断信息", "Copy diagnostics")
+            .Add("about.autoCheck", "启动时自动检查更新", "Check for updates on startup")
+            .Add("about.autoCheck.hint",
+                "首次启动会自动检查一次；关闭后不再自动联网。",
+                "Checks once on first launch; turn it off to stop automatic checks.")
+            .Add("about.thirdParty", "第三方组件", "Third-party components")
+            .Add("about.thirdParty.note",
+                "FFmpeg 共享库以 LGPL-3.0-or-later 分发，本项目未修改其源码；各组件的源码与许可证见项目主页。",
+                "FFmpeg shared libraries are distributed under LGPL-3.0-or-later and are unmodified; source and licenses are available at each project page.")
+            .Add("about.thirdParty.ffmpegSource", "获取 FFmpeg 源码", "Get FFmpeg source")
 
             // 更新检查
             .Add("update.menu", "检查更新", "Check for updates")

@@ -23,7 +23,7 @@
 | 导出日志 | `ExportQueue` 每包 `export-log.jsonl`（阶段 3 已实现，GUI 复用） | `ExtractsEntriesAndWritesLog`（CLI）、`WriteManifest_EmitsEntryTableJson`（Shared） |
 | 资源清单 | `src\RePKG.Shared\Catalog\PackageManifest.cs`；CLI `--manifest`、GUI「写 manifest 清单」 | Shared/CLI/GUI 三处测试 |
 | TEX 转 PNG/GIF | 阶段 4 的 `TexEntryConverter`（`IEntryConverter`）；GUI 勾选框 `ConvertTex` | `Export_ConvertsTexAndWritesJson` |
-| 禁止冗余动画 / 云同步 / 臃肿依赖 | XAML 无 `Transition`/`Animation`；无网络代码 | `grep -i "transition\|animation\|HttpClient"` 无命中 |
+| 禁止冗余动画 / 云同步 / 臃肿依赖 | XAML 无 `Transition`/`Animation`；无云同步；唯一的启动联网是首启一次更新检查（可关） | `grep -i "transition\|animation"` 无命中；更新检查只在 `AboutWindowViewModel` |
 
 ---
 
@@ -65,7 +65,8 @@
 |---|---|
 | `tests\RePKG.Tests.Gui\RePKG.Tests.Gui.csproj` | net10.0 Exe + xunit.v3 + `Avalonia.Headless.XUnit 12.1.4` |
 | `tests\RePKG.Tests.Gui\TestAppBuilder.cs` | `UseHeadless(new AvaloniaHeadlessPlatformOptions { UseHeadlessDrawing = false }).UseSkia()`（走真实 Skia 才能截图/解码） |
-| `tests\RePKG.Tests.Gui\MainWindowViewModelTests.cs` | 38 项：加载/去重/坏包、筛选、三态勾选、导出（结构、TEX 转换、manifest）、暂停/取消、集合增删、目录对话框、预览树/上限/预算/媒体/二进制头、转换列表/错误/PNG→JPG |
+| `tests\RePKG.Tests.Gui\MainWindowViewModelTests.cs` | 覆盖加载/去重/坏包、筛选、三态勾选、导出（结构、TEX 转换、manifest）、暂停/取消、集合增删、目录对话框、预览树/上限/预算/媒体/二进制头、转换列表/错误/PNG→JPG |
+| `tests\RePKG.Tests.Gui\LocalizationAndAboutTests.cs` | 覆盖中英键集合、语言切换、关于页版本/链接、第三方许可与 FFmpeg 源码、首启自动检查一次、关闭不联网、离线失败、开关持久化 |
 | `tests\RePKG.Tests.Gui\MainWindowTests.cs` | 4 项（含 theory）：窗口渲染、明暗两套主题截图、真实拖拽事件路径 |
 
 ---
@@ -138,6 +139,10 @@ dotnet run --project src\RePKG.Gui -c Release
 | 13 | 预览解码预算（512 MB）超限只显示信息 | ✅ `Preview_TexOverDecodeBudget_ShowsBudgetNote` |
 | 14 | 非 TEX 图片超预览上限只显示信息 | ✅ `Preview_NonTexOverLimit_ShowsInfoWithoutBitmap` |
 | 15 | 其他条目显示头 64 字节 | ✅ `Preview_Binary_ShowsFirst64Bytes` |
+| 16 | 关于页列出第三方组件与 FFmpeg LGPL 源码入口 | ✅ `About_ListsThirdPartyLicensesAndFfmpegSource` |
+| 17 | 首启自动检查一次，之后不重复；关闭后启动不联网 | ✅ `AutoCheck_RunsOnceAndPersistsDoneMarker` / `AutoCheck_WhenDisabled_DoesNotConnect` / `AutoCheckCheckbox_PersistsChoice` |
+| 18 | 离线首启检查显示可读失败，不阻塞、不挂起 | ✅ `AutoCheck_Offline_ShowsFailureWithoutHanging` |
+| 19 | 卡片/标题/间距/细进度条/禁用态统一，不硬编码颜色 | ✅ `App.axaml` 资源与样式；关于页两种入口共用 |
 
 ---
 
@@ -184,6 +189,9 @@ v3.0.0 在导出面板与条目列表上新增：
 | 预览 · 文件树 | 包列表右侧的目录树 | 只由真实条目前缀生成；`materials/`、`sounds/` 存在时置顶并展开，不存在不伪造；选中节点过滤条目 |
 | 预览 · 信息栏 | 条目/包信息 | 条目=大小、包内偏移、类型；包=大小、作者、包文件修改时间；不显示原始字节数 |
 | 预览 · 媒体 | MP4 首帧 / OGG·MP3 波形 | 进程内 libav 读头部与必要帧；首帧 BGRA→PNG，波形 200 bin；原生库缺失显示「原生库未加载」而非抛栈 |
+| 关于 · 第三方组件 | 许可证清单 + FFmpeg 源码入口 | Avalonia / CommunityToolkit.Mvvm / SkiaSharp / K4os.Compression.LZ4 / FFmpeg.AutoGen / FFmpeg 共享库；共享库标注 LGPL-3.0-or-later，按钮打开 `AppInfo.FfmpegSourceUrl` |
+| 关于 · 更新检查 | 「启动时自动检查更新」勾选 | 默认开；首启（或标记未写入时）只检查一次，先写 `autoCheckUpdateDone` 再请求；关闭后启动不联网；手动按钮始终可用 |
+| 全局样式 | 卡片 / 标题 / 间距 / 细进度条 / 禁用态 | `App.axaml` 的 `GapSmall/Medium/Large`、`Border.card`、`TextBlock.sectionTitle`、4 px 进度条、0.45 禁用透明度；全部使用主题动态资源 |
 | 性能分组 | **单条 TEX 上限（MB）** NumericUpDown | 32–2048，默认 300，写回 `texMaxEntryMegabytes`；大值时有内存提示文案（`gui.texLimit.memoryWarning`） |
 | 性能分组 | **PNG 等级** ComboBox | 1 / 6 / 9，默认 1 |
 | 状态区 | **「超限 N」chip** | `HasSkippedTexLimit`，琥珀色（#C9A227），**不计入失败** |
@@ -204,6 +212,7 @@ v3.0.0 在导出面板与条目列表上新增：
 - **ADR-032**：预览文件树、按需单级 mipmap、512 MB 解码预算、MP4 首帧/OGG·MP3 波形与 64 字节二进制头；不引入播放器，预览上限对所有条目生效。
 - **ADR-033 / 034**：合成内核统一 GUI/CLI（mp3、无声、白名单+转码）与队列取消结算/条目并行。
 - **ADR-035**：转换模式独立于 pkg；有序 PNG/MP4/音频输入，五个动作复用 `Mp4Encoder`/`Mp4Composer`/`GifWriter`；GIF/MP4 每批一个文件，MP4→有声绝不覆盖输入。
+- **ADR-036**：首启一次自动更新检查（`autoCheckUpdate` + `autoCheckUpdateDone`，版本 6）、关于页第三方许可与 FFmpeg LGPL 源码入口、基础视觉规范；推翻 ADR-024 的「绝不启动时调用」部分。
 
 ---
 

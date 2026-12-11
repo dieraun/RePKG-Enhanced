@@ -41,7 +41,7 @@ namespace RePKG.Gui
                 localizer.LanguageChanged += (_, _) => LocalizationResources.Apply(this, localizer);
 
                 var window = new MainWindow();
-                var dialogs = new StorageDialogService(window, localizer);
+                var dialogs = new StorageDialogService(window, localizer, settings);
                 var viewModel = new MainWindowViewModel(dialogs, localizer, settings);
 
                 window.DataContext = viewModel;

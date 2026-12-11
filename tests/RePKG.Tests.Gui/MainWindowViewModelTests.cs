@@ -50,6 +50,8 @@ namespace RePKG.Tests.Gui
 
             public void RevealInFileManager(string path) => Revealed.Add(path);
 
+            public Task OpenExternalAsync(string url) => Task.CompletedTask;
+
             public Task ShowAboutAsync()
             {
                 AboutShown++;

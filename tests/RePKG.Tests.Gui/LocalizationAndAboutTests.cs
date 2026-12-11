@@ -5,6 +5,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
+using System.Linq;
 using System.Net;
 using System.Net.Http;
 using System.Threading;
@@ -44,6 +45,8 @@ namespace RePKG.Tests.Gui
             public void RevealInFileManager(string path)
             {
             }
+
+            public Task OpenExternalAsync(string url) => Task.CompletedTask;
 
             public Task ShowAboutAsync() => Task.CompletedTask;
         }
@@ -134,8 +137,13 @@ namespace RePKG.Tests.Gui
 
             public StubHandler(string json) => _json = json;
 
+            public int Requests { get; private set; }
+
             protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
-                => Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(_json) });
+            {
+                Requests++;
+                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(_json) });
+            }
         }
 
         [AvaloniaFact]
@@ -175,6 +183,107 @@ namespace RePKG.Tests.Gui
 
             Assert.False(about.HasUpdate);
             Assert.Contains("latest", about.UpdateStatus, StringComparison.OrdinalIgnoreCase);
+        }
+
+        [AvaloniaFact]
+        public async Task About_ListsThirdPartyLicensesAndFfmpegSource()
+        {
+            var opened = new List<string>();
+            var localizer = new Localizer(language: AppLanguage.English);
+            using var about = new AboutWindowViewModel(localizer, url =>
+            {
+                opened.Add(url);
+                return Task.CompletedTask;
+            });
+
+            Assert.Contains(about.ThirdPartyComponents, item => item.Name == "Avalonia" && item.License == "MIT");
+            var ffmpeg = about.ThirdPartyComponents.Single(item => item.Name.StartsWith("FFmpeg shared", StringComparison.Ordinal));
+            Assert.Equal("LGPL-3.0-or-later", ffmpeg.License);
+            Assert.Equal(AppInfo.FfmpegSourceUrl, ffmpeg.Url);
+            Assert.Contains("LGPL", about.ThirdPartyNote);
+
+            await about.OpenFfmpegSourceCommand.ExecuteAsync(null);
+
+            Assert.Contains(AppInfo.FfmpegSourceUrl, opened);
+        }
+
+        [AvaloniaFact]
+        public async Task AutoCheck_RunsOnceAndPersistsDoneMarker()
+        {
+            var store = new SettingsStore(Path.Combine(_root, "auto-check.json"));
+            var json = $$"""{ "tag_name": "v{{AppInfo.Version}}", "html_url": "https://example.com" }""";
+            var handler = new StubHandler(json);
+            var localizer = new Localizer(language: AppLanguage.English);
+            using var checker = UpdateChecker.CreateForTesting(handler);
+            using var about = new AboutWindowViewModel(localizer, checker: checker, settings: store);
+
+            await about.AutoCheckOnStartupAsync();
+
+            Assert.Equal(1, handler.Requests);
+            Assert.True(store.Load().AutoCheckUpdateDone);
+            Assert.Contains("latest", about.UpdateStatus, StringComparison.OrdinalIgnoreCase);
+            Assert.False(about.IsChecking);
+
+            await about.AutoCheckOnStartupAsync();
+            Assert.Equal(1, handler.Requests);
+
+            var secondHandler = new StubHandler(json);
+            using var secondChecker = UpdateChecker.CreateForTesting(secondHandler);
+            using var secondAbout = new AboutWindowViewModel(localizer, checker: secondChecker, settings: store);
+
+            await secondAbout.AutoCheckOnStartupAsync();
+
+            Assert.Equal(0, secondHandler.Requests);
+        }
+
+        [AvaloniaFact]
+        public async Task AutoCheck_WhenDisabled_DoesNotConnect()
+        {
+            var store = new SettingsStore(Path.Combine(_root, "auto-check-disabled.json"));
+            Assert.True(store.Save(new AppSettings { AutoCheckUpdate = false }));
+
+            var handler = new StubHandler("""{ "tag_name": "v0.0.0" }""");
+            var localizer = new Localizer(language: AppLanguage.English);
+            using var checker = UpdateChecker.CreateForTesting(handler);
+            using var about = new AboutWindowViewModel(localizer, checker: checker, settings: store);
+
+            await about.AutoCheckOnStartupAsync();
+
+            Assert.Equal(0, handler.Requests);
+            Assert.Equal(string.Empty, about.UpdateStatus);
+            Assert.False(store.Load().AutoCheckUpdateDone);
+        }
+
+        [AvaloniaFact]
+        public async Task AutoCheck_Offline_ShowsFailureWithoutHanging()
+        {
+            var store = new SettingsStore(Path.Combine(_root, "auto-check-offline.json"));
+            var localizer = new Localizer(language: AppLanguage.English);
+            using var checker = UpdateChecker.CreateForTesting(new FailingHandler());
+            using var about = new AboutWindowViewModel(localizer, checker: checker, settings: store);
+
+            await about.AutoCheckOnStartupAsync();
+
+            Assert.False(about.IsChecking);
+            Assert.False(about.HasUpdate);
+            Assert.Contains("Unable to check", about.UpdateStatus, StringComparison.OrdinalIgnoreCase);
+            Assert.True(store.Load().AutoCheckUpdateDone);
+        }
+
+        [AvaloniaFact]
+        public void AutoCheckCheckbox_PersistsChoice()
+        {
+            var store = new SettingsStore(Path.Combine(_root, "auto-check-choice.json"));
+            var localizer = new Localizer(language: AppLanguage.English);
+            using var about = new AboutWindowViewModel(localizer, settings: store);
+
+            Assert.True(about.AutoCheckUpdate);
+
+            about.AutoCheckUpdate = false;
+
+            Assert.False(store.Load().AutoCheckUpdate);
+            using var reloaded = new AboutWindowViewModel(localizer, settings: store);
+            Assert.False(reloaded.AutoCheckUpdate);
         }
 
         private static string NextMajorVersion(string version)

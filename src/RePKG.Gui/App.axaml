@@ -3,7 +3,40 @@
              x:Class="RePKG.Gui.App"
              RequestedThemeVariant="Default">
   <!-- RequestedThemeVariant="Default" = 跟随系统明暗（阶段五功能规范） -->
+  <Application.Resources>
+    <x:Double x:Key="GapSmall">8</x:Double>
+    <x:Double x:Key="GapMedium">12</x:Double>
+    <x:Double x:Key="GapLarge">16</x:Double>
+  </Application.Resources>
+
   <Application.Styles>
     <FluentTheme />
+
+    <!-- 统一间距与分组：只使用主题资源，明暗主题自动跟随。 -->
+    <Style Selector="Border.card">
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="BorderBrush" Value="{DynamicResource SystemControlForegroundBaseLowBrush}" />
+      <Setter Property="CornerRadius" Value="6" />
+      <Setter Property="Padding" Value="12" />
+    </Style>
+
+    <Style Selector="TextBlock.sectionTitle">
+      <Setter Property="FontSize" Value="15" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+    </Style>
+
+    <!-- 细进度条：不改变功能，只降低视觉重量。 -->
+    <Style Selector="ProgressBar">
+      <Setter Property="MinHeight" Value="4" />
+      <Setter Property="Height" Value="4" />
+    </Style>
+
+    <Style Selector="Button:disabled">
+      <Setter Property="Opacity" Value="0.45" />
+    </Style>
+
+    <Style Selector="CheckBox:disabled">
+      <Setter Property="Opacity" Value="0.45" />
+    </Style>
   </Application.Styles>
 </Application>

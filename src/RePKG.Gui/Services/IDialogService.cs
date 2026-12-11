@@ -20,6 +20,9 @@ namespace RePKG.Gui.Services
         /// <summary>在文件管理器里定位文件/目录（失败静默）。</summary>
         void RevealInFileManager(string path);
 
+        /// <summary>用系统默认浏览器打开 URL（失败静默）。</summary>
+        Task OpenExternalAsync(string url);
+
         /// <summary>打开「关于」对话框（模态）。</summary>
         Task ShowAboutAsync();
     }

@@ -5,30 +5,88 @@
              x:DataType="vm:AboutWindowViewModel"
              x:CompileBindings="True">
 
-  <ScrollViewer>
-    <StackPanel Spacing="8" Margin="16" MaxWidth="720" HorizontalAlignment="Left">
-      <TextBlock Text="{CompiledBinding ProductName}" FontSize="20" FontWeight="Bold" />
-      <TextBlock Text="{CompiledBinding Tagline}" Opacity="0.75" />
-      <TextBlock Text="{CompiledBinding Description}" TextWrapping="Wrap" />
+  <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+    <StackPanel Spacing="{StaticResource GapLarge}" Margin="16" MaxWidth="760" HorizontalAlignment="Left">
+      <StackPanel Spacing="{StaticResource GapSmall}">
+        <TextBlock Text="{CompiledBinding ProductName}" FontSize="20" FontWeight="Bold" />
+        <TextBlock Text="{CompiledBinding Tagline}" Opacity="0.75" />
+        <TextBlock Text="{CompiledBinding Description}" TextWrapping="Wrap" />
+      </StackPanel>
 
-      <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto" RowSpacing="4" ColumnSpacing="12" Margin="0,8,0,0">
-        <TextBlock Grid.Row="0" Text="{CompiledBinding VersionLabel}" Opacity="0.7" />
-        <TextBlock Grid.Row="0" Grid.Column="1" Text="{CompiledBinding VersionValue}" />
-        <TextBlock Grid.Row="1" Text="{CompiledBinding InformationalLabel}" Opacity="0.7" />
-        <TextBlock Grid.Row="1" Grid.Column="1" Text="{CompiledBinding InformationalValue}" />
-        <TextBlock Grid.Row="2" Text="{CompiledBinding AuthorLabel}" Opacity="0.7" />
-        <TextBlock Grid.Row="2" Grid.Column="1" Text="{CompiledBinding AuthorValue}" />
-        <TextBlock Grid.Row="3" Text="{CompiledBinding RepositoryLabel}" Opacity="0.7" />
-        <TextBlock Grid.Row="3" Grid.Column="1" Text="{CompiledBinding RepositoryValue}" TextWrapping="Wrap" />
-        <TextBlock Grid.Row="4" Text="{CompiledBinding LicenseLabel}" Opacity="0.7" />
-        <TextBlock Grid.Row="4" Grid.Column="1" Text="{CompiledBinding LicenseValue}" TextWrapping="Wrap" />
-        <TextBlock Grid.Row="5" Text="{CompiledBinding BuildLabel}" Opacity="0.7" />
-        <TextBlock Grid.Row="5" Grid.Column="1" Text="{CompiledBinding BuildValue}" />
-        <TextBlock Grid.Row="6" Text="{CompiledBinding RuntimeLabel}" Opacity="0.7" />
-        <TextBlock Grid.Row="6" Grid.Column="1" Text="{CompiledBinding RuntimeValue}" />
-        <TextBlock Grid.Row="7" Text="{CompiledBinding NetworkLabel}" Opacity="0.7" />
-        <TextBlock Grid.Row="7" Grid.Column="1" Text="{CompiledBinding NetworkValue}" TextWrapping="Wrap" />
-      </Grid>
+      <Border Classes="card">
+        <StackPanel Spacing="{StaticResource GapSmall}">
+          <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto" RowSpacing="4" ColumnSpacing="12">
+            <TextBlock Grid.Row="0" Text="{CompiledBinding VersionLabel}" Opacity="0.7" />
+            <TextBlock Grid.Row="0" Grid.Column="1" Text="{CompiledBinding VersionValue}" />
+            <TextBlock Grid.Row="1" Text="{CompiledBinding InformationalLabel}" Opacity="0.7" />
+            <TextBlock Grid.Row="1" Grid.Column="1" Text="{CompiledBinding InformationalValue}" TextWrapping="Wrap" />
+            <TextBlock Grid.Row="2" Text="{CompiledBinding AuthorLabel}" Opacity="0.7" />
+            <TextBlock Grid.Row="2" Grid.Column="1" Text="{CompiledBinding AuthorValue}" />
+            <TextBlock Grid.Row="3" Text="{CompiledBinding RepositoryLabel}" Opacity="0.7" />
+            <TextBlock Grid.Row="3" Grid.Column="1" Text="{CompiledBinding RepositoryValue}" TextWrapping="Wrap" />
+            <TextBlock Grid.Row="4" Text="{CompiledBinding LicenseLabel}" Opacity="0.7" />
+            <TextBlock Grid.Row="4" Grid.Column="1" Text="{CompiledBinding LicenseValue}" TextWrapping="Wrap" />
+            <TextBlock Grid.Row="5" Text="{CompiledBinding BuildLabel}" Opacity="0.7" />
+            <TextBlock Grid.Row="5" Grid.Column="1" Text="{CompiledBinding BuildValue}" TextWrapping="Wrap" />
+            <TextBlock Grid.Row="6" Text="{CompiledBinding RuntimeLabel}" Opacity="0.7" />
+            <TextBlock Grid.Row="6" Grid.Column="1" Text="{CompiledBinding RuntimeValue}" TextWrapping="Wrap" />
+            <TextBlock Grid.Row="7" Text="{CompiledBinding NetworkLabel}" Opacity="0.7" />
+            <TextBlock Grid.Row="7" Grid.Column="1" Text="{CompiledBinding NetworkValue}" TextWrapping="Wrap" />
+          </Grid>
+
+          <Button Content="{CompiledBinding OpenRepositoryText}"
+                  Command="{CompiledBinding OpenRepositoryCommand}"
+                  HorizontalAlignment="Left" />
+        </StackPanel>
+      </Border>
+
+      <Border Classes="card">
+        <StackPanel Spacing="{StaticResource GapSmall}">
+          <TextBlock Classes="sectionTitle" Text="{CompiledBinding ThirdPartyLabel}" />
+          <TextBlock Text="{CompiledBinding ThirdPartyNote}" TextWrapping="Wrap" Opacity="0.75" />
+
+          <ItemsControl ItemsSource="{CompiledBinding ThirdPartyComponents}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="vm:ThirdPartyComponentViewModel">
+                <Grid ColumnDefinitions="180,130,*" ColumnSpacing="12" Margin="0,3">
+                  <TextBlock Text="{CompiledBinding Name}" FontWeight="SemiBold" />
+                  <TextBlock Grid.Column="1" Text="{CompiledBinding License}" Opacity="0.8" />
+                  <SelectableTextBlock Grid.Column="2"
+                                       Text="{CompiledBinding Url}"
+                                       FontSize="11"
+                                       Opacity="0.55"
+                                       TextWrapping="Wrap" />
+                </Grid>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+
+          <Button Content="{CompiledBinding FfmpegSourceText}"
+                  Command="{CompiledBinding OpenFfmpegSourceCommand}"
+                  HorizontalAlignment="Left" />
+        </StackPanel>
+      </Border>
+
+      <Border Classes="card">
+        <StackPanel Spacing="{StaticResource GapSmall}">
+          <CheckBox Content="{CompiledBinding AutoCheckLabel}"
+                    IsChecked="{CompiledBinding AutoCheckUpdate, Mode=TwoWay}" />
+          <TextBlock Text="{CompiledBinding AutoCheckHint}" TextWrapping="Wrap" Opacity="0.7" />
+
+          <StackPanel Orientation="Horizontal" Spacing="{StaticResource GapSmall}">
+            <Button Content="{CompiledBinding CheckUpdateText}" Command="{CompiledBinding CheckUpdateCommand}" />
+            <Button Content="{CompiledBinding OpenReleaseText}"
+                    Command="{CompiledBinding OpenReleaseCommand}"
+                    IsVisible="{CompiledBinding HasUpdate}" />
+          </StackPanel>
+
+          <ProgressBar IsIndeterminate="True" IsVisible="{CompiledBinding IsChecking}" />
+          <TextBlock Text="{CompiledBinding UpdateStatus}"
+                     TextWrapping="Wrap"
+                     Opacity="0.85"
+                     IsVisible="{CompiledBinding UpdateStatus, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+        </StackPanel>
+      </Border>
     </StackPanel>
   </ScrollViewer>
 </UserControl>

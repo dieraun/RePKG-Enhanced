@@ -47,7 +47,7 @@ namespace RePKG.Gui.ViewModels
             PreviewMode = new PreviewModeViewModel(dialogs, localizer, _settings, dispatcher);
             UnpackMode = new UnpackModeViewModel(dialogs, localizer, _settings, IsNewUser, dispatcher);
             ConvertMode = new ConvertModeViewModel(dialogs, localizer, _settings, dispatcher);
-            About = new AboutWindowViewModel(localizer);
+            About = new AboutWindowViewModel(localizer, _dialogs.OpenExternalAsync, settings: _settings);
 
             _localizer.LanguageChanged += OnLanguageChanged;
         }
@@ -80,6 +80,9 @@ namespace RePKG.Gui.ViewModels
         public void Initialize()
         {
             UnpackMode.Initialize();
+
+            // 首启更新检查：不阻塞窗口显示；内部吞掉一切异常，失败只写关于页状态。
+            _ = About.AutoCheckOnStartupAsync();
         }
 
         /// <summary>拖放按当前标签页交给对应模式；转换模式直接收下 PNG/MP4/OGG/MP3。</summary>

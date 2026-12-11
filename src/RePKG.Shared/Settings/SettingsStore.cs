@@ -53,6 +53,12 @@ public sealed class AppSettings
     /// <summary>转换模式上次使用的输出目录（空表示未选）。</summary>
     public string ConversionOutputDirectory { get; set; } = string.Empty;
 
+    /// <summary>启动时自动检查一次更新（默认开启；只检查一次）。</summary>
+    public bool AutoCheckUpdate { get; set; } = true;
+
+    /// <summary>首启自动检查是否已尝试（内部标记，避免每次启动都联网）。</summary>
+    public bool AutoCheckUpdateDone { get; set; }
+
     /// <summary>快速模式：关闭预览与逐条进度，只保留总进度与吞吐。</summary>
     public bool FastMode { get; set; }
 
@@ -89,6 +95,8 @@ public sealed class AppSettings
             ConversionFrameRate = ConversionFrameRate,
             ConversionGifDelayMilliseconds = ConversionGifDelayMilliseconds,
             ConversionOutputDirectory = ConversionOutputDirectory,
+            AutoCheckUpdate = AutoCheckUpdate,
+            AutoCheckUpdateDone = AutoCheckUpdateDone,
             FastMode = FastMode,
             ComposeMp4 = ComposeMp4,
             PackagePaneWidth = PackagePaneWidth,
@@ -139,7 +147,7 @@ public sealed class SettingsStore
     public const string FileName = "settings.json";
 
     /// <summary>当前写出的设置版本（读取兼容更早的版本）。</summary>
-    public const int CurrentVersion = 5;
+    public const int CurrentVersion = 6;
 
     /// <summary>默认设置目录（<c>%APPDATA%RePKG-Enhanced</c>）。</summary>
     public static string DefaultDirectory
@@ -213,6 +221,8 @@ public sealed class SettingsStore
 
             if (root.TryGetProperty("conversionOutputDirectory", out var conversionOutput) && conversionOutput.ValueKind == JsonValueKind.String)
                 settings.ConversionOutputDirectory = conversionOutput.GetString() ?? string.Empty;
+            settings.AutoCheckUpdate = ReadBool(root, "autoCheckUpdate", settings.AutoCheckUpdate);
+            settings.AutoCheckUpdateDone = ReadBool(root, "autoCheckUpdateDone", settings.AutoCheckUpdateDone);
             settings.FastMode = ReadBool(root, "fastMode", settings.FastMode);
             settings.ComposeMp4 = ReadBool(root, "composeMp4", settings.ComposeMp4);
             settings.PackagePaneWidth = ReadDouble(root, "packagePaneWidth", settings.PackagePaneWidth);
@@ -284,6 +294,8 @@ public sealed class SettingsStore
                 writer.WriteNumber("conversionFrameRate", normalized.ConversionFrameRate);
                 writer.WriteNumber("conversionGifDelayMilliseconds", normalized.ConversionGifDelayMilliseconds);
                 writer.WriteString("conversionOutputDirectory", normalized.ConversionOutputDirectory);
+                writer.WriteBoolean("autoCheckUpdate", normalized.AutoCheckUpdate);
+                writer.WriteBoolean("autoCheckUpdateDone", normalized.AutoCheckUpdateDone);
                 writer.WriteBoolean("fastMode", normalized.FastMode);
                 writer.WriteBoolean("composeMp4", normalized.ComposeMp4);
                 writer.WriteNumber("packagePaneWidth", normalized.PackagePaneWidth);

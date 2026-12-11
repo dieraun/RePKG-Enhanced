@@ -1,16 +1,18 @@
 // 基于 notscuffed/RePKG (MIT) 二次修改 —— 新增文件（RePKG-Enhanced）
-// 「关于」窗口视图模型：版本/作者/仓库/许可/构建信息 + 手动更新检查。
+// 「关于」窗口视图模型：版本/作者/仓库/许可/构建信息 + 第三方组件 + 更新检查。
 //
-// 离线底线（用户明确要求）：**绝不在启动时联网**。
-// 只有用户点「检查更新」才会请求 GitHub 的 releases/latest 接口。
+// 联网策略（T9，取代 ADR-024）：首次启动自动检查一次（autoCheckUpdate 默认开启，可关），
+// 之后只有用户点「检查更新」才联网。断网只写状态文字，绝不阻塞启动。
 
 using System;
+using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using RePKG.Shared;
 using RePKG.Shared.Localization;
+using RePKG.Shared.Settings;
 using RePKG.Shared.Updates;
 
 namespace RePKG.Gui.ViewModels
@@ -19,16 +21,36 @@ namespace RePKG.Gui.ViewModels
     {
         private readonly ILocalizer _localizer;
         private readonly Func<string, Task> _openExternal;
+        private readonly SettingsStore _settings;
         private UpdateChecker? _checker;
+        private bool _suppressAutoCheckSave;
+        private bool _autoCheckAttempted;
 
         public AboutWindowViewModel(
             ILocalizer localizer,
             Func<string, Task>? openExternal = null,
-            UpdateChecker? checker = null)
+            UpdateChecker? checker = null,
+            SettingsStore? settings = null)
         {
             _localizer = localizer ?? throw new ArgumentNullException(nameof(localizer));
             _openExternal = openExternal ?? (url => Task.CompletedTask);
             _checker = checker;
+            _settings = settings ?? SettingsStore.InMemory();
+
+            var saved = _settings.Load();
+            _suppressAutoCheckSave = true;
+            _autoCheckUpdate = saved.AutoCheckUpdate;
+            _suppressAutoCheckSave = false;
+
+            ThirdPartyComponents = new[]
+            {
+                new ThirdPartyComponentViewModel("Avalonia", "MIT", "https://github.com/AvaloniaUI/Avalonia"),
+                new ThirdPartyComponentViewModel("CommunityToolkit.Mvvm", "MIT", "https://github.com/CommunityToolkit/dotnet"),
+                new ThirdPartyComponentViewModel("SkiaSharp", "MIT", "https://github.com/mono/SkiaSharp"),
+                new ThirdPartyComponentViewModel("K4os.Compression.LZ4", "MIT", "https://github.com/MiloszKrajewski/K4os.Compression.LZ4"),
+                new ThirdPartyComponentViewModel("FFmpeg.AutoGen", "LGPL-3.0", "https://github.com/Ruslan-B/FFmpeg.AutoGen"),
+                new ThirdPartyComponentViewModel("FFmpeg shared libraries (av*.dll)", "LGPL-3.0-or-later", AppInfo.FfmpegSourceUrl)
+            };
 
             _localizer.LanguageChanged += OnLanguageChanged;
         }
@@ -55,6 +77,14 @@ namespace RePKG.Gui.ViewModels
         public string NetworkLabel => _localizer.Get("about.offline");
         public string NetworkValue => _localizer.Get("about.offline.value");
 
+        public IReadOnlyList<ThirdPartyComponentViewModel> ThirdPartyComponents { get; }
+
+        public string ThirdPartyLabel => _localizer.Get("about.thirdParty");
+        public string ThirdPartyNote => _localizer.Get("about.thirdParty.note");
+        public string FfmpegSourceText => _localizer.Get("about.thirdParty.ffmpegSource");
+        public string AutoCheckLabel => _localizer.Get("about.autoCheck");
+        public string AutoCheckHint => _localizer.Get("about.autoCheck.hint");
+
         public string CheckUpdateText => _localizer.Get("update.check");
         public string OpenRepositoryText => _localizer.Get("about.repository");
         public string OpenReleaseText => _localizer.Get("update.openRelease");
@@ -69,14 +99,69 @@ namespace RePKG.Gui.ViewModels
         [ObservableProperty]
         private bool _hasUpdate;
 
+        [ObservableProperty]
+        private bool _autoCheckUpdate;
+
         private string? _releaseUrl;
+
+        public bool CanCheckUpdate => !IsChecking;
 
         private bool CanOpenRelease() => HasUpdate && !string.IsNullOrEmpty(_releaseUrl);
 
         partial void OnHasUpdateChanged(bool value) => OpenReleaseCommand.NotifyCanExecuteChanged();
 
-        [RelayCommand]
-        private async Task CheckUpdateAsync()
+        partial void OnIsCheckingChanged(bool value) => CheckUpdateCommand.NotifyCanExecuteChanged();
+
+        partial void OnAutoCheckUpdateChanged(bool value)
+        {
+            if (_suppressAutoCheckSave)
+                return;
+
+            try
+            {
+                var settings = _settings.Load().Clone();
+                settings.AutoCheckUpdate = value;
+                _settings.Save(settings);
+            }
+            catch (Exception)
+            {
+                // 设置写不进去也不能影响关于页。
+            }
+        }
+
+        /// <summary>
+        /// 首启自动检查：只在 autoCheckUpdate 开启且从未尝试过时执行一次。
+        /// 先落盘 done 标记再联网，避免同一版本反复提示/反复请求；失败也只停在状态文字。
+        /// </summary>
+        public async Task AutoCheckOnStartupAsync(CancellationToken cancellationToken = default)
+        {
+            if (_autoCheckAttempted)
+                return;
+
+            _autoCheckAttempted = true;
+
+            try
+            {
+                var settings = _settings.Load().Clone();
+
+                if (!settings.AutoCheckUpdate || settings.AutoCheckUpdateDone)
+                    return;
+
+                settings.AutoCheckUpdateDone = true;
+                _settings.Save(settings);
+
+                await CheckForUpdatesAsync(cancellationToken).ConfigureAwait(true);
+            }
+            catch (Exception)
+            {
+                // 自动检查绝不能影响启动。
+            }
+        }
+
+        [RelayCommand(CanExecute = nameof(CanCheckUpdate))]
+        private Task CheckUpdateAsync() => CheckForUpdatesAsync(CancellationToken.None);
+
+        private async Task CheckForUpdatesAsync(CancellationToken cancellationToken)
         {
             if (IsChecking)
                 return;
@@ -88,12 +173,11 @@ namespace RePKG.Gui.ViewModels
             try
             {
                 _checker ??= new UpdateChecker();
-                var result = await _checker.CheckAsync(AppInfo.Version, CancellationToken.None).ConfigureAwait(true);
+                var result = await _checker.CheckAsync(AppInfo.Version, cancellationToken).ConfigureAwait(true);
 
                 if (!result.Succeeded)
                 {
                     UpdateStatus = _localizer.Format("update.failed", result.Error ?? string.Empty);
-
                     return;
                 }
 
@@ -125,6 +209,9 @@ namespace RePKG.Gui.ViewModels
         [RelayCommand(CanExecute = nameof(CanOpenRelease))]
         private Task OpenReleaseAsync() => _openExternal(_releaseUrl ?? AppInfo.LatestReleaseUrl);
 
+        [RelayCommand]
+        private Task OpenFfmpegSourceAsync() => _openExternal(AppInfo.FfmpegSourceUrl);
+
         private void OnLanguageChanged(object? sender, EventArgs e)
         {
             OnPropertyChanged(nameof(Title));
@@ -143,6 +230,11 @@ namespace RePKG.Gui.ViewModels
             OnPropertyChanged(nameof(CloseText));
             OnPropertyChanged(nameof(NetworkLabel));
             OnPropertyChanged(nameof(NetworkValue));
+            OnPropertyChanged(nameof(ThirdPartyLabel));
+            OnPropertyChanged(nameof(ThirdPartyNote));
+            OnPropertyChanged(nameof(FfmpegSourceText));
+            OnPropertyChanged(nameof(AutoCheckLabel));
+            OnPropertyChanged(nameof(AutoCheckHint));
         }
 
         public void Dispose()

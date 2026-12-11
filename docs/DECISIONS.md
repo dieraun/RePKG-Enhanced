@@ -141,10 +141,10 @@
 - **状态**：已定（v2.0.0）。
 
 ## ADR-024 更新检查：`Shared/Updates` 里一个可注入 `HttpClient` 的客户端，只有手动触发
-- **决策**：`UpdateChecker` 放在 `RePKG.Shared/Updates`（CLI 与 GUI 共用），`CheckAsync` 只发一次 `GET https://api.github.com/repos/dieraun/RePKG-Enhanced/releases/latest`，8 秒超时，结果用 `UpdateCheckResult`（含 `Error`）表达，不抛异常；版本比较由 `SemanticVersion.IsNewer` 做逐段数字比较；**绝不**在启动时调用。
+- **决策**：`UpdateChecker` 放在 `RePKG.Shared/Updates`（CLI 与 GUI 共用），`CheckAsync` 只发一次 `GET https://api.github.com/repos/dieraun/RePKG-Enhanced/releases/latest`，8 秒超时，结果用 `UpdateCheckResult`（含 `Error`）表达，不抛异常；版本比较由 `SemanticVersion.IsNewer` 做逐段数字比较；**绝不在启动时调用**（该限制后被 ADR-036 取代：首启自动检查一次，之后仍只在手动触发时联网）。
 - **理由**：用户明确要求「纯离线本地运行、不要启动自动联网」，所以能力必须存在但触发点只有两处（关于窗口按钮、`repkg --check-update`）。把 `HttpMessageHandler` 做成可注入，测试才能覆盖「有新版 / 已最新 / 403 / 断网 / 坏 JSON」而完全不联网。
 - **影响**：`SettingsStore` 只存 `language`，不存「上次检查时间」——没有后台轮询也就没有时间戳需求；未认证 GitHub API 限 60 次/小时/IP，失败只提示原因。
-- **状态**：已定（v2.0.0）。
+- **状态**：已定（v2.0.0）；「绝不启动时调用」部分被 ADR-036 取代（首启自动检查一次，之后仍只在手动触发时联网）。
 
 ## ADR-025 默认选中规则集中到 `EntrySelectionRules`，默认值保持 `All`
 - **决策**：`RePKG.Shared/Catalog/EntrySelectionRules.cs` 定义 `DefaultSelectionMode { Media, All, None }`、`ParseMode(string?)`、`ToSettingValue` 与 `IsSelectedByDefault(fullPath, mode, includeMaterialJson)`；CLI 的 `--default-select`、GUI 的默认选中下拉、`settings.json` 的 `defaultSelection` 都只经过这一处。**默认值 `All`**；空值、空白或无法识别的值一律回退 `All`。`Media` 勾选成品媒体（`.mp4/.png/.gif/.jpg/.jpeg/.webp`）、`materials/**/*.tex`、`sounds/` 下的 `.ogg/.mp3/.wav/.flac/.aac/.m4a`；`includeMaterialJson` 打开时再加上 `materials/**/*.json`；`models/`、`effects/`、`shaders/` 与 `.frag/.vert/.glsl/.hlsl` 默认不勾。
@@ -253,3 +253,13 @@
 - **理由**：用户手上的 PNG 序列、MP4、音频往往来自解包之后的手工整理，如果转换必须先加载 pkg，就把「转换」错误地绑在「解包」上。把查找/编码收敛到内核，避免 T8 再写第三套 MP4 编码；GIF/MP4 每批一个文件是因为容器本身只表达一条时间线，多文件会让命名与顺序失去意义。MP4→有声不覆盖输入是数据安全底线。
 - **影响**：新增 `ConversionEngine`、`ImageFrameCodec`、`GifSequenceWriter`、`ConvertModeViewModel`/`ConvertItemViewModel` 与转换页；`IDialogService` 增加通用 `PickFilesAsync`；`Mp4Composition` 增加可指定输出目录/文件名的 `ComposeFrom`；`AppSettings` 升到版本 5。CLI 不新增转换子命令，转换仍是 GUI 能力。
 - **状态**：已定（v3.1.0 / T8）。验证：Shared 269/269（含 12 项转换内核测试与 4 项原生 MP4 集成）、Gui 38/38（含转换列表/错误/PNG→JPG）；全解决方案 396 项通过（Tests 43 / Shared 269 / Cli 32 / Gui 38 / Muxing 14），Release Rebuild 0 error / 5 个既有 xUnit1051 警告。
+
+## ADR-036 首启一次更新检查、关于页第三方许可与基础视觉规范（推翻 ADR-024 的「绝不启动时调用」部分）
+
+- **决策**：
+  1. `settings.json` 版本升到 6，新增 `autoCheckUpdate`（默认 `true`）与 `autoCheckUpdateDone`（默认 `false`）。主窗口显示后异步调用 `AboutWindowViewModel.AutoCheckOnStartupAsync()`：若开关关闭或标记已为 `true` 则直接返回；否则先把 `autoCheckUpdateDone` 写盘，再发一次 GitHub Releases 请求。成功、失败、离线都不重试；用户关闭开关后启动不再联网。手动「检查更新」与 `repkg --check-update` 行为不变。
+  2. 关于页（独立窗口与主窗口关于标签）新增**第三方组件**清单：Avalonia、CommunityToolkit.Mvvm、SkiaSharp、K4os.Compression.LZ4、FFmpeg.AutoGen 与 FFmpeg 共享库，逐项列出许可证；FFmpeg 共享库标注 **LGPL-3.0-or-later**，并提供 `AppInfo.FfmpegSourceUrl` 的「获取 FFmpeg 源码」链接。界面只陈列许可与来源，不内嵌完整许可正文。
+  3. 建立最小视觉规范：`GapSmall/GapMedium/GapLarge`（8/12/16）、`Border.card`、`TextBlock.sectionTitle`、全局细进度条（4 px）与禁用态透明度（0.45）；全部用主题动态资源，不硬编码颜色。关于页与独立窗口共享这套样式。
+- **理由**：用户明确要求「启动时自动检查一次是否更新」，但不需要后台轮询；用一次性标记既满足首启提示，又避免每次启动都联网。标记必须在请求**之前**写入，否则断网/崩溃会变成每次启动都重试。LGPL 动态链接要求发布产物可提供对应源码，关于页把许可证与源码入口放在用户能找到的地方，比只塞一个文本文件更可核验。视觉规范解决关于页与主窗口间距/卡片/进度条各写一套的问题。
+- **影响**：`IDialogService` 新增 `OpenExternalAsync`；`StorageDialogService` 接收 `SettingsStore` 并把设置传给 `AboutWindowViewModel`；`MainWindowViewModel.Initialize()` 触发一次后台自检（不阻塞窗口、异常吞掉）；`AppSettings` 增加两个布尔键并升到版本 6，旧版缺键回默认；ADR-024 的「绝不启动时调用」被本 ADR 取代，手动检查的契约不变。
+- **状态**：已定（v3.1.0 / T9）。验证：Gui 43/43（新增第三方许可/源码链接、首启一次、关闭后不联网、离线失败、开关持久化）、Shared 271/271（含 v2→v6 迁移与标记往返）；全解决方案 403 项通过（Tests 43 / Shared 271 / Cli 32 / Gui 43 / Muxing 14），Release Rebuild 0 error / 5 个既有 xUnit1051 警告。

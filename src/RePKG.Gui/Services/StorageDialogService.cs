@@ -13,6 +13,7 @@ using Avalonia.Platform.Storage;
 using RePKG.Gui.ViewModels;
 using RePKG.Gui.Views;
 using RePKG.Shared.Localization;
+using RePKG.Shared.Settings;
 
 namespace RePKG.Gui.Services
 {
@@ -20,12 +21,14 @@ namespace RePKG.Gui.Services
     {
         private readonly Window _owner;
         private readonly ILocalizer _localizer;
+        private readonly SettingsStore _settings;
         private AboutWindowViewModel? _about;
 
-        public StorageDialogService(Window owner, ILocalizer localizer)
+        public StorageDialogService(Window owner, ILocalizer localizer, SettingsStore? settings = null)
         {
             _owner = owner ?? throw new ArgumentNullException(nameof(owner));
             _localizer = localizer ?? throw new ArgumentNullException(nameof(localizer));
+            _settings = settings ?? SettingsStore.InMemory();
         }
 
         public async Task<IReadOnlyList<string>> PickPackagesAsync()
@@ -95,7 +98,7 @@ namespace RePKG.Gui.Services
 
         public async Task ShowAboutAsync()
         {
-            _about ??= new AboutWindowViewModel(_localizer, OpenExternalAsync);
+            _about ??= new AboutWindowViewModel(_localizer, OpenExternalAsync, settings: _settings);
 
             var window = new AboutWindow { DataContext = _about };
 
@@ -103,7 +106,7 @@ namespace RePKG.Gui.Services
                 await window.ShowDialog(_owner).ConfigureAwait(true);
         }
 
-        private Task OpenExternalAsync(string url)
+        public Task OpenExternalAsync(string url)
         {
             try
             {
