@@ -3,6 +3,8 @@
 // 2.0.0：语言在启动时按「命令行 > 环境变量 REPKG_LANG > settings.json > 系统 UI 语言」解析，
 // 之后由视图模型的语言菜单即时切换，本类只负责把资源字典换成新语言。
 
+using System;
+
 using Avalonia;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Markup.Xaml;
@@ -38,7 +40,30 @@ namespace RePKG.Gui
                 var viewModel = new MainWindowViewModel(dialogs, localizer, settings);
 
                 window.DataContext = viewModel;
-                window.Opened += (_, _) => viewModel.Initialize();
+                window.Opened += async (_, _) =>
+                {
+                    viewModel.Initialize();
+
+                    // 启动自检（7.1-5）：原生库未加载或缺 MPEG-4/AAC 编码器时先给一次可见提示。
+                    // 置灰由视图模型的能力模型负责；这里只提示一次，失败也不能影响主流程。
+                    try
+                    {
+                        var notice = viewModel.BuildStartupNotice();
+
+                        if (!string.IsNullOrEmpty(notice))
+                        {
+                            await NoticeWindow.ShowAsync(
+                                window,
+                                localizer.Get("gui.startupCheck.title"),
+                                notice,
+                                localizer.Get("gui.notice.ok"));
+                        }
+                    }
+                    catch (Exception)
+                    {
+                        // 提示失败不影响主流程；全局异常钩子由 T7 补。
+                    }
+                };
 
                 desktop.MainWindow = window;
                 desktop.ShutdownRequested += (_, _) => viewModel.Dispose();

@@ -30,6 +30,7 @@ namespace RePKG.Muxing
         private static bool _ready;
         private static string? _directory;
         private static string? _version;
+        private static string? _configuration;
         private static string? _lastError;
 
         /// <summary>实际使用的原生库目录；不可用时为 null。</summary>
@@ -37,6 +38,12 @@ namespace RePKG.Muxing
 
         /// <summary>原生库版本号（av_version_info），不可用时为 null。</summary>
         internal static string? Version => _version;
+
+        /// <summary>原生库构建配置（avcodec_configuration），不可用时为 null。</summary>
+        internal static string? Configuration => _configuration;
+
+        /// <summary>当前原生构建是否包含指定编码器（仅在库已就绪时有意义）。</summary>
+        internal static unsafe bool HasEncoder(AVCodecID codecId) => ffmpeg.avcodec_find_encoder(codecId) != null;
 
         /// <summary>
         /// 幂等初始化。返回 false 时 <paramref name="error"/> 带有可读原因。
@@ -119,12 +126,14 @@ namespace RePKG.Muxing
                     return false;
 
                 _version = info;
+                _configuration = ffmpeg.avcodec_configuration();
                 return true;
             }
             catch (Exception ex) when (ex is NotSupportedException || ex is DllNotFoundException || ex is BadImageFormatException || ex is EntryPointNotFoundException)
             {
                 // 目录里是别的 FFmpeg 大版本时，AutoGen 的桩会抛 NotSupportedException（错误信息有误导性）。
                 _version = null;
+                _configuration = null;
                 ffmpeg.RootPath = null;
                 return false;
             }

@@ -35,7 +35,27 @@ namespace RePKG.Gui.Localization
             ("gui.progress.fastMode", "快速模式 · 包 {0}/{1}", "Fast mode · package {0}/{1}"),
             ("gui.preview.fastModeSuspended", "快速模式已开启，预览暂停。", "Fast mode is on; preview is paused."),
             ("gui.toast.exportFailed", "导出结束，但有 {0} 个条目失败，详见导出日志。", "Export finished with {0} failed item(s); see the export log."),
-            ("gui.toast.exportError", "导出失败：{0}", "Export failed: {0}")
+            ("gui.toast.exportError", "导出失败：{0}", "Export failed: {0}"),
+            ("gui.startupCheck.title", "启动自检", "Startup check"),
+            ("gui.native.missing",
+                "原生库未加载：{0}\n解压目录：{1}",
+                "Native libraries were not loaded: {0}\nCache directory: {1}"),
+            ("gui.ffmpeg.missing",
+                "{0}\n程序目录：{1}\n可设置环境变量 REPKG_FFMPEG_PATH 指定共享库目录。",
+                "{0}\nApplication directory: {1}\nSet REPKG_FFMPEG_PATH to point at the shared libraries."),
+            ("gui.codec.mpeg4Missing",
+                "当前原生库不含 MPEG-4 编码器：视频编码与转换不可用。",
+                "This native build has no MPEG-4 encoder: video encoding and conversion are unavailable."),
+            ("gui.codec.aacMissing",
+                "当前原生库不含 AAC 编码器：MP4 合成与音频转码不可用。",
+                "This native build has no AAC encoder: MP4 composition and audio transcoding are unavailable."),
+            ("gui.compose.unavailable.native",
+                "原生库不可用，无法合成 MP4：{0}",
+                "Native libraries are unavailable; MP4 composition is disabled: {0}"),
+            ("gui.compose.unavailable.aac",
+                "当前原生库不含 AAC 编码器，无法合成 MP4。",
+                "This native build has no AAC encoder; MP4 composition is disabled."),
+            ("gui.notice.ok", "确定", "OK")
         };
 
         /// <summary>把缺失的 GUI 键补进文案表（幂等；已存在的不覆盖，所以重复 Apply 安全）。</summary>

@@ -167,7 +167,12 @@
             <CheckBox Content="{DynamicResource gui.includeMaterialJson}"
                       IsChecked="{CompiledBinding IncludeMaterialJson}" Margin="0,0,12,4" />
             <CheckBox Content="{DynamicResource gui.composeMp4}"
-                      IsChecked="{CompiledBinding ComposeMp4}" Margin="0,0,12,4" />
+                      IsChecked="{CompiledBinding ComposeMp4}"
+                      IsEnabled="{CompiledBinding CanComposeMp4}" Margin="0,0,12,4" />
+            <TextBlock Text="{CompiledBinding ComposeMp4Hint}"
+                       IsVisible="{CompiledBinding HasComposeMp4Warning}"
+                       Foreground="#C9A227" FontSize="11" VerticalAlignment="Center"
+                       TextWrapping="Wrap" Margin="0,0,12,4" />
             <CheckBox Content="{DynamicResource gui.fastMode}"
                       IsChecked="{CompiledBinding FastMode}" Margin="0,0,0,4" />
           </WrapPanel>

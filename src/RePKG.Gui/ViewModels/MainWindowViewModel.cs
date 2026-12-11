@@ -18,10 +18,12 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using RePKG.Application.Package;
 using RePKG.Gui.Services;
+using RePKG.Muxing;
 using RePKG.Shared.Catalog;
 using RePKG.Shared.Export;
 using RePKG.Shared.Localization;
 using RePKG.Shared.Logging;
+using RePKG.Shared.Native;
 using RePKG.Shared.Paths;
 using RePKG.Shared.Settings;
 
@@ -33,6 +35,7 @@ namespace RePKG.Gui.ViewModels
         private readonly ILocalizer _localizer;
         private readonly SettingsStore _settings;
         private readonly Action<Action> _post;
+        private readonly Mp4Capabilities _mp4Capabilities;
         private CancellationTokenSource? _exportCancellation;
         private ExportQueue? _queue;
         private Bitmap? _previewImage;
@@ -62,6 +65,9 @@ namespace RePKG.Gui.ViewModels
             _localizer = localizer ?? throw new ArgumentNullException(nameof(localizer));
             _settings = settings ?? SettingsStore.InMemory();
             _post = post ?? (action => Dispatcher.UIThread.Post(action));
+
+            // 原生 FFmpeg 能力快照：启动时探测一次，供置灰与启动自检使用（幂等、不抛）。
+            _mp4Capabilities = Mp4Capabilities.Probe();
 
             _toastTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(25) };
             _toastTimer.Tick += (_, _) => AdvanceToast();
@@ -241,6 +247,66 @@ namespace RePKG.Gui.ViewModels
         public string PackageCountText => _localizer.Format("gui.packageCount", Packages.Count);
 
         public bool HasPackages => Packages.Count > 0;
+
+        public Mp4Capabilities Mp4Capabilities => _mp4Capabilities;
+
+        /// <summary>原生库就绪且带 AAC 编码器时才能合成 MP4（视频轨按 H.264 直通）。</summary>
+        public bool CanComposeMp4 => _mp4Capabilities.CanComposeMp4;
+
+        /// <summary>合成不可用时界面显示原因。</summary>
+        public bool HasComposeMp4Warning => !CanComposeMp4;
+
+        /// <summary>合成不可用的原因；可用时为空串（换语言后需刷新）。</summary>
+        public string ComposeMp4Hint
+        {
+            get
+            {
+                if (CanComposeMp4)
+                    return string.Empty;
+
+                if (!_mp4Capabilities.NativeReady)
+                    return _localizer.Format("gui.compose.unavailable.native", _mp4Capabilities.Error ?? string.Empty);
+
+                return _localizer.Get("gui.compose.unavailable.aac");
+            }
+        }
+
+        /// <summary>原生库就绪且带 MPEG-4 编码器时才能做非 H.264 视频重编码（T8 使用）。</summary>
+        public bool CanEncodeMpeg4 => _mp4Capabilities.CanEncodeMpeg4;
+
+        /// <summary>启动自检要显示的提示；一切正常时返回 null。按当前语言即时生成。</summary>
+        public string? BuildStartupNotice()
+        {
+            var lines = new List<string>();
+
+            if (NativeBootstrap.LastError != null)
+            {
+                lines.Add(_localizer.Format(
+                    "gui.native.missing",
+                    NativeBootstrap.LastError,
+                    NativeBootstrap.CacheDirectory ?? string.Empty));
+            }
+
+            if (!_mp4Capabilities.NativeReady)
+            {
+                lines.Add(_localizer.Format(
+                    "gui.ffmpeg.missing",
+                    _mp4Capabilities.Error ?? string.Empty,
+                    AppContext.BaseDirectory));
+            }
+            else
+            {
+                if (!_mp4Capabilities.CanEncodeMpeg4)
+                    lines.Add(_localizer.Get("gui.codec.mpeg4Missing"));
+
+                if (!_mp4Capabilities.CanEncodeAac)
+                    lines.Add(_localizer.Get("gui.codec.aacMissing"));
+            }
+
+            return lines.Count == 0
+                ? null
+                : string.Join(Environment.NewLine + Environment.NewLine, lines);
+        }
 
         /// <summary>语言菜单当前选中项（"system"/"zh"/"en"），用于单选菜单打勾。</summary>
         public string LanguageSettingValue => AppLanguages.ToSettingValue(_localizer.Setting);
@@ -477,6 +543,7 @@ namespace RePKG.Gui.ViewModels
             OnPropertyChanged(nameof(PackageCountText));
             OnPropertyChanged(nameof(LanguageSettingValue));
             OnPropertyChanged(nameof(SkippedTexLimitText));
+            OnPropertyChanged(nameof(ComposeMp4Hint));
         }
 
         private void BuildFilterOptions(EntryKind? selected = null)
