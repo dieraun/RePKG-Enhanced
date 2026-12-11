@@ -408,14 +408,35 @@ namespace RePKG.Tests.Shared.Export
             var result = await queue.EnqueueAsync(pkg, _out);
 
             Assert.Null(result.FatalError);
-            Assert.Equal(2, result.Succeeded);
+            Assert.Equal(1, result.Succeeded);
             Assert.Equal(0, result.Skipped);
             Assert.Equal(0, result.Failed);
 
             Assert.True(File.Exists(Path.Combine(_out, "materials", "wood.tex")));
-            Assert.True(File.Exists(Path.Combine(_out, "sounds", "click.ogg")));
+            Assert.False(File.Exists(Path.Combine(_out, "sounds", "click.ogg")));
             Assert.False(File.Exists(Path.Combine(_out, "textures", "raw.tex")));
             Assert.False(File.Exists(Path.Combine(_out, "materials", "wood.json")));
+            Assert.False(File.Exists(Path.Combine(_out, "readme.txt")));
+        }
+
+        [Fact]
+        public async Task DefaultSelection_Recommended_ExportsMediaAndAudio()
+        {
+            var pkg = Pkg("recommended.pkg");
+            SyntheticPkgFactory.CreateFromFiles(pkg, new Dictionary<string, byte[]>
+            {
+                ["materials/wood.tex"] = new byte[] { 1, 2, 3, 4 },
+                ["sounds/click.ogg"] = new byte[] { 9, 10 },
+                ["readme.txt"] = Encoding.UTF8.GetBytes("hi")
+            });
+
+            await using var queue = new ExportQueue(Options(o => o.DefaultSelection = DefaultSelectionMode.Recommended));
+            var result = await queue.EnqueueAsync(pkg, _out);
+
+            Assert.Null(result.FatalError);
+            Assert.Equal(2, result.Succeeded);
+            Assert.True(File.Exists(Path.Combine(_out, "materials", "wood.tex")));
+            Assert.True(File.Exists(Path.Combine(_out, "sounds", "click.ogg")));
             Assert.False(File.Exists(Path.Combine(_out, "readme.txt")));
         }
 

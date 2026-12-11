@@ -1,0 +1,12 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:RePKG.Gui.ViewModels"
+             x:Class="RePKG.Gui.Views.ConvertModeView"
+             x:DataType="vm:ConvertModeViewModel"
+             x:CompileBindings="True">
+
+  <Border BorderThickness="1" BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}"
+          CornerRadius="6" Padding="16">
+    <TextBlock Text="{DynamicResource gui.tab.convert}" FontWeight="SemiBold" />
+  </Border>
+</UserControl>

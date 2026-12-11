@@ -65,16 +65,16 @@ namespace RePKG.Tests.Gui
             var localizer = new Localizer(language: AppLanguage.Chinese);
 
             var vm = new MainWindowViewModel(new FakeDialogs(), localizer, store, action => action());
-            await vm.LoadAsync(new[] { CreatePackage(_root) });
+            await vm.UnpackMode.LoadAsync(new[] { CreatePackage(_root) });
 
-            Assert.Contains("已加载", vm.StatusText);
-            Assert.Equal("图片", vm.FilterOptions[1].Name);
+            Assert.Contains("已加载", vm.UnpackMode.StatusText);
+            Assert.Equal("图片", vm.UnpackMode.FilterOptions[1].Name);
 
             vm.SetLanguageCommand.Execute("en");
 
             Assert.Equal(AppLanguage.English, localizer.Resolved);
-            Assert.StartsWith("Loaded", vm.StatusText);
-            Assert.Equal("Images", vm.FilterOptions[1].Name);
+            Assert.StartsWith("Loaded", vm.UnpackMode.StatusText);
+            Assert.Equal("Images", vm.UnpackMode.FilterOptions[1].Name);
             Assert.Equal("en", vm.LanguageSettingValue);
 
             // 选择被写进 settings.json，下次启动还能读到
@@ -86,7 +86,7 @@ namespace RePKG.Tests.Gui
         {
             var localizer = new Localizer(language: AppLanguage.English);
             var vm = new MainWindowViewModel(new FakeDialogs(), localizer, SettingsStore.InMemory(), action => action());
-            await vm.LoadAsync(new[] { CreatePackage(_root) });
+            await vm.UnpackMode.LoadAsync(new[] { CreatePackage(_root) });
 
             vm.SetLanguageCommand.Execute("system");
 

@@ -1,7 +1,6 @@
 // 依据 src/RePKG.Shared/Catalog/EntrySelectionRules.cs 的实际语义编写。
-// 注意：源码里的枚举是 Media / All / None（不是任务书提到的 TexturesOnly / NoMaterialJson）；
-// Media 默认只选中 materials/**/*.tex、sounds/ 下的音频、成品媒体（png/gif/jpg/jpeg/webp/mp4）；
-// materials/**/*.json 仅在 includeMaterialJson=true 时选中；其余（含 textures/**/*.tex）默认不选。
+// T7 六档：Media 只含成品媒体 + materials/**/*.tex；Recommended = Media + sounds 音频；
+// 旧字符串 "media" 解析为 Recommended，新「媒体」写成 "media-only"。
 
 using RePKG.Shared.Catalog;
 using Xunit;
@@ -23,12 +22,26 @@ namespace RePKG.Tests.Shared.Catalog
         [InlineData("pictures/raw.gif", DefaultSelectionMode.Media, false, true)]
         [InlineData("movies/clip.mp4", DefaultSelectionMode.Media, false, true)]
         // Media：只认 sounds/ 下的音频
-        [InlineData("sounds/click.ogg", DefaultSelectionMode.Media, false, true)]
-        [InlineData("sounds/click.wav", DefaultSelectionMode.Media, false, true)]
+        [InlineData("sounds/click.ogg", DefaultSelectionMode.Media, false, false)]
+        [InlineData("sounds/click.wav", DefaultSelectionMode.Media, false, false)]
         [InlineData("sounds/click.bin", DefaultSelectionMode.Media, false, false)]
         [InlineData("other/click.ogg", DefaultSelectionMode.Media, false, false)]
         // Media：材质 JSON 默认不选，includeMaterialJson=true 才选
         [InlineData("materials/wood.json", DefaultSelectionMode.Media, false, false)]
+        // Recommended：媒体 + 音频
+        [InlineData("sounds/click.ogg", DefaultSelectionMode.Recommended, false, true)]
+        [InlineData("sounds/sub/click.mp3", DefaultSelectionMode.Recommended, false, true)]
+        [InlineData("other/click.ogg", DefaultSelectionMode.Recommended, false, false)]
+        [InlineData("materials/wood.tex", DefaultSelectionMode.Recommended, false, true)]
+        [InlineData("bin/other.bin", DefaultSelectionMode.Recommended, false, false)]
+        // Text / Audio / Other
+        [InlineData("scene.json", DefaultSelectionMode.Text, false, true)]
+        [InlineData("shaders/basic.frag", DefaultSelectionMode.Text, false, true)]
+        [InlineData("models/chair.mdl", DefaultSelectionMode.Text, false, false)]
+        [InlineData("sounds/click.ogg", DefaultSelectionMode.Audio, false, true)]
+        [InlineData("other/click.ogg", DefaultSelectionMode.Audio, false, false)]
+        [InlineData("bin/other.bin", DefaultSelectionMode.Other, false, true)]
+        [InlineData("scene.json", DefaultSelectionMode.Other, false, false)]
         [InlineData("materials/sub/wood.json", DefaultSelectionMode.Media, false, false)]
         [InlineData("materials/wood.json", DefaultSelectionMode.Media, true, true)]
         [InlineData("materials/sub/wood.json", DefaultSelectionMode.Media, true, true)]
@@ -77,8 +90,13 @@ namespace RePKG.Tests.Shared.Catalog
         [InlineData(null, DefaultSelectionMode.All)]
         [InlineData("", DefaultSelectionMode.All)]
         [InlineData("   ", DefaultSelectionMode.All)]
-        [InlineData("media", DefaultSelectionMode.Media)]
-        [InlineData("MEDIA", DefaultSelectionMode.Media)]
+        [InlineData("media", DefaultSelectionMode.Recommended)]
+        [InlineData("MEDIA", DefaultSelectionMode.Recommended)]
+        [InlineData("media-only", DefaultSelectionMode.Media)]
+        [InlineData("recommended", DefaultSelectionMode.Recommended)]
+        [InlineData("text", DefaultSelectionMode.Text)]
+        [InlineData("audio", DefaultSelectionMode.Audio)]
+        [InlineData("other", DefaultSelectionMode.Other)]
         [InlineData("all", DefaultSelectionMode.All)]
         [InlineData(" ALL ", DefaultSelectionMode.All)]
         [InlineData("none", DefaultSelectionMode.None)]
@@ -89,13 +107,16 @@ namespace RePKG.Tests.Shared.Catalog
         }
 
         [Theory]
-        [InlineData(DefaultSelectionMode.Media, "media")]
+        [InlineData(DefaultSelectionMode.Media, "media-only")]
         [InlineData(DefaultSelectionMode.All, "all")]
         [InlineData(DefaultSelectionMode.None, "none")]
-        public void ToSettingValue_RoundTripsThroughParseMode(DefaultSelectionMode mode, string expected)
+        [InlineData(DefaultSelectionMode.Text, "text")]
+        [InlineData(DefaultSelectionMode.Audio, "audio")]
+        [InlineData(DefaultSelectionMode.Other, "other")]
+        [InlineData(DefaultSelectionMode.Recommended, "media")]
+        public void ToSettingValue_UsesCanonicalNames(DefaultSelectionMode mode, string expected)
         {
             Assert.Equal(expected, EntrySelectionRules.ToSettingValue(mode));
-            Assert.Equal(mode, EntrySelectionRules.ParseMode(expected));
         }
     }
 }

@@ -1,0 +1,575 @@
+// 基于 notscuffed/RePKG (MIT) 二次修改 —— 新增文件（RePKG-Enhanced）
+// 解包模式：六档默认选中、勾选/筛选、输出目录与导出选项、暂停/继续/取消。
+// 导出仍然只调用 RePKG.Shared 的 ExportQueue，本类没有条目复制循环。
+// T7：默认档与「用户是否手动改过」解耦，只有用户操作档位控件才写回 defaultSelection。
+
+using System;
+using System.Collections.Generic;
+using System.Collections.ObjectModel;
+using System.IO;
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using RePKG.Gui.Services;
+using RePKG.Shared.Catalog;
+using RePKG.Shared.Diagnostics;
+using RePKG.Shared.Export;
+using RePKG.Shared.Localization;
+using RePKG.Shared.Logging;
+using RePKG.Shared.Paths;
+using RePKG.Shared.Settings;
+
+namespace RePKG.Gui.ViewModels
+{
+    public sealed partial class UnpackModeViewModel : PackageModeViewModel
+    {
+        private readonly SettingsStore _settings;
+        private readonly bool _isNewUser;
+        private CancellationTokenSource? _exportCancellation;
+        private ExportQueue? _queue;
+        private bool _suspendSettingsSave = true;
+        private bool _defaultSelectionTouchedByUser;
+        private readonly List<ExportEntryResult> _failedResults = new();
+
+        public UnpackModeViewModel(
+            IDialogService dialogs,
+            ILocalizer localizer,
+            SettingsStore settings,
+            bool isNewUser,
+            Action<Action> post)
+            : base(dialogs, localizer, post)
+        {
+            _settings = settings ?? SettingsStore.InMemory();
+            _isNewUser = isNewUser;
+
+            ConcurrencyMax = Math.Max(1, Environment.ProcessorCount / 2);
+            PngCompressionLevels = new[] { 1, 6, 9 };
+
+            var saved = _settings.Load();
+
+            DefaultSelectionOptions = new ObservableCollection<DefaultSelectionOption>();
+            BuildDefaultSelectionOptions(isNewUser ? DefaultSelectionMode.Recommended : saved.DefaultSelection);
+
+            IncludeMaterialJson = saved.IncludeMaterialJson;
+            TexMaxMegabytes = TexLimits.NormalizeMegabytes(saved.TexMaxEntryMegabytes, TexLimits.GuiMaximumMegabytes);
+            PngCompressionLevel = saved.PngCompressionLevel;
+            FastMode = saved.FastMode;
+            Concurrency = Math.Clamp(saved.Concurrency, 1, ConcurrencyMax);
+
+            OutputDirectory = saved.RecentDirectories.Count > 0
+                ? saved.RecentDirectories[0]
+                : Path.Combine(
+                    Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),
+                    "RePKG-Enhanced");
+
+            _suspendSettingsSave = false;
+
+            RefreshTexMaxWarning();
+            RenderStatus();
+        }
+
+        public int ConcurrencyMax { get; }
+
+        public IReadOnlyList<int> PngCompressionLevels { get; }
+
+        public ObservableCollection<DefaultSelectionOption> DefaultSelectionOptions { get; }
+
+        [ObservableProperty]
+        private DefaultSelectionOption _selectedDefaultSelection = null!;
+
+        [ObservableProperty]
+        private string _outputDirectory = string.Empty;
+
+        [ObservableProperty]
+        private bool _overwrite;
+
+        [ObservableProperty]
+        private bool _convertTex = true;
+
+        [ObservableProperty]
+        private bool _writeTexInfo = true;
+
+        [ObservableProperty]
+        private bool _writeManifest = true;
+
+        [ObservableProperty]
+        private int _concurrency = 1;
+
+        [ObservableProperty]
+        private bool _includeMaterialJson;
+
+        [ObservableProperty]
+        private int _texMaxMegabytes = TexLimits.DefaultMegabytes;
+
+        [ObservableProperty]
+        private int _pngCompressionLevel = 1;
+
+        [ObservableProperty]
+        private bool _fastMode;
+
+        [ObservableProperty]
+        private bool _isExporting;
+
+        [ObservableProperty]
+        private bool _isPaused;
+
+        [ObservableProperty]
+        private double _progressValue;
+
+        [ObservableProperty]
+        private string _progressText = string.Empty;
+
+        [ObservableProperty]
+        private int _skippedTexLimit;
+
+        [ObservableProperty]
+        private bool _hasTexMaxWarning;
+
+        [ObservableProperty]
+        private string _texMaxWarningText = string.Empty;
+
+        [ObservableProperty]
+        private bool _hasFailedEntries;
+
+        [ObservableProperty]
+        private string? _errorReportPath;
+
+        public bool HasErrorReport => !string.IsNullOrEmpty(ErrorReportPath);
+
+        public bool ShowErrorSection => HasFailedEntries || HasErrorReport;
+
+        public string ErrorReportText => string.IsNullOrEmpty(ErrorReportPath)
+            ? string.Empty
+            : Localizer.Format("gui.errorReport.path", ErrorReportPath);
+
+        partial void OnErrorReportPathChanged(string? value)
+        {
+            OnPropertyChanged(nameof(HasErrorReport));
+            OnPropertyChanged(nameof(ShowErrorSection));
+            OnPropertyChanged(nameof(ErrorReportText));
+        }
+
+        /// <summary>本次导出失败条目（路径 + 原因）；错误区不自动消失。</summary>
+        public ObservableCollection<ExportEntryResult> FailedEntries { get; } = new();
+
+        public bool HasSkippedTexLimit => SkippedTexLimit > 0;
+
+        public string SkippedTexLimitText => Localizer.Format("gui.export.skippedTexLimit", SkippedTexLimit);
+
+        protected override DefaultSelectionMode SelectionMode => SelectedDefaultSelection?.Mode ?? DefaultSelectionMode.All;
+
+        protected override bool IncludeMaterialJsonForSelection => IncludeMaterialJson;
+
+        public void Initialize()
+        {
+            if (!Directory.Exists(OutputDirectory))
+            {
+                try
+                {
+                    Directory.CreateDirectory(OutputDirectory);
+                }
+                catch (Exception ex)
+                {
+                    SetStatus("gui.status.outputMissing", ex.Message);
+                }
+            }
+        }
+
+        private void PersistSettings()
+        {
+            if (_suspendSettingsSave)
+                return;
+
+            var settings = _settings.Load().Clone();
+
+            settings.Language = Localizer.Setting;
+
+            // 只有用户亲自改过档位才写回；新用户首启的「推荐」不落盘。
+            if (_defaultSelectionTouchedByUser)
+                settings.DefaultSelection = SelectedDefaultSelection?.Mode ?? DefaultSelectionMode.All;
+
+            settings.IncludeMaterialJson = IncludeMaterialJson;
+            settings.TexMaxEntryMegabytes = TexLimits.NormalizeMegabytes(TexMaxMegabytes, TexLimits.GuiMaximumMegabytes);
+            settings.Concurrency = Math.Clamp(Concurrency, 1, ConcurrencyMax);
+            settings.PngCompressionLevel = PngCompressionLevel is 1 or 6 or 9 ? PngCompressionLevel : 1;
+            settings.FastMode = FastMode;
+
+            _settings.Save(settings);
+        }
+
+        private void BuildDefaultSelectionOptions(DefaultSelectionMode selected)
+        {
+            DefaultSelectionOptions.Clear();
+            DefaultSelectionOptions.Add(new DefaultSelectionOption(Localizer.Get("gui.defaultSelection.all"), DefaultSelectionMode.All));
+            DefaultSelectionOptions.Add(new DefaultSelectionOption(Localizer.Get("gui.defaultSelection.media"), DefaultSelectionMode.Media));
+            DefaultSelectionOptions.Add(new DefaultSelectionOption(Localizer.Get("gui.defaultSelection.recommended"), DefaultSelectionMode.Recommended));
+            DefaultSelectionOptions.Add(new DefaultSelectionOption(Localizer.Get("gui.defaultSelection.text"), DefaultSelectionMode.Text));
+            DefaultSelectionOptions.Add(new DefaultSelectionOption(Localizer.Get("gui.defaultSelection.audio"), DefaultSelectionMode.Audio));
+            DefaultSelectionOptions.Add(new DefaultSelectionOption(Localizer.Get("gui.defaultSelection.other"), DefaultSelectionMode.Other));
+            DefaultSelectionOptions.Add(new DefaultSelectionOption(Localizer.Get("gui.defaultSelection.none"), DefaultSelectionMode.None));
+
+            SelectedDefaultSelection = DefaultSelectionOptions.FirstOrDefault(option => option.Mode == selected)
+                                       ?? DefaultSelectionOptions[0];
+        }
+
+        partial void OnSelectedDefaultSelectionChanged(DefaultSelectionOption value)
+        {
+            if (_suspendSettingsSave)
+                return;
+
+            _defaultSelectionTouchedByUser = true;
+            PersistSettings();
+            OnPackagesChanged();
+        }
+
+        partial void OnIncludeMaterialJsonChanged(bool value)
+        {
+            if (value)
+                SelectMaterialJsonEntries();
+
+            PersistSettings();
+        }
+
+        partial void OnTexMaxMegabytesChanged(int value)
+        {
+            RefreshTexMaxWarning();
+            PersistSettings();
+        }
+
+        partial void OnPngCompressionLevelChanged(int value) => PersistSettings();
+
+        partial void OnConcurrencyChanged(int value)
+        {
+            if (_suspendSettingsSave)
+                return;
+
+            PersistSettings();
+        }
+
+        partial void OnFastModeChanged(bool value)
+        {
+            if (value)
+            {
+                ConvertTex = false;
+            }
+
+            PersistSettings();
+        }
+
+        partial void OnSkippedTexLimitChanged(int value)
+        {
+            OnPropertyChanged(nameof(HasSkippedTexLimit));
+            OnPropertyChanged(nameof(SkippedTexLimitText));
+        }
+
+        partial void OnIsExportingChanged(bool value)
+        {
+            ExportCommand.NotifyCanExecuteChanged();
+            PauseCommand.NotifyCanExecuteChanged();
+            ResumeCommand.NotifyCanExecuteChanged();
+            CancelCommand.NotifyCanExecuteChanged();
+        }
+
+        protected override void OnPackagesChanged() => ExportCommand.NotifyCanExecuteChanged();
+
+        private void SelectMaterialJsonEntries()
+        {
+            foreach (var package in Packages)
+            {
+                foreach (var entry in package.Entries)
+                {
+                    if (EntrySelectionRules.IsMaterialJson(entry.FullPath))
+                        entry.IsSelected = true;
+                }
+
+                package.RefreshSelectionState();
+            }
+        }
+
+        private void RefreshTexMaxWarning()
+        {
+            var budget = MemoryBudgetMegabytes();
+
+            HasTexMaxWarning = TexMaxMegabytes > budget;
+            TexMaxWarningText = Localizer.Format("gui.texLimit.memoryWarning", TexMaxMegabytes, budget);
+        }
+
+        private static int MemoryBudgetMegabytes()
+        {
+            var available = GC.GetGCMemoryInfo().TotalAvailableMemoryBytes;
+
+            if (available <= 0)
+                return TexLimits.GuiMaximumMegabytes;
+
+            return (int) Math.Clamp(available / 4 / (1024L * 1024L), 1, TexLimits.GuiMaximumMegabytes);
+        }
+
+        public override void RefreshLanguage()
+        {
+            base.RefreshLanguage();
+
+            BuildDefaultSelectionOptions(SelectedDefaultSelection?.Mode ?? DefaultSelectionMode.All);
+            RefreshTexMaxWarning();
+
+            OnPropertyChanged(nameof(SkippedTexLimitText));
+        }
+
+        private bool CanExport() => !IsExporting && Packages.Any(package => package.SelectedCount > 0);
+
+        [RelayCommand(CanExecute = nameof(CanExport))]
+        private async Task ExportAsync()
+        {
+            if (string.IsNullOrWhiteSpace(OutputDirectory))
+            {
+                SetStatus("gui.status.selectOutput");
+
+                return;
+            }
+
+            var targets = Packages.Where(package => package.SelectedCount > 0).ToList();
+
+            if (targets.Count == 0)
+                return;
+
+            IsExporting = true;
+            IsBusy = true;
+            IsPaused = false;
+            ProgressValue = 0;
+            ProgressText = string.Empty;
+            SkippedTexLimit = 0;
+            _failedResults.Clear();
+            FailedEntries.Clear();
+            HasFailedEntries = false;
+            ErrorReportPath = null;
+            SetStatus("gui.status.exporting", targets.Count);
+
+            _exportCancellation = new CancellationTokenSource();
+
+            var options = new ExportOptions
+            {
+                OutputDirectory = OutputDirectory,
+                Overwrite = Overwrite,
+                Concurrency = Math.Clamp(Concurrency, 1, ConcurrencyMax),
+                QueueCapacity = 16,
+                WriteLog = true,
+                WriteTexInfo = WriteTexInfo,
+                WriteManifest = WriteManifest,
+                RollbackOnCancel = false,
+                PngCompressionLevel = PngCompressionLevel,
+                CollectStats = true,
+                FastMode = FastMode
+            };
+
+            options.SetTexMaxMegabytes(TexMaxMegabytes, TexLimits.GuiMaximumMegabytes);
+
+            IEntryConverter? converter = ConvertTex && !FastMode ? new TexEntryConverter() : null;
+
+            try
+            {
+                var queue = new ExportQueue(options, NullExportLog.Instance, converter);
+                _queue = queue;
+
+                queue.ProgressChanged += progress => Post(() => ApplyProgress(progress));
+                queue.JobCompleted += result => Post(() => ApplyJobResult(result));
+
+                ExportCommand.NotifyCanExecuteChanged();
+
+                foreach (var package in targets)
+                {
+                    var selected = new HashSet<string>(
+                        package.SelectedEntries().Select(entry => entry.FullPath),
+                        StringComparer.Ordinal);
+
+                    var directoryName = SafeDirectoryName(package);
+                    var packageOutput = Path.Combine(OutputDirectory, directoryName);
+
+                    await queue.EnqueueAsync(
+                        package.Path,
+                        packageOutput,
+                        jobLogPath: null,
+                        entrySelector: entry => selected.Contains(entry.FullPath),
+                        cancellationToken: _exportCancellation.Token);
+                }
+
+                var summary = await queue.CompleteAsync();
+
+                if (summary.Canceled > 0)
+                    SetStatus("gui.status.canceled", summary.Succeeded, summary.Skipped, summary.Failed, summary.Canceled);
+                else if (summary.IsSuccess)
+                    SetStatus("gui.status.exportDone", summary.Succeeded, ByteSize.Format(summary.BytesWritten), summary.Duration.TotalSeconds);
+                else
+                    SetStatus("gui.status.exportDoneWithFailures", summary.Succeeded, summary.Skipped, summary.Failed, ByteSize.Format(summary.BytesWritten), summary.Duration.TotalSeconds);
+
+                SkippedTexLimit = summary.SkippedTexLimit;
+                ApplyFailedEntries(_failedResults);
+
+                if (summary.Failed > 0)
+                {
+                    ProgressText = Localizer.Format("gui.status.exportFailedHint", summary.Failed);
+                    WriteExportFailureReport(_failedResults);
+                }
+
+                ProgressValue = 100;
+            }
+            catch (OperationCanceledException)
+            {
+                SetStatus("gui.status.canceledPlain");
+            }
+            catch (Exception ex)
+            {
+                SetStatus("gui.status.exportFailed", ex.Message);
+                WriteErrorReport(ex);
+            }
+            finally
+            {
+                if (_queue != null)
+                {
+                    await _queue.DisposeAsync();
+                    _queue = null;
+                }
+
+                _exportCancellation?.Dispose();
+                _exportCancellation = null;
+
+                IsExporting = false;
+                IsBusy = false;
+                IsPaused = false;
+                ExportCommand.NotifyCanExecuteChanged();
+            }
+        }
+
+        private void WriteExportFailureReport(IReadOnlyList<ExportEntryResult> results)
+        {
+            var detail = string.Join(
+                Environment.NewLine,
+                results.Select(result => result.FullPath + ": " + (result.Error ?? "unknown")));
+
+            WriteErrorReport(new InvalidOperationException(
+                "导出失败 " + results.Count + " 个条目" + Environment.NewLine + detail));
+        }
+
+        private void WriteErrorReport(Exception exception)
+        {
+            // 写盘失败返回空串；界面只显示实际路径，不伪造报告位置。
+            ErrorReportPath = ErrorReportWriter.Write("gui-unpack", exception, "输出目录：" + OutputDirectory);
+        }
+
+        private void ApplyFailedEntries(IReadOnlyList<ExportEntryResult> results)
+        {
+            FailedEntries.Clear();
+
+            foreach (var result in results)
+                FailedEntries.Add(result);
+
+            HasFailedEntries = FailedEntries.Count > 0;
+
+            OnPropertyChanged(nameof(ShowErrorSection));
+        }
+
+        private static string SafeDirectoryName(PackageViewModel package)
+        {
+            var candidate = package.Title ?? package.Name;
+
+            if (SafePath.TryResolve(Path.GetTempPath(), candidate, out _, out _))
+                return candidate;
+
+            return FileNameSanitizer.Flatten(candidate);
+        }
+
+        private void ApplyProgress(ExportProgress progress)
+        {
+            if (progress.PackagesTotal <= 0)
+            {
+                ProgressText = Localizer.Get("gui.progress.preparing");
+                ProgressValue = 0;
+
+                return;
+            }
+
+            if (FastMode)
+            {
+                ProgressText = Localizer.Format("gui.progress.fastMode",
+                    Math.Min(progress.PackagesDone + 1, progress.PackagesTotal),
+                    progress.PackagesTotal);
+
+                ProgressValue = progress.PackagesDone * 100.0 / progress.PackagesTotal;
+
+                return;
+            }
+
+            var current = progress.CurrentEntry ?? Localizer.Get("gui.progress.preparing");
+
+            ProgressText = Localizer.Format("gui.progress.package",
+                Math.Min(progress.PackagesDone + 1, progress.PackagesTotal),
+                progress.PackagesTotal,
+                current);
+
+            ProgressValue = (progress.PackagesDone + progress.EntryFraction) * 100.0 / progress.PackagesTotal;
+        }
+
+        private void ApplyJobResult(ExportJobResult result)
+        {
+            _failedResults.AddRange(result.FailedEntries);
+
+            var name = Path.GetFileName(result.PackagePath);
+
+            ProgressText = Localizer.Format("gui.progress.job", name, result.Succeeded, result.Skipped, result.Failed);
+        }
+
+        [RelayCommand(CanExecute = nameof(IsExporting))]
+        private void Pause()
+        {
+            _queue?.Control.Pause();
+            IsPaused = true;
+            SetStatus("gui.status.paused");
+        }
+
+        [RelayCommand(CanExecute = nameof(IsExporting))]
+        private void Resume()
+        {
+            _queue?.Control.Resume();
+            IsPaused = false;
+            SetStatus("gui.status.resumed");
+        }
+
+        [RelayCommand(CanExecute = nameof(IsExporting))]
+        private void Cancel()
+        {
+            _queue?.Control.Cancel();
+            SetStatus("gui.status.canceling");
+        }
+
+        [RelayCommand]
+        private async Task ChooseOutputAsync()
+        {
+            var folder = await Dialogs.PickFolderAsync(Localizer.Get("gui.dialog.pickOutputFolder"));
+
+            if (folder != null)
+            {
+                OutputDirectory = folder;
+                SetStatus("gui.status.outputSet", folder);
+            }
+        }
+
+        [RelayCommand]
+        private void RevealOutput()
+        {
+            if (Directory.Exists(OutputDirectory))
+                Dialogs.RevealInFileManager(OutputDirectory);
+            else
+                SetStatus("gui.status.outputNotCreated");
+        }
+
+        public override void Dispose()
+        {
+            _exportCancellation?.Cancel();
+            _exportCancellation?.Dispose();
+            _exportCancellation = null;
+
+            PersistSettings();
+            base.Dispose();
+        }
+    }
+}

@@ -63,7 +63,8 @@ namespace RePKG.Shared.Export
             TimeSpan duration,
             string? fatalError,
             string? logPath,
-            int skippedTexLimit = 0)
+            int skippedTexLimit = 0,
+            IReadOnlyList<ExportEntryResult>? failedEntries = null)
         {
             PackagePath = packagePath;
             OutputDirectory = outputDirectory;
@@ -76,6 +77,7 @@ namespace RePKG.Shared.Export
             FatalError = fatalError;
             LogPath = logPath;
             SkippedTexLimit = skippedTexLimit;
+            FailedEntries = failedEntries ?? Array.Empty<ExportEntryResult>();
         }
 
         public string PackagePath { get; }
@@ -93,6 +95,9 @@ namespace RePKG.Shared.Export
 
         /// <summary>整包级别的失败（打不开、格式错），非 null 时其余计数无意义。</summary>
         public string? FatalError { get; }
+
+        /// <summary>逐条失败明细（路径 + 原因），供 GUI 错误区显示。</summary>
+        public IReadOnlyList<ExportEntryResult> FailedEntries { get; }
 
         /// <summary>该包的 JSONL 日志路径（启用日志时）。</summary>
         public string? LogPath { get; }

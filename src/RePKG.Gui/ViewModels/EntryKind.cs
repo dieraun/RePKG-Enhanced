@@ -11,6 +11,7 @@ namespace RePKG.Gui.ViewModels
         Image,
         Text,
         Video,
+        Audio,
         Other
     }
 
@@ -26,6 +27,11 @@ namespace RePKG.Gui.ViewModels
             ".json", ".txt", ".html", ".htm", ".css", ".js", ".xml", ".md", ".ini", ".cfg", ".shader", ".vert", ".frag"
         };
 
+        private static readonly string[] AudioExtensions =
+        {
+            ".ogg", ".mp3", ".wav", ".flac", ".aac", ".m4a"
+        };
+
         private static readonly string[] VideoExtensions =
         {
             ".mp4", ".webm", ".mov", ".mkv", ".avi"
@@ -38,6 +44,7 @@ namespace RePKG.Gui.ViewModels
             if (Matches(extension, ImageExtensions)) return EntryKind.Image;
             if (Matches(extension, TextExtensions)) return EntryKind.Text;
             if (Matches(extension, VideoExtensions)) return EntryKind.Video;
+            if (Matches(extension, AudioExtensions)) return EntryKind.Audio;
 
             return EntryKind.Other;
         }

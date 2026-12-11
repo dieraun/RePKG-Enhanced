@@ -272,15 +272,16 @@ namespace RePKG.Cli
         {
             var normalized = (value ?? string.Empty).Trim().ToLowerInvariant();
 
-            if (normalized is "media" or "all" or "none")
+            if (normalized is "media" or "media-only" or "recommended" or "all" or "none" or "text" or "audio" or "other")
                 return normalized;
 
-            throw new CliUsageException(InvalidValueMessage(name, value ?? string.Empty, "media|all|none", localizer));
+            throw new CliUsageException(InvalidValueMessage(name, value ?? string.Empty,
+                "all|media|media-only|recommended|text|audio|other|none", localizer));
         }
 
         private static int ParseTexMaxEntryMb(string name, string value, ILocalizer localizer)
         {
-            // 0 表示"回退默认"（环境变量 → settings → 250 MB），由 ExtractCommand 处理；
+            // 0 表示"回退默认"（环境变量 → settings → 300 MB），由 ExtractCommand 处理；
             // 上限直接用 TexLimits 的常量，避免与 Shared 的规定脱节。
             if (!int.TryParse(value, out var parsed) || parsed < 0 || parsed > TexLimits.MaximumMegabytes)
                 throw new CliUsageException(InvalidValueMessage(name, value, "0-" + TexLimits.MaximumMegabytes, localizer));

@@ -1,0 +1,114 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:RePKG.Gui.ViewModels"
+             xmlns:views="using:RePKG.Gui.Views"
+             xmlns:export="using:RePKG.Shared.Export"
+             x:Class="RePKG.Gui.Views.UnpackModeView"
+             x:DataType="vm:UnpackModeViewModel"
+             x:CompileBindings="True">
+
+  <Grid RowDefinitions="*,Auto,Auto,Auto" RowSpacing="8">
+
+    <views:PackageBrowserView Grid.Row="0" DataContext="{CompiledBinding}" />
+
+    <Border Grid.Row="1" Padding="8" CornerRadius="6"
+            Background="{DynamicResource SystemControlBackgroundChromeMediumLowBrush}">
+      <Grid RowDefinitions="Auto,Auto,Auto,Auto" RowSpacing="6">
+
+        <Grid Grid.Row="0" ColumnDefinitions="Auto,*,Auto,Auto">
+          <TextBlock Grid.Column="0" Text="{DynamicResource gui.output}" VerticalAlignment="Center" Margin="0,0,6,0" />
+          <TextBox Grid.Column="1" Text="{CompiledBinding OutputDirectory}" Margin="0,0,6,0" />
+          <Button Grid.Column="2" Content="{DynamicResource gui.browse}" Command="{CompiledBinding ChooseOutputCommand}" Margin="0,0,6,0" />
+          <Button Grid.Column="3" Content="{DynamicResource gui.open}" Command="{CompiledBinding RevealOutputCommand}" />
+        </Grid>
+
+        <WrapPanel Grid.Row="1" Orientation="Horizontal">
+          <CheckBox Content="{DynamicResource gui.recursive}" IsChecked="{CompiledBinding Recursive}" Margin="0,0,12,4" />
+          <CheckBox Content="{DynamicResource gui.overwrite}" IsChecked="{CompiledBinding Overwrite}" Margin="0,0,12,4" />
+          <CheckBox Content="{DynamicResource gui.convertTex}" IsChecked="{CompiledBinding ConvertTex}" Margin="0,0,12,4" />
+          <CheckBox Content="{DynamicResource gui.writeTexInfo}" IsChecked="{CompiledBinding WriteTexInfo}" Margin="0,0,12,4" />
+          <CheckBox Content="{DynamicResource gui.writeManifest}" IsChecked="{CompiledBinding WriteManifest}" Margin="0,0,16,4" />
+
+          <TextBlock Text="{DynamicResource gui.defaultSelection}" VerticalAlignment="Center" Margin="0,0,4,4" />
+          <ComboBox ItemsSource="{CompiledBinding DefaultSelectionOptions}"
+                    SelectedItem="{CompiledBinding SelectedDefaultSelection, Mode=TwoWay}"
+                    Width="210" Margin="0,0,16,4">
+            <ComboBox.ItemTemplate>
+              <DataTemplate x:DataType="vm:DefaultSelectionOption">
+                <TextBlock Text="{CompiledBinding Name}" />
+              </DataTemplate>
+            </ComboBox.ItemTemplate>
+          </ComboBox>
+
+          <CheckBox Content="{DynamicResource gui.includeMaterialJson}"
+                    IsChecked="{CompiledBinding IncludeMaterialJson}" Margin="0,0,12,4" />
+          <CheckBox Content="{DynamicResource gui.fastMode}"
+                    IsChecked="{CompiledBinding FastMode}" Margin="0,0,0,4" />
+        </WrapPanel>
+
+        <WrapPanel Grid.Row="2" Orientation="Horizontal">
+          <TextBlock Text="{DynamicResource gui.perf.group}" FontWeight="SemiBold"
+                     VerticalAlignment="Center" Margin="0,0,12,4" />
+
+          <TextBlock Text="{DynamicResource gui.concurrency}" VerticalAlignment="Center" Margin="0,0,4,4" />
+          <NumericUpDown Value="{CompiledBinding Concurrency}" Minimum="1"
+                         Maximum="{CompiledBinding ConcurrencyMax}"
+                         Increment="1" FormatString="0" Width="96" Margin="0,0,16,4" />
+
+          <TextBlock Text="{DynamicResource gui.texLimit}" VerticalAlignment="Center" Margin="0,0,4,4" />
+          <NumericUpDown Value="{CompiledBinding TexMaxMegabytes}" Minimum="32" Maximum="2048"
+                         Increment="8" FormatString="0" Width="116" Margin="0,0,4,4"
+                         IsEnabled="{CompiledBinding ConvertTex}" />
+          <TextBlock Text="{DynamicResource gui.texLimit.unit}" VerticalAlignment="Center" Margin="0,0,16,4" />
+
+          <TextBlock Text="{DynamicResource gui.pngLevel}" VerticalAlignment="Center" Margin="0,0,4,4" />
+          <ComboBox ItemsSource="{CompiledBinding PngCompressionLevels}"
+                    SelectedItem="{CompiledBinding PngCompressionLevel, Mode=TwoWay}"
+                    Width="90" Margin="0,0,0,4" />
+        </WrapPanel>
+
+        <TextBlock Grid.Row="3" Text="{CompiledBinding TexMaxWarningText}"
+                   IsVisible="{CompiledBinding HasTexMaxWarning}"
+                   Foreground="#C9A227" FontSize="11" TextWrapping="Wrap" />
+      </Grid>
+    </Border>
+
+    <Border Grid.Row="2" Padding="8" CornerRadius="6"
+            Background="{DynamicResource SystemControlBackgroundChromeMediumLowBrush}">
+      <Grid RowDefinitions="Auto,Auto,Auto" RowSpacing="6">
+        <Grid Grid.Row="0" ColumnDefinitions="*,Auto,Auto,Auto,Auto">
+          <ProgressBar Grid.Column="0" Value="{CompiledBinding ProgressValue}" Minimum="0" Maximum="100"
+                       Height="6" VerticalAlignment="Center" Margin="0,0,10,0" />
+          <Button Grid.Column="1" Content="{DynamicResource gui.start}" Command="{CompiledBinding ExportCommand}" Margin="0,0,6,0" />
+          <Button Grid.Column="2" Content="{DynamicResource gui.pause}" Command="{CompiledBinding PauseCommand}" Margin="0,0,6,0" />
+          <Button Grid.Column="3" Content="{DynamicResource gui.resume}" Command="{CompiledBinding ResumeCommand}" Margin="0,0,6,0" />
+          <Button Grid.Column="4" Content="{DynamicResource gui.cancel}" Command="{CompiledBinding CancelCommand}" />
+        </Grid>
+
+        <TextBlock Grid.Row="1" Text="{CompiledBinding ProgressText}" Opacity="0.75" FontSize="11" />
+        <TextBlock Grid.Row="2" Text="{CompiledBinding StatusText}" TextWrapping="Wrap" />
+      </Grid>
+    </Border>
+
+    <Border Grid.Row="3" Padding="8" CornerRadius="6"
+            Background="{DynamicResource SystemControlBackgroundChromeMediumLowBrush}"
+            IsVisible="{CompiledBinding ShowErrorSection}">
+      <Expander Header="{DynamicResource gui.export.failedEntries.title}" IsExpanded="True">
+        <StackPanel Spacing="4">
+          <ListBox ItemsSource="{CompiledBinding FailedEntries}" MaxHeight="160">
+            <ListBox.ItemTemplate>
+              <DataTemplate x:DataType="export:ExportEntryResult">
+                <StackPanel Margin="0,2">
+                  <TextBlock Text="{CompiledBinding FullPath}" FontWeight="SemiBold" TextWrapping="Wrap" />
+                  <TextBlock Text="{CompiledBinding Error}" Opacity="0.75" FontSize="11" TextWrapping="Wrap" />
+                </StackPanel>
+              </DataTemplate>
+            </ListBox.ItemTemplate>
+          </ListBox>
+          <TextBlock Text="{CompiledBinding ErrorReportText}" IsVisible="{CompiledBinding HasErrorReport}"
+                     Foreground="#C9A227" FontSize="11" TextWrapping="Wrap" />
+        </StackPanel>
+      </Expander>
+    </Border>
+  </Grid>
+</UserControl>

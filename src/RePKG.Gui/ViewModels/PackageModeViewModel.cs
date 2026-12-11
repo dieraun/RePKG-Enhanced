@@ -1,0 +1,408 @@
+// 基于 notscuffed/RePKG (MIT) 二次修改 —— 新增文件（RePKG-Enhanced）
+// 包浏览工作区：包列表、条目列表、筛选与勾选、pkg 清单加载。
+// 预览模式与解包模式各持有一份实例，互不共享选择与筛选状态（T7 四栏导航）。
+// 这里没有导出循环：导出仍由解包模式交给 RePKG.Shared 的 ExportQueue。
+
+using System;
+using System.Collections.Generic;
+using System.Collections.ObjectModel;
+using System.IO;
+using System.Linq;
+using System.Threading.Tasks;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using RePKG.Application.Package;
+using RePKG.Gui.Services;
+using RePKG.Shared.Catalog;
+using RePKG.Shared.Localization;
+
+namespace RePKG.Gui.ViewModels
+{
+    public abstract partial class PackageModeViewModel : ObservableObject, IDisposable
+    {
+        private readonly IDialogService _dialogs;
+        private readonly Action<Action> _post;
+        private string _statusKey = "gui.status.ready";
+        private object?[] _statusArgs = Array.Empty<object?>();
+
+        protected PackageModeViewModel(IDialogService dialogs, ILocalizer localizer, Action<Action> post)
+        {
+            _dialogs = dialogs ?? throw new ArgumentNullException(nameof(dialogs));
+            Localizer = localizer ?? throw new ArgumentNullException(nameof(localizer));
+            _post = post ?? (action => Avalonia.Threading.Dispatcher.UIThread.Post(action));
+
+            FilterOptions = new ObservableCollection<EntryKindFilter>();
+            BuildFilterOptions();
+        }
+
+        public ILocalizer Localizer { get; }
+
+        public ObservableCollection<PackageViewModel> Packages { get; } = new();
+
+        public ObservableCollection<EntryViewModel> VisibleEntries { get; } = new();
+
+        public ObservableCollection<EntryKindFilter> FilterOptions { get; }
+
+        [ObservableProperty]
+        private PackageViewModel? _selectedPackage;
+
+        [ObservableProperty]
+        private EntryViewModel? _selectedEntry;
+
+        [ObservableProperty]
+        private EntryKindFilter _selectedFilter = null!;
+
+        [ObservableProperty]
+        private bool _recursive = true;
+
+        [ObservableProperty]
+        private string _statusText = string.Empty;
+
+        [ObservableProperty]
+        private bool _isBusy;
+
+        protected IDialogService Dialogs => _dialogs;
+
+        protected Action<Action> Post => _post;
+
+        public string PackageCountText => Localizer.Format("gui.packageCount", Packages.Count);
+
+        public bool HasPackages => Packages.Count > 0;
+
+        /// <summary>加载 pkg 时使用的默认勾选模式（预览模式固定全选，只关心文件树）。</summary>
+        protected virtual DefaultSelectionMode SelectionMode => DefaultSelectionMode.All;
+
+        protected virtual bool IncludeMaterialJsonForSelection => false;
+
+        /// <summary>条目选中变化后的扩展点（预览模式用它按需加载预览）。</summary>
+        protected virtual void OnEntrySelected(EntryViewModel? entry)
+        {
+        }
+
+        /// <summary>包集合变化后的扩展点（解包模式用它刷新导出按钮可用性）。</summary>
+        protected virtual void OnPackagesChanged()
+        {
+        }
+
+        public async Task HandleDroppedAsync(IReadOnlyList<string> paths)
+        {
+            var packages = new List<string>();
+
+            foreach (var path in paths)
+            {
+                if (Directory.Exists(path))
+                {
+                    packages.AddRange(CollectPackages(path, Recursive));
+                }
+                else if (File.Exists(path) &&
+                         string.Equals(Path.GetExtension(path), ".pkg", StringComparison.OrdinalIgnoreCase))
+                {
+                    packages.Add(path);
+                }
+            }
+
+            await LoadAsync(packages);
+        }
+
+        public static IEnumerable<string> CollectPackages(string directory, bool recursive)
+        {
+            var option = recursive ? SearchOption.AllDirectories : SearchOption.TopDirectoryOnly;
+
+            return Directory.EnumerateFiles(directory, "*.pkg", option)
+                .OrderBy(path => path, StringComparer.OrdinalIgnoreCase);
+        }
+
+        public async Task LoadAsync(IEnumerable<string> paths)
+        {
+            var pending = paths
+                .Where(path => !string.IsNullOrWhiteSpace(path))
+                .Select(Path.GetFullPath)
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .Where(path => Packages.All(existing => !string.Equals(existing.Path, path, StringComparison.OrdinalIgnoreCase)))
+                .ToList();
+
+            if (pending.Count == 0)
+            {
+                SetStatus("gui.status.noNewPackages");
+
+                return;
+            }
+
+            IsBusy = true;
+
+            try
+            {
+                var loaded = 0;
+                var failed = 0;
+
+                foreach (var path in pending)
+                {
+                    SetStatus("gui.status.readingManifests", Path.GetFileName(path));
+
+                    var package = await Task.Run(() => LoadPackage(path)).ConfigureAwait(true);
+
+                    if (package == null)
+                    {
+                        failed++;
+                        continue;
+                    }
+
+                    Packages.Add(package);
+                    loaded++;
+                }
+
+                OnPropertyChanged(nameof(PackageCountText));
+                OnPropertyChanged(nameof(HasPackages));
+
+                if (SelectedPackage == null && Packages.Count > 0)
+                    SelectedPackage = Packages[0];
+
+                if (failed == 0)
+                    SetStatus("gui.status.loaded", loaded);
+                else
+                    SetStatus("gui.status.loadedWithFailures", loaded, failed);
+
+                OnPackagesChanged();
+            }
+            finally
+            {
+                IsBusy = false;
+            }
+        }
+
+        private PackageViewModel? LoadPackage(string path)
+        {
+            try
+            {
+                using var source = PackageFileSource.Open(path);
+
+                var entries = new List<EntryViewModel>(source.Entries.Count);
+                var selectionMode = SelectionMode;
+                var includeMaterialJson = IncludeMaterialJsonForSelection;
+
+                foreach (var entry in source.Entries)
+                {
+                    entries.Add(new EntryViewModel(entry.FullPath, entry.Length, Localizer)
+                    {
+                        IsSelected = EntrySelectionRules.IsSelectedByDefault(entry.FullPath, selectionMode, includeMaterialJson)
+                    });
+                }
+
+                string? title = null;
+
+                try
+                {
+                    var projectEntry = source.FindEntry("project.json");
+
+                    if (projectEntry != null && projectEntry.Length is > 0 and <= 4 * 1024 * 1024)
+                    {
+                        using var stream = source.OpenEntry(projectEntry);
+                        using var reader = new StreamReader(stream, System.Text.Encoding.UTF8);
+                        using var document = System.Text.Json.JsonDocument.Parse(reader.ReadToEnd());
+
+                        if (document.RootElement.TryGetProperty("title", out var titleElement) &&
+                            titleElement.ValueKind == System.Text.Json.JsonValueKind.String)
+                        {
+                            title = titleElement.GetString();
+                        }
+                    }
+                }
+                catch
+                {
+                    // project.json 缺失/损坏不影响清单加载
+                }
+
+                return new PackageViewModel(path, title, entries, source.FileLength, Localizer);
+            }
+            catch (Exception ex)
+            {
+                var name = Path.GetFileName(path);
+
+                _post(() => SetStatus("gui.status.readFailed", $"{name} — {ex.Message}"));
+
+                return null;
+            }
+        }
+
+        [RelayCommand]
+        private async Task AddPackagesAsync()
+        {
+            var files = await _dialogs.PickPackagesAsync();
+            await LoadAsync(files);
+        }
+
+        [RelayCommand]
+        private async Task AddFolderAsync()
+        {
+            var folder = await _dialogs.PickFolderAsync(Localizer.Get("gui.dialog.pickPackageFolder"));
+
+            if (folder == null)
+                return;
+
+            await LoadAsync(CollectPackages(folder, Recursive));
+        }
+
+        [RelayCommand]
+        private void RemovePackage()
+        {
+            if (SelectedPackage == null)
+                return;
+
+            var removed = SelectedPackage;
+            var index = Packages.IndexOf(removed);
+
+            Packages.Remove(removed);
+            removed.Detach();
+
+            SelectedPackage = Packages.Count == 0
+                ? null
+                : Packages[Math.Min(index, Packages.Count - 1)];
+
+            OnPropertyChanged(nameof(PackageCountText));
+            OnPropertyChanged(nameof(HasPackages));
+            OnPackagesChanged();
+        }
+
+        [RelayCommand]
+        private void ClearPackages()
+        {
+            Packages.Clear();
+            VisibleEntries.Clear();
+            SelectedPackage = null;
+            OnPropertyChanged(nameof(PackageCountText));
+            OnPropertyChanged(nameof(HasPackages));
+            SetStatus("gui.status.cleared");
+            OnPackagesChanged();
+        }
+
+        [RelayCommand]
+        private void SelectAll() => SetVisibleEntriesSelected(true);
+
+        [RelayCommand]
+        private void SelectNone() => SetVisibleEntriesSelected(false);
+
+        [RelayCommand]
+        private void InvertSelection()
+        {
+            if (SelectedPackage == null)
+                return;
+
+            foreach (var entry in VisibleEntries)
+                entry.IsSelected = entry.IsSelected != true;
+
+            SelectedPackage.RefreshSelectionState();
+        }
+
+        private void SetVisibleEntriesSelected(bool selected)
+        {
+            if (SelectedPackage == null)
+                return;
+
+            foreach (var entry in VisibleEntries)
+                entry.IsSelected = selected;
+
+            SelectedPackage.RefreshSelectionState();
+        }
+
+        partial void OnSelectedPackageChanged(PackageViewModel? value)
+        {
+            RefreshVisibleEntries();
+
+            if (value == null)
+                SelectedEntry = null;
+        }
+
+        partial void OnSelectedFilterChanged(EntryKindFilter value) => RefreshVisibleEntries();
+
+        partial void OnSelectedEntryChanged(EntryViewModel? value) => OnEntrySelected(value);
+
+        public void RefreshVisibleEntries()
+        {
+            VisibleEntries.Clear();
+
+            if (SelectedPackage == null)
+                return;
+
+            var kind = SelectedFilter.Kind;
+
+            foreach (var entry in SelectedPackage.Entries)
+            {
+                if (kind == null || entry.Kind == kind)
+                    VisibleEntries.Add(entry);
+            }
+        }
+
+        protected void SetStatus(string key, params object?[] args)
+        {
+            _statusKey = key;
+            _statusArgs = args;
+            RenderStatus();
+        }
+
+        protected void RenderStatus() => StatusText = Localizer.Format(_statusKey, _statusArgs);
+
+        /// <summary>换语言后刷新筛选档、包与状态文案；扩展文案由派生类补充。</summary>
+        public virtual void RefreshLanguage()
+        {
+            var previousKind = SelectedFilter?.Kind;
+
+            BuildFilterOptions(previousKind);
+
+            foreach (var package in Packages)
+                package.RefreshLanguage();
+
+            RenderStatus();
+            OnPropertyChanged(nameof(PackageCountText));
+            OnPropertyChanged(nameof(StatusText));
+        }
+
+        protected void BuildFilterOptions(EntryKind? selected = null)
+        {
+            FilterOptions.Clear();
+            FilterOptions.Add(new EntryKindFilter(Localizer.Get("gui.filter.all"), null));
+            FilterOptions.Add(new EntryKindFilter(Localizer.Get("gui.filter.image"), EntryKind.Image));
+            FilterOptions.Add(new EntryKindFilter(Localizer.Get("gui.filter.text"), EntryKind.Text));
+            FilterOptions.Add(new EntryKindFilter(Localizer.Get("gui.filter.video"), EntryKind.Video));
+            FilterOptions.Add(new EntryKindFilter(Localizer.Get("gui.filter.audio"), EntryKind.Audio));
+            FilterOptions.Add(new EntryKindFilter(Localizer.Get("gui.filter.other"), EntryKind.Other));
+
+            SelectedFilter = FilterOptions.FirstOrDefault(option => option.Kind == selected) ?? FilterOptions[0];
+        }
+
+        public virtual void Dispose()
+        {
+            Packages.Clear();
+            VisibleEntries.Clear();
+        }
+    }
+
+    /// <summary>条目筛选下拉项（文案随语言重建，Kind 是唯一语义）。</summary>
+    public sealed class EntryKindFilter
+    {
+        public EntryKindFilter(string name, EntryKind? kind)
+        {
+            Name = name;
+            Kind = kind;
+        }
+
+        public string Name { get; }
+        public EntryKind? Kind { get; }
+
+        public override string ToString() => Name;
+    }
+
+    /// <summary>默认勾选模式的下拉项（文案随语言重建，Mode 是唯一语义）。</summary>
+    public sealed class DefaultSelectionOption
+    {
+        public DefaultSelectionOption(string name, DefaultSelectionMode mode)
+        {
+            Name = name;
+            Mode = mode;
+        }
+
+        public string Name { get; }
+        public DefaultSelectionMode Mode { get; }
+
+        public override string ToString() => Name;
+    }
+}

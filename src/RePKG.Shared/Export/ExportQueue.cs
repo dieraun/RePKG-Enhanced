@@ -285,6 +285,7 @@ namespace RePKG.Shared.Export
             var failed = 0;
             var canceled = 0;
             var bytesWritten = 0L;
+            var failedEntries = new List<ExportEntryResult>();
 
             if (_metrics != null)
                 _metrics.Add(ConversionStage.QueueWait, System.Diagnostics.Stopwatch.GetElapsedTime(item.EnqueuedTicks));
@@ -476,6 +477,7 @@ namespace RePKG.Shared.Export
                     catch (Exception ex)
                     {
                         failed++;
+                        failedEntries.Add(new ExportEntryResult(entry.FullPath, target, entry.Length, ExportStatus.Failed, Describe(ex)));
                         _log.Error("entry.failed", item.PackagePath, entry.FullPath, Describe(ex));
                         jobLog?.Error("entry.failed", item.PackagePath, entry.FullPath, Describe(ex));
                     }
@@ -523,7 +525,8 @@ namespace RePKG.Shared.Export
                     stopwatch.Elapsed,
                     null,
                     jobLog?.FilePath,
-                    skippedTexLimit);
+                    skippedTexLimit,
+                    failedEntries);
 
                 var summaryLine = $"ok={succeeded} skipped={skipped} tex-limit={skippedTexLimit} failed={failed} canceled={canceled}";
                 _log.Info("package.done", item.PackagePath, message: summaryLine);
@@ -547,7 +550,7 @@ namespace RePKG.Shared.Export
                 jobLog?.Error("package.failed", item.PackagePath, message: reason);
 
                 return new ExportJobResult(item.PackagePath, outputDirectory, succeeded, skipped, failed, canceled, bytesWritten,
-                    stopwatch.Elapsed, reason, jobLog?.FilePath);
+                    stopwatch.Elapsed, reason, jobLog?.FilePath, 0, failedEntries);
             }
             finally
             {

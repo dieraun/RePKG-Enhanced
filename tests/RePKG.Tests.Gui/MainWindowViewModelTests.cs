@@ -9,6 +9,8 @@ using System.Threading.Tasks;
 using Avalonia.Headless.XUnit;
 using RePKG.Gui.Services;
 using RePKG.Gui.ViewModels;
+using RePKG.Shared.Catalog;
+using RePKG.Shared.Export;
 using RePKG.Shared.Localization;
 using RePKG.Shared.Settings;
 using RePKG.TestSupport;
@@ -60,17 +62,83 @@ namespace RePKG.Tests.Gui
             return path;
         }
 
-        private MainWindowViewModel CreateViewModel(out FakeDialogs dialogs)
+        private UnpackModeViewModel CreateViewModel(out FakeDialogs dialogs)
         {
             dialogs = new FakeDialogs();
 
             // post 同步执行，避免测试里等 Dispatcher；语言固定为中文，
             // 让断言不依赖跑测试的机器 culture（默认 System 在英文机器上会解析成 English）。
-            return new MainWindowViewModel(
+            return new UnpackModeViewModel(
                 dialogs,
                 new Localizer(language: AppLanguage.Chinese),
                 SettingsStore.InMemory(),
+                isNewUser: false,
                 action => action());
+        }
+
+        [Fact]
+        public void PreviewLimit_PersistsIndependentlyFromUnpackLimit()
+        {
+            var store = new SettingsStore(Path.Combine(_root, "preview-settings.json"));
+            var vm = new PreviewModeViewModel(
+                new FakeDialogs(),
+                new Localizer(language: AppLanguage.Chinese),
+                store,
+                action => action());
+
+            vm.PreviewMaxMegabytes = 512;
+
+            Assert.Equal(512, store.Load().PreviewMaxMegabytes);
+
+            vm.PreviewMaxMegabytes = 4096;
+
+            Assert.Equal(TexLimits.GuiMaximumMegabytes, store.Load().PreviewMaxMegabytes);
+            Assert.Equal(TexLimits.DefaultMegabytes, store.Load().TexMaxEntryMegabytes);
+        }
+
+        [AvaloniaFact]
+        public async Task SwitchingTabs_KeepsEachModesOwnPackages()
+        {
+            var vm = new MainWindowViewModel(new FakeDialogs(), new Localizer(language: AppLanguage.Chinese), SettingsStore.InMemory(), action => action());
+            var package = CreatePackage("tab.pkg", ("textures/a.png", new byte[] { 1, 2, 3 }));
+
+            await vm.UnpackMode.LoadAsync(new[] { package });
+            vm.SelectedTabIndex = 0;
+
+            Assert.Single(vm.UnpackMode.Packages);
+            Assert.Empty(vm.PreviewMode.Packages);
+
+            await vm.PreviewMode.LoadAsync(new[] { package });
+            vm.SelectedTabIndex = 1;
+
+            Assert.Single(vm.UnpackMode.Packages);
+            Assert.Single(vm.PreviewMode.Packages);
+        }
+
+        [AvaloniaFact]
+        public void NewUser_DefaultsToRecommendedWithoutPersisting()
+        {
+            var settingsPath = Path.Combine(_root, "settings.json");
+            var store = new SettingsStore(settingsPath);
+            using var vm = new UnpackModeViewModel(
+                new FakeDialogs(),
+                new Localizer(language: AppLanguage.Chinese),
+                store,
+                isNewUser: true,
+                action => action());
+
+            Assert.Equal(DefaultSelectionMode.Recommended, vm.SelectedDefaultSelection.Mode);
+            Assert.False(File.Exists(settingsPath));
+
+            // 改其它设置会写 settings，但不得把「推荐」写回 defaultSelection
+            vm.PngCompressionLevel = 9;
+            Assert.True(File.Exists(settingsPath));
+            Assert.Equal(DefaultSelectionMode.All, store.Load().DefaultSelection);
+
+            // 只有用户亲自改档位才写回规范值
+            vm.SelectedDefaultSelection = vm.DefaultSelectionOptions.Single(option => option.Mode == DefaultSelectionMode.Media);
+            Assert.Equal(DefaultSelectionMode.Media, store.Load().DefaultSelection);
+            Assert.Contains("media-only", File.ReadAllText(settingsPath));
         }
 
         [AvaloniaFact]
@@ -346,7 +414,7 @@ namespace RePKG.Tests.Gui
         }
 
         /// <summary>预览是 fire-and-forget（OnSelectedEntryChanged 里 `_ = LoadPreviewAsync(...)`），测试里轮询等待。</summary>
-        private static async Task WaitForPreviewAsync(MainWindowViewModel vm)
+        private static async Task WaitForPreviewAsync(PreviewModeViewModel vm)
         {
             for (var i = 0; i < 200; i++)
             {
@@ -369,7 +437,7 @@ namespace RePKG.Tests.Gui
                 ("note.txt", "hello"u8.ToArray()),
                 ("pic.tex", tex));
 
-            var vm = CreateViewModel(out _);
+            var vm = new PreviewModeViewModel(new FakeDialogs(), new Localizer(language: AppLanguage.Chinese), action => action());
             await vm.LoadAsync(new[] { package });
 
             var text = vm.VisibleEntries.Single(e => e.FullPath == "note.txt");

@@ -25,7 +25,8 @@ namespace RePKG.Cli
             {
                 return
                     "\n附加选项：\n" +
-                    "      --default-select <media|all|none>  默认条目筛选（media 只选贴图/音频/成品媒体）\n" +
+                    "      --default-select <all|media|media-only|recommended|text|audio|other|none>\n" +
+                    "                                        默认条目筛选；media = 旧语义（贴图/音频/成品媒体）\n" +
                     "      --tex-max-entry-mb <n>            每条 TEX 条目的字节上限（MB，0 表示回退默认）\n" +
                     "      --png-level <1|6|9>               PNG 压缩等级（默认跟随设置）\n" +
                     "      --stats                          结束后打印分段计时表\n" +
@@ -35,7 +36,8 @@ namespace RePKG.Cli
 
             return
                 "\nAdditional options:\n" +
-                "      --default-select <media|all|none>  Default entry selection (media = textures/audio/finished media)\n" +
+                "      --default-select <all|media|media-only|recommended|text|audio|other|none>\n" +
+                "                                        Default entry selection; media = legacy textures/audio/finished media\n" +
                 "      --tex-max-entry-mb <n>            Per-TEX entry byte limit in MB (0 = use default)\n" +
                 "      --png-level <1|6|9>              PNG compression level (defaults to settings)\n" +
                 "      --stats                          Print the stage timing table after export\n" +

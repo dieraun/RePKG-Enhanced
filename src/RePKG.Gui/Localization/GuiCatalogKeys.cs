@@ -10,13 +10,28 @@ namespace RePKG.Gui.Localization
     {
         private static readonly (string Key, string Chinese, string English)[] Entries =
         {
+            ("gui.tab.preview", "预览", "Preview"),
+            ("gui.tab.unpack", "解包", "Unpack"),
+            ("gui.tab.convert", "转换", "Convert"),
+            ("gui.tab.about", "关于", "About"),
             ("gui.defaultSelection", "默认选中", "Default selection"),
-            ("gui.defaultSelection.media", "媒体文件", "Media files"),
+            ("gui.defaultSelection.media", "成品媒体（MP4/图片/TEX）", "Finished media (MP4/images/TEX)"),
+            ("gui.defaultSelection.recommended", "推荐（媒体 + 音频）", "Recommended (media + audio)"),
+            ("gui.defaultSelection.text", "文本", "Text"),
+            ("gui.defaultSelection.audio", "音频", "Audio"),
+            ("gui.defaultSelection.other", "其它", "Other"),
             ("gui.defaultSelection.all", "全部条目", "All entries"),
             ("gui.defaultSelection.none", "不选中", "None"),
+            ("gui.filter.audio", "音频", "Audio"),
+            ("gui.kind.audio", "音频", "audio"),
+            ("gui.unpack.options", "导出选项", "Export options"),
+            ("gui.export.failedEntries.title", "失败条目", "Failed entries"),
+            ("gui.export.failedEntries.empty", "没有失败条目。", "No failed entries."),
             ("gui.includeMaterialJson", "随贴图导出材质 JSON", "Export material JSON with textures"),
             ("gui.perf.group", "性能", "Performance"),
             ("gui.texLimit", "单条 TEX 转换上限", "Per-TEX conversion limit"),
+            ("gui.previewLimit", "预览上限", "Preview limit"),
+            ("gui.errorReport.path", "错误报告：{0}", "Error report: {0}"),
             ("gui.texLimit.unit", "MB", "MB"),
             ("gui.texLimit.memoryWarning",
                 "上限 {0} MB 已超过物理内存的 1/4（约 {1} MB），导出大贴图时可能吃紧。",
@@ -55,6 +70,13 @@ namespace RePKG.Gui.Localization
             ("gui.compose.unavailable.aac",
                 "当前原生库不含 AAC 编码器，无法合成 MP4。",
                 "This native build has no AAC encoder; MP4 composition is disabled."),
+            ("gui.crash.title", "发生未预期的错误", "Unexpected error"),
+            ("gui.crash.message",
+                "程序遇到了未预期的错误，已写入错误报告：\n{0}\n\n建议重启程序。",
+                "The application hit an unexpected error. A report was written to:\n{0}\n\nRestarting is recommended."),
+            ("gui.crash.messageNoPath",
+                "程序遇到了未预期的错误，但错误报告写入失败。\n\n建议重启程序。",
+                "The application hit an unexpected error, but the report could not be written.\n\nRestarting is recommended."),
             ("gui.notice.ok", "确定", "OK")
         };
 

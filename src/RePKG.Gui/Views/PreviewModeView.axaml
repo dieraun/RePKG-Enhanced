@@ -1,0 +1,44 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:RePKG.Gui.ViewModels"
+             xmlns:views="using:RePKG.Gui.Views"
+             xmlns:conv="using:Avalonia.Data.Converters"
+             x:Class="RePKG.Gui.Views.PreviewModeView"
+             x:DataType="vm:PreviewModeViewModel"
+             x:CompileBindings="True">
+
+  <Grid RowDefinitions="*,Auto" RowSpacing="6">
+    <Grid Grid.Row="0" ColumnDefinitions="*,4,380">
+      <views:PackageBrowserView Grid.Column="0" DataContext="{CompiledBinding}" />
+      <GridSplitter Grid.Column="1" ResizeDirection="Columns" Background="Transparent" />
+
+      <Border Grid.Column="2" BorderThickness="1"
+              BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}" CornerRadius="6" Padding="8">
+        <DockPanel>
+          <TextBlock DockPanel.Dock="Top" Text="{DynamicResource gui.preview}" FontWeight="SemiBold" Margin="0,0,0,6" />
+          <Panel>
+            <Image Source="{CompiledBinding PreviewImage}" Stretch="Uniform"
+                   IsVisible="{CompiledBinding PreviewImage, Converter={x:Static conv:ObjectConverters.IsNotNull}}" />
+            <TextBox Text="{CompiledBinding PreviewText}" IsReadOnly="True" AcceptsReturn="True"
+                     TextWrapping="NoWrap" FontFamily="Consolas,Menlo,monospace" FontSize="12"
+                     IsVisible="{CompiledBinding PreviewText, Converter={x:Static conv:ObjectConverters.IsNotNull}}" />
+            <TextBlock Text="{CompiledBinding PreviewNote}" TextWrapping="Wrap" Opacity="0.75"
+                       IsVisible="{CompiledBinding PreviewNote, Converter={x:Static conv:ObjectConverters.IsNotNull}}" />
+          </Panel>
+        </DockPanel>
+      </Border>
+    </Grid>
+
+    <Border Grid.Row="1" Padding="8" CornerRadius="6"
+            Background="{DynamicResource SystemControlBackgroundChromeMediumLowBrush}">
+      <WrapPanel Orientation="Horizontal">
+        <CheckBox Content="{DynamicResource gui.recursive}" IsChecked="{CompiledBinding Recursive}" Margin="0,0,12,4" />
+        <CheckBox Content="{DynamicResource gui.fastMode}" IsChecked="{CompiledBinding FastMode}" Margin="0,0,12,4" />
+        <TextBlock Text="{DynamicResource gui.previewLimit}" VerticalAlignment="Center" Margin="0,0,4,4" />
+        <NumericUpDown Value="{CompiledBinding PreviewMaxMegabytes}" Minimum="32" Maximum="2048"
+                       Increment="8" FormatString="0" Width="116" Margin="0,0,4,4" />
+        <TextBlock Text="{DynamicResource gui.texLimit.unit}" VerticalAlignment="Center" Margin="0,0,0,4" />
+      </WrapPanel>
+    </Border>
+  </Grid>
+</UserControl>

@@ -77,8 +77,8 @@ namespace RePKG.Tests.Gui
         private async Task<(MainWindow Window, MainWindowViewModel ViewModel)> CreateWindowAsync()
         {
             var viewModel = new MainWindowViewModel(new FakeDialogs(), action => action());
-            await viewModel.LoadAsync(new[] { CreateSamplePackage() });
-            viewModel.OutputDirectory = Path.Combine(_root, "out");
+            await viewModel.UnpackMode.LoadAsync(new[] { CreateSamplePackage() });
+            viewModel.UnpackMode.OutputDirectory = Path.Combine(_root, "out");
 
             var window = new MainWindow { DataContext = viewModel };
             window.Show();
@@ -91,8 +91,8 @@ namespace RePKG.Tests.Gui
         {
             var (window, viewModel) = await CreateWindowAsync();
 
-            Assert.Single(viewModel.Packages);
-            Assert.Equal(5, viewModel.VisibleEntries.Count);
+            Assert.Single(viewModel.UnpackMode.Packages);
+            Assert.Equal(5, viewModel.UnpackMode.VisibleEntries.Count);
             Assert.True(window.IsVisible);
 
             // 真实渲染一帧：XAML 绑定错误在编译期已被 compiled bindings 拦住，
@@ -119,8 +119,8 @@ namespace RePKG.Tests.Gui
             LocalizationResources.Apply(Avalonia.Application.Current!, localizer);
 
             var viewModel = new MainWindowViewModel(new FakeDialogs(), localizer, SettingsStore.InMemory(), action => action());
-            await viewModel.LoadAsync(new[] { CreateSamplePackage() });
-            viewModel.OutputDirectory = Path.Combine(_root, "out");
+            await viewModel.UnpackMode.LoadAsync(new[] { CreateSamplePackage() });
+            viewModel.UnpackMode.OutputDirectory = Path.Combine(_root, "out");
 
             var window = new MainWindow { DataContext = viewModel };
             window.Show();
@@ -151,7 +151,7 @@ namespace RePKG.Tests.Gui
         [AvaloniaFact]
         public async Task Drop_PackageFile_LoadsItThroughTheRealDragDropPath()
         {
-            var viewModel = new MainWindowViewModel(new FakeDialogs(), action => action());
+            var viewModel = new MainWindowViewModel(new FakeDialogs(), action => action()) { SelectedTabIndex = 1 };
             var window = new MainWindow { DataContext = viewModel };
             window.Show();
 
@@ -166,11 +166,11 @@ namespace RePKG.Tests.Gui
             window.DragDrop(point, RawDragEventType.DragOver, transfer, DragDropEffects.Copy, RawInputModifiers.None);
             window.DragDrop(point, RawDragEventType.Drop, transfer, DragDropEffects.Copy, RawInputModifiers.None);
 
-            for (var i = 0; i < 200 && viewModel.Packages.Count == 0; i++)
+            for (var i = 0; i < 200 && viewModel.UnpackMode.Packages.Count == 0; i++)
                 await Task.Delay(20);
 
-            Assert.Single(viewModel.Packages);
-            Assert.Equal("Neon Night", viewModel.Packages[0].Title);
+            Assert.Single(viewModel.UnpackMode.Packages);
+            Assert.Equal("Neon Night", viewModel.UnpackMode.Packages[0].Title);
 
             window.Close();
         }

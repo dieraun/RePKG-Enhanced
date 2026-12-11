@@ -6,12 +6,15 @@
 using System;
 
 using Avalonia;
+using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Markup.Xaml;
+using Avalonia.Threading;
 using RePKG.Gui.Localization;
 using RePKG.Gui.Services;
 using RePKG.Gui.ViewModels;
 using RePKG.Gui.Views;
+using RePKG.Shared.Diagnostics;
 using RePKG.Shared.Localization;
 using RePKG.Shared.Settings;
 
@@ -20,6 +23,8 @@ namespace RePKG.Gui
     // 注意：`RePKG.Application` 是个命名空间，这里必须写全 `Avalonia.Application`
     public sealed partial class App : Avalonia.Application
     {
+        private bool _errorNoticeShown;
+
         public override void Initialize() => AvaloniaXamlLoader.Load(this);
 
         public override void OnFrameworkInitializationCompleted()
@@ -40,6 +45,8 @@ namespace RePKG.Gui
                 var viewModel = new MainWindowViewModel(dialogs, localizer, settings);
 
                 window.DataContext = viewModel;
+                HookGlobalExceptions(window, localizer);
+
                 window.Opened += async (_, _) =>
                 {
                     viewModel.Initialize();
@@ -70,6 +77,48 @@ namespace RePKG.Gui
             }
 
             base.OnFrameworkInitializationCompleted();
+        }
+
+        /// <summary>
+        /// 7.4：命令边界之外的异常也要留下现场。写 errors/ 报告并提示一次「建议重启」；
+        /// 不承诺恢复，UI 线程异常标记为已处理只为避免进程立刻消失。
+        /// </summary>
+        private void HookGlobalExceptions(MainWindow window, ILocalizer localizer)
+        {
+            AppDomain.CurrentDomain.UnhandledException += (_, e) =>
+                ReportAndNotify(e.ExceptionObject as Exception, window, localizer);
+
+            Dispatcher.UIThread.UnhandledException += (_, e) =>
+            {
+                ReportAndNotify(e.Exception, window, localizer);
+                e.Handled = true;
+            };
+        }
+
+        private void ReportAndNotify(Exception? exception, Window window, ILocalizer localizer)
+        {
+            if (exception == null)
+                return;
+
+            var path = ErrorReportWriter.Write("gui", exception);
+
+            Dispatcher.UIThread.Post(() =>
+            {
+                if (_errorNoticeShown)
+                    return;
+
+                _errorNoticeShown = true;
+
+                var message = string.IsNullOrEmpty(path)
+                    ? localizer.Get("gui.crash.messageNoPath")
+                    : localizer.Format("gui.crash.message", path);
+
+                _ = NoticeWindow.ShowAsync(
+                    window,
+                    localizer.Get("gui.crash.title"),
+                    message,
+                    localizer.Get("gui.notice.ok"));
+            });
         }
     }
 }

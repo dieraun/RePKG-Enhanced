@@ -2,7 +2,10 @@
 // 进程入口。任何未处理异常都不能让用户看到一个裸堆栈：统一转成退出码 1。
 
 using System;
+using RePKG.Shared.Diagnostics;
+using RePKG.Shared.Localization;
 using RePKG.Shared.Native;
+using RePKG.Shared.Settings;
 
 namespace RePKG.Cli
 {
@@ -43,11 +46,41 @@ namespace RePKG.Cli
             }
             catch (Exception ex)
             {
-                Console.Error.WriteLine($"未处理的异常：{ex.GetType().Name}: {ex.Message}");
-                Console.Error.WriteLine(ex.StackTrace);
+                WriteUnhandled(ex, args);
 
                 return (int) ExitCode.PartialFailure;
             }
+        }
+
+        private static readonly ILocalizer FallbackLocalizer = new Localizer(language: AppLanguage.English);
+
+        private static void WriteUnhandled(Exception ex, string[] args)
+        {
+            var verbose = Array.IndexOf(args, "--verbose") >= 0;
+            var reportPath = ErrorReportWriter.Write("cli", ex, "Command line: " + string.Join(' ', args));
+
+            ILocalizer localizer;
+
+            try
+            {
+                localizer = new Localizer(language: LanguageResolver.Resolve(null, new SettingsStore()));
+            }
+            catch (Exception)
+            {
+                localizer = FallbackLocalizer;
+            }
+
+            Console.Error.WriteLine(localizer.Format("cli.unhandled.type", ex.GetType().Name, ex.Message));
+
+            if (!string.IsNullOrEmpty(reportPath))
+                Console.Error.WriteLine(localizer.Format("cli.unhandled.report", reportPath));
+
+            if (verbose)
+                Console.Error.WriteLine(ex);
+            else
+                Console.Error.WriteLine(localizer.Get("cli.unhandled.verboseHint"));
+
+            Console.Error.WriteLine(localizer.Get("cli.unhandled.exitCode"));
         }
     }
 }

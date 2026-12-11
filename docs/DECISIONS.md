@@ -150,7 +150,7 @@
 - **决策**：`RePKG.Shared/Catalog/EntrySelectionRules.cs` 定义 `DefaultSelectionMode { Media, All, None }`、`ParseMode(string?)`、`ToSettingValue` 与 `IsSelectedByDefault(fullPath, mode, includeMaterialJson)`；CLI 的 `--default-select`、GUI 的默认选中下拉、`settings.json` 的 `defaultSelection` 都只经过这一处。**默认值 `All`**；空值、空白或无法识别的值一律回退 `All`。`Media` 勾选成品媒体（`.mp4/.png/.gif/.jpg/.jpeg/.webp`）、`materials/**/*.tex`、`sounds/` 下的 `.ogg/.mp3/.wav/.flac/.aac/.m4a`；`includeMaterialJson` 打开时再加上 `materials/**/*.json`；`models/`、`effects/`、`shaders/` 与 `.frag/.vert/.glsl/.hlsl` 默认不勾。
 - **理由**：2.0 的行为就是「全选」，升级不能悄悄改变导出结果，所以默认必须是 `All`；同时「只要成品贴图/音频」是最高频诉求，必须成为一个显式选项而不是让用户逐条点。规则只写一份，CLI 与 GUI 才不会对同一个包给出两套勾选结果——两处各写一份判定必然漂移。`materials/**/*.json` 单独用 `includeMaterialJson` 控制，是因为它只在二次加工时有用，默认带上只会制造噪音文件。
 - **影响**：导出条目集随勾选变化，`ExportSummary` 的 ok/skipped 计数跟着变；新增条目类型必须登记进 `EntrySelectionRules`，否则 `Media` 会漏掉它。规则只决定**初始勾选**，与筛选（只影响「全选/全不选/反选」的作用域）是两层，不要混在一起。
-- **状态**：已定（v3.0.0）。
+- **状态**：已定（v3.0.0），默认选中部分被 ADR-031 取代（`Media` 拆成「成品媒体」与「推荐」两档，默认值仍为 `All`）。
 
 ## ADR-026 单条 TEX 上限做成可配置，超限降级为导出 `.tex` 而不是失败
 - **决策**：`RePKG.Shared/Export/TexLimits.cs` 定义 `DefaultMegabytes = 300`、`MinimumMegabytes = 32`、`MaximumMegabytes = 8192`、`GuiMaximumMegabytes = 2048` 与环境变量 `REPKG_TEX_MAX_ENTRY_MB`；`0`、负数、无法解析的值回退 300。`NormalizeMegabytes(value, maximum)` 先把 `maximum` 自身夹进 `[32, 8192]`，再把生效值夹进 `[32, maximum]`：GUI 传 `GuiMaximumMegabytes`，CLI 传 `MaximumMegabytes`；`BytesFromMegabytes` 与 `ExportOptions.SetTexMaxMegabytes` 也接受同一个上限参数。优先级：`--tex-max-entry-mb` > `REPKG_TEX_MAX_ENTRY_MB` > `settings.json` > 300。判定在解压之前按**每条 TEX 的原始字节数**（`entry.Length` / `FileInfo.Length`）进行，mipmap 级上限保留为第二道。`TexEntryConverter` 捕获 `TexEntryLimitException` / `TexDecodeBudgetException` / `OutOfMemoryException` 后调用 `ExportRawTex` **原样写出 `.tex`**，返回带具体原因的 `ConversionResult.Limit`；`ExportQueue` 把它累加进 `ExportSummary.SkippedTexLimit`，**不计 `Skipped`、不计 `Failed`**。`Lz4Decompress` 先校验 `knownLength` 非负且不超过上限（超限直接抛异常、不预分配），再校验 `Decode` 返回的长度与 `knownLength` 一致。解码前按 `width * height * 4` 逐级累计估算，超过预算（`min(1 GB, 可用物理内存 / 2)`）同样降级为 raw `.tex` 并记录估算值与预算值。`settings.json` 新增 `previewMaxMegabytes`（默认 300，GUI 载入时夹到 2048），`SettingsStore.CurrentVersion` 升到 3。
@@ -187,3 +187,17 @@
   - 只处理 `ogg`：`Mp4Composition` 只认 `sounds/` 下的 `.ogg`，`mp3` 音轨跳过（不转码）。
   - 原生库缺失（`Mp4Composer.IsAvailable == false`）时降级为 `Skipped`，**不失败、不影响导出结果与退出码**；`Mp4Composition` 的公开契约是永不向导出主流程抛异常。
 - **状态**：已采纳（v3.0.0）。验证：`tests/RePKG.Tests.Muxing` 6/6、Shared 210/210、CLI 28/28、GUI 26/26；AOT 发布目录恰好 5 个原生 dll。
+
+## ADR-031 四栏导航、六档默认选中与错误报告（推翻 ADR-025 的默认选中部分）
+
+- **决策**：
+  1. GUI 拆成四个标签页：**预览 / 解包 / 转换 / 关于**。`MainWindowViewModel` 只保留语言、标签索引、启动自检、全局异常与共享对话框；预览、解包各有独立的 `PackageModeViewModel` 实例（各自的包列表、条目、筛选、当前选择），解包导出与暂停/继续/取消随导出一起迁入 `UnpackModeViewModel`，转换在 T8 接入。切换标签页不取消、不清空另一模式正在进行的任务。
+  2. `DefaultSelectionMode` 扩为 `All / Media / Recommended / Text / Audio / Other / None`。`Media` = 成品媒体（`.mp4/.png/.gif/.jpg/.jpeg/.webp`）+ `materials/**/*.tex`；`Recommended` = `Media` + `sounds/` 下的六种音频；`Text` = json/txt/frag/vert 等文本；`Audio` = 音频；`Other` = 其余二进制。`includeMaterialJson` 只影响 `Media` 与 `Recommended`，默认关。
+  3. 序列化：`Media` 写 `"media-only"`，`Recommended` 写 `"media"`，`All`/`None` 不变。**旧字符串 `"media"` 必须继续解析为 `Recommended`**，老用户与 CLI 的既有语义不变。CLI `--default-select` 接受 `all|media|media-only|recommended|text|audio|other|none`，无参仍是 `All`。
+  4. GUI 的界面选择与 `AppSettings.DefaultSelection` 解耦：`DefaultSelectionTouchedByUser` 是**运行时不持久化**的布尔值，只有用户亲自操作档位控件才置 true 并写回；启动、改并发、改窗口宽度、点导出、退出都不能写回。`settings.json` 不存在的新用户首启显示「推荐」且置顶，但保持 `defaultSelection` 不落盘；已有配置的用户仍用保存值。
+  5. 删除 GUI 的「导出后合成 MP4」勾选及其 `MainWindowViewModel` 尾段调用（T5 起合成为独立入口）。
+  6. 预览上限 `previewMaxMegabytes` 与解包 `texMaxEntryMegabytes` **各自显示、各自持久化**：默认 300，GUI 硬顶 2048；预览上限放在预览模式底栏，解包上限放在性能分组，互不覆盖。CLI 的 TEX 上限仍接受 8192，超过 2048 只警告并继续。
+  7. 错误报告统一由 `RePKG.Shared/Diagnostics/ErrorReportWriter` 写：`<exe 目录>/errors/yyyyMMdd-HHmmss-<模式>.log`，exe 目录不可写时回落到 `%APPDATA%/RePKG-Enhanced/errors/`，界面显示**实际写入路径**。GUI 挂 `AppDomain.UnhandledException` 与 `Dispatcher.UIThread.UnhandledException`（标记已处理以免进程立刻消失），只弹一次「已记录，建议重启」；CLI 未捕获异常退出码 1，默认只打印类型/消息/报告路径，`--verbose` 才打印堆栈。解包失败条目在错误区列出「路径 + 原因」，不自动消失。
+- **理由**：预览与解包的目标不同——预览要的是「点条目看内容」，解包要的是「选条目导文件」；共用一个 ViewModel 会让切换模式时互相污染选择、筛选和进度。默认选中的六档是按用户真实动作切的，旧 `Media` 同时含音频，导致「只想拿贴图和视频」的人每次都要手动取消音频；把旧 `Media` 映射到 `Recommended` 则保证升级不改变既有导出结果。新用户首启推荐、但不写回，是因为「推荐」是引导，不是用户做出的选择；一旦写回，用户以后永远看不到真正的默认值。错误必须留下现场：进程内 libav 与 TEX 解码都可能抛非托管侧异常，只弹一个消息框而不落盘等于丢掉唯一线索。
+- **影响**：`EntrySelectionRules` 的 `Media` 不再包含音频，新增 `Recommended`；任何新增条目类型必须同时登记进 `EntrySelectionRules`，否则对应档位会漏。GUI 的导出入口只在解包页，预览页没有导出按钮；转换页在 T8 前只有占位。错误报告路径会出现在状态区与失败区，测试不得假定固定目录可写。
+- **状态**：已定（v3.1.0 / T7），推翻 ADR-025 的默认选中部分。

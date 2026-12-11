@@ -132,6 +132,12 @@ internal static class CatalogCli
                 "成功 {0} / 跳过 {1} / 失败 {2} / 取消 {3}，{4}，{5}",
                 "{0} ok / {1} skipped / {2} failed / {3} canceled, {4} in {5}")
             .Add("cli.report.reason", "       原因：{0}", "       reason: {0}")
+            .Add("cli.unhandled.type", "未处理的异常：{0}: {1}", "Unhandled exception: {0}: {1}")
+            .Add("cli.unhandled.report", "错误报告已写入：{0}", "Error report written to: {0}")
+            .Add("cli.unhandled.verboseHint",
+                "加 --verbose 可打印完整堆栈。请把错误报告文件提供给开发者。",
+                "Run with --verbose for the full stack trace, and give the error report to the developer.")
+            .Add("cli.unhandled.exitCode", "退出码：1", "Exit code: 1")
             .Add("cli.texMax.aboveGuiLimit",
                 "警告：TEX 上限 {0} MB 超过 GUI 硬顶 {1} MB，CLI 继续按 {0} MB 执行。",
                 "Warning: TEX limit {0} MB exceeds the GUI cap {1} MB; the CLI continues with {0} MB.")

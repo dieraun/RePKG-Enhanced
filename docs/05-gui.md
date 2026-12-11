@@ -38,7 +38,8 @@
 | `App.axaml` / `App.axaml.cs` | `RequestedThemeVariant="Default"`（跟随系统）+ Fluent 主题；组合根：MainWindow + `StorageDialogService` + `MainWindowViewModel` |
 | `Services\IDialogService.cs` / `StorageDialogService.cs` | 文件/目录选择与「在文件管理器中显示」；真实现用 `IStorageProvider`，测试用 fake |
 | `Services\PreviewService.cs` | 预览数据装配（文本截断、.tex→PNG 字节） |
-| `ViewModels\MainWindowViewModel.cs`（618 行） | 全部交互逻辑：加载、勾选三态、筛选、预览、导出、暂停/取消 |
+| `ViewModels\MainWindowViewModel.cs` | 主窗口壳：四栏导航、语言、启动自检、全局异常；不再持有包列表或导出状态 |
+| `ViewModels\PackageModeViewModel.cs` + `PreviewModeViewModel.cs` / `UnpackModeViewModel.cs` / `ConvertModeViewModel.cs` | 各模式独立状态：预览与解包各自维护包列表、选择、筛选与状态栏；解包额外持有导出队列、暂停/继续/取消、失败条目 |
 | `ViewModels\PackageViewModel.cs` / `EntryViewModel.cs` | 包与条目的可观察模型（三态 `bool?`） |
 | `ViewModels\EntryKind.cs` / `ByteSize.cs` | 分类与容量格式化 |
 | `Views\MainWindow.axaml`（162 行）/ `MainWindow.axaml.cs` | 三栏布局 + 底栏三行；拖拽事件接 `DataTransfer.TryGetFiles()` |
@@ -158,12 +159,14 @@ v3.0.0 在导出面板与条目列表上新增：
 
 | 位置 | 控件 | 行为 |
 |---|---|---|
-| 导出选项 | **默认选中**下拉 | `DefaultSelectionOptions`：全部 / 仅媒体 / 不选，对应 `DefaultSelectionMode`，默认「全部」；与 `settings.json` 的 `defaultSelection` 同步 |
+| 导航 | **预览 / 解包 / 转换 / 关于** 四个标签页 | 预览与解包各自持有 `PackageModeViewModel`，切换标签页不清空另一模式的选择与进度；导出只存在于解包页 |
+| 解包 · 导出选项 | **默认选中**下拉 | `DefaultSelectionOptions`：全部 / 成品媒体（MP4/图片/TEX）/ 推荐（媒体 + 音频）/ 文本 / 音频 / 其它 / 不选，对应 `DefaultSelectionMode`。只有用户操作该控件才写回 `settings.json` 的 `defaultSelection`；`settings.json` 不存在的新用户首启显示「推荐」但不写回；旧值 `media` 解析为「推荐」，新「成品媒体」写 `media-only` |
 | 导出选项 | **随贴图导出材质 JSON** 勾选 | 写入 `includeMaterialJson`；打开后 `materials/**/*.json` 也默认勾选 |
 | 导出选项 | **快速模式** 勾选（提示文案 `gui.fastMode.hint`） | `FastMode`：不注入 `TexEntryConverter`，只报包级进度；与「TEX 转 PNG·GIF」互斥 |
-| 导出选项 | **导出后合成 MP4** 勾选 | 写入 `settings.json` 的 `composeMp4`（默认 `false`）；导出成功且未取消时逐包调用 `Mp4Composition.TryCompose`，成功/跳过/失败计数进状态栏（`gui.status.composeDone`），有失败时弹 `gui.toast.composeFailed` toast，但**不改导出结论与退出码** |
+| 解包 · 错误区 | **失败条目**（路径 + 原因） | `ExportJobResult.FailedEntries` 累积到 `UnpackModeViewModel.FailedEntries`；有失败时写 `errors/yyyyMMdd-HHmmss-gui-unpack.log` 并显示实际路径，错误区不自动消失 |
 | 性能分组 | **并发度** NumericUpDown | 1 .. `ConcurrencyMax = max(1, ProcessorCount/2)`，默认 2 |
-| 性能分组 | **单条 TEX 上限（MB）** NumericUpDown | 32–2048，默认 300；大值时有内存提示文案（`gui.texLimit.memoryWarning`） |
+| 预览 · 底栏 | **预览上限（MB）** NumericUpDown | 32–2048，默认 300，写回 `previewMaxMegabytes`；与解包上限独立 |
+| 性能分组 | **单条 TEX 上限（MB）** NumericUpDown | 32–2048，默认 300，写回 `texMaxEntryMegabytes`；大值时有内存提示文案（`gui.texLimit.memoryWarning`） |
 | 性能分组 | **PNG 等级** ComboBox | 1 / 6 / 9，默认 1 |
 | 状态区 | **「超限 N」chip** | `HasSkippedTexLimit`，琥珀色（#C9A227），**不计入失败** |
 | 状态区 | **失败 toast** | 导出失败改为非模态 toast，不再弹模态对话框 |
@@ -179,6 +182,7 @@ v3.0.0 在导出面板与条目列表上新增：
 - **ADR-017**：`manifest.json` 归 `RePKG.Shared/Catalog`，CLI 与 GUI 共用。理由：清单是包的属性，不是导出器的属性；两处各写一份必然格式漂移（`info --json` 与 `extract --manifest` 必须同构）。
 - **ADR-018**：Avalonia 12 拖拽迁移到 `IDataTransfer`/`DataFormat`（`DataFormats` 已废弃）；测试用 `RawDragEventType.Drop` 走真实事件链而不是直接调 VM。
 - **ADR-025 / 026 / 027 / 029 / 030**：3.0 的默认选中规则、TEX 上限与超限降级、PNG 等级与分段计时、快速模式、MP4 混流（详见 `docs\DECISIONS.md`）。
+- **ADR-031**：四栏导航、六档默认选中（旧 `media` → 推荐、新成品媒体 `media-only`）、新用户推荐不落盘、预览/解包双上限独立、错误报告写入器与 GUI/CLI 异常钩子。**推翻 ADR-025 的默认选中部分。**
 
 ---
 
