@@ -27,7 +27,8 @@ namespace RePKG.Application.Texture
         /// 构造一套读取栈，并把单条 mipmap 的字节上限 / 是否解压 mipmap 传给内部的
         /// <see cref="TexImageReader"/>。
         /// </summary>
-        public static TexReader Create(long maxMipmapByteCount, bool decompressMipmaps = true, long? maxDecodeBytes = null)
+        public static TexReader Create(long maxMipmapByteCount, bool decompressMipmaps = true, long? maxDecodeBytes = null,
+            int? mipmapLevel = null, bool readMipmapBytes = true)
         {
             var headerReader = new TexHeaderReader();
             var mipmapDecompressor = new TexMipmapDecompressor();
@@ -35,7 +36,9 @@ namespace RePKG.Application.Texture
             {
                 MaxMipmapByteCount = maxMipmapByteCount,
                 DecompressMipmapBytes = decompressMipmaps,
-                MaxDecodeBytes = maxDecodeBytes ?? TexDecodeBudget.DefaultBytes
+                MaxDecodeBytes = maxDecodeBytes ?? TexDecodeBudget.DefaultBytes,
+                MipmapLevel = mipmapLevel,
+                ReadMipmapBytes = readMipmapBytes
             };
             var containerReader = new TexImageContainerReader(mipmapReader);
             var frameInfoReader = new TexFrameInfoContainerReader();

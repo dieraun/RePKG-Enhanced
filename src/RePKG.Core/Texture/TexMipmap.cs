@@ -10,6 +10,7 @@ namespace RePKG.Core.Texture
         public int DecompressedBytesCount { get; set; }
         public bool IsLZ4Compressed { get; set; }
         public MipmapFormat Format { get; set; }
+        public long StoredByteCount { get; set; }
         
         public Stream GetBytesStream()
         {

@@ -12,10 +12,11 @@ namespace RePKG.Gui.ViewModels
     {
         private readonly ILocalizer? _localizer;
 
-        public EntryViewModel(string fullPath, long length, ILocalizer? localizer = null)
+        public EntryViewModel(string fullPath, long length, ILocalizer? localizer = null, long offset = 0)
         {
             FullPath = fullPath;
             Length = length;
+            Offset = offset;
             Kind = EntryKinds.Classify(fullPath);
             DisplayName = fullPath;
             _localizer = localizer;
@@ -23,6 +24,10 @@ namespace RePKG.Gui.ViewModels
 
         public string FullPath { get; }
         public long Length { get; }
+
+        /// <summary>条目在 pkg 文件内的偏移（信息栏展示用）。</summary>
+        public long Offset { get; }
+
         public EntryKind Kind { get; }
         public string DisplayName { get; }
 
@@ -42,6 +47,7 @@ namespace RePKG.Gui.ViewModels
             EntryKind.Image => "gui.kind.image",
             EntryKind.Text => "gui.kind.text",
             EntryKind.Video => "gui.kind.video",
+            EntryKind.Audio => "gui.kind.audio",
             _ => "gui.kind.other"
         };
 

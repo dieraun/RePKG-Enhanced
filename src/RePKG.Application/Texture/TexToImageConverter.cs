@@ -217,7 +217,7 @@ namespace RePKG.Application.Texture
                 throw new InvalidOperationException(
                     "Only raw mipmap formats are supported right now while converting gif");
 
-            using (var frames = new GifFrameEnumerator(tex))
+            using (var frames = new GifFrameEnumerator(tex, options.MaxGifFrames))
             using (var writer = new GifWriter(destination, frames.Width, frames.Height))
             {
                 while (frames.TryNext(out var frame, out var delayCentiseconds))
@@ -312,6 +312,9 @@ namespace RePKG.Application.Texture
 
         /// <summary>可选的阶段计时接收器。</summary>
         public IConversionStageTimer? Timer { get; init; }
+
+        /// <summary>GIF 最多产出的帧数；0 = 不限制（预览用 16）。</summary>
+        public int MaxGifFrames { get; init; }
 
         private static bool IsValidLevel(int level)
             => level == 0 || level == 1 || level == 6 || level == 9;

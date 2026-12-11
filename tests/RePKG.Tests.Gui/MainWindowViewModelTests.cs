@@ -7,6 +7,7 @@ using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
 using Avalonia.Headless.XUnit;
+using RePKG.Gui.Localization;
 using RePKG.Gui.Services;
 using RePKG.Gui.ViewModels;
 using RePKG.Shared.Catalog;
@@ -60,6 +61,13 @@ namespace RePKG.Tests.Gui
             SyntheticPkgFactory.CreateFromFiles(path, entries.ToDictionary(e => e.Path, e => e.Bytes));
 
             return path;
+        }
+
+        private static Localizer CreateGuiLocalizer()
+        {
+            var localizer = new Localizer(language: AppLanguage.Chinese);
+            GuiCatalogKeys.Ensure(localizer.Catalog);
+            return localizer;
         }
 
         private UnpackModeViewModel CreateViewModel(out FakeDialogs dialogs)
@@ -453,6 +461,147 @@ namespace RePKG.Tests.Gui
 
             Assert.NotNull(vm.PreviewImage);
             Assert.Null(vm.PreviewText);
+        }
+
+        [AvaloniaFact]
+        public async Task PreviewTree_PinsMaterialsAndSounds_AndFiltersByNode()
+        {
+            var tex = SyntheticTexFactory.CreateRaw(1, 1, new byte[] { 10, 20, 30, 255 });
+            var package = CreatePackage(
+                "tree.pkg",
+                ("materials/a.tex", tex),
+                ("materials/sub/b.tex", tex),
+                ("sounds/a.ogg", new byte[] { 1, 2, 3 }),
+                ("scene/c.mp4", new byte[] { 1, 2, 3 }),
+                ("root.txt", "root"u8.ToArray()));
+
+            var vm = new PreviewModeViewModel(new FakeDialogs(), new Localizer(language: AppLanguage.Chinese), action => action());
+            await vm.LoadAsync(new[] { package });
+
+            var root = Assert.Single(vm.TreeNodes);
+            Assert.Equal(new[] { "materials", "sounds", "scene" }, root.Children.Select(c => c.Name));
+
+            var materials = root.Children[0];
+            var sounds = root.Children[1];
+
+            Assert.True(materials.IsExpanded);
+            Assert.True(sounds.IsExpanded);
+            Assert.False(root.Children[2].IsExpanded);
+            Assert.Equal(5, vm.VisibleEntries.Count);
+
+            vm.SelectedNode = materials;
+            Assert.Equal(
+                new[] { "materials/a.tex", "materials/sub/b.tex" },
+                vm.VisibleEntries.Select(e => e.FullPath).OrderBy(p => p, StringComparer.Ordinal));
+
+            var sub = Assert.Single(materials.Children);
+            Assert.Equal("materials/sub", sub.FullPath);
+
+            vm.SelectedNode = sub;
+            Assert.Equal("materials/sub/b.tex", Assert.Single(vm.VisibleEntries).FullPath);
+
+            vm.SelectedNode = root;
+            Assert.Equal(5, vm.VisibleEntries.Count);
+        }
+
+        [AvaloniaFact]
+        public async Task PreviewTree_DoesNotFabricateMaterialsOrSounds()
+        {
+            var tex = SyntheticTexFactory.CreateRaw(1, 1, new byte[] { 1, 2, 3, 255 });
+            var package = CreatePackage(
+                "flat.pkg",
+                ("readme.txt", "hi"u8.ToArray()),
+                ("textures/a.tex", tex));
+
+            var vm = new PreviewModeViewModel(new FakeDialogs(), new Localizer(language: AppLanguage.Chinese), action => action());
+            await vm.LoadAsync(new[] { package });
+
+            var root = Assert.Single(vm.TreeNodes);
+            var only = Assert.Single(root.Children);
+            Assert.Equal("textures", only.Name);
+        }
+
+        [AvaloniaFact]
+        public async Task Preview_NonTexOverLimit_ShowsInfoWithoutBitmap()
+        {
+            var path = Path.Combine(_root, "big-image.pkg");
+            SyntheticPkgFactory.Create(path, new[] { new SyntheticPkgFactory.EntrySpec("big.png", 33L * 1024 * 1024) });
+
+            var vm = new PreviewModeViewModel(new FakeDialogs(), CreateGuiLocalizer(), action => action());
+            vm.PreviewMaxMegabytes = 32;
+            await vm.LoadAsync(new[] { path });
+
+            vm.SelectedEntry = Assert.Single(vm.VisibleEntries);
+            await WaitForPreviewAsync(vm);
+
+            Assert.Null(vm.PreviewImage);
+            Assert.NotNull(vm.PreviewNote);
+            Assert.Contains("超过预览上限", vm.PreviewNote);
+        }
+
+        [AvaloniaFact]
+        public async Task Preview_TexOverLimit_DowngradesToSmallerMipmap()
+        {
+            var level0 = new byte[33L * 1024 * 1024];
+            var level1 = new byte[64 * 64 * 4];
+            var tex = SyntheticTexFactory.CreateMultiMipmapRaw(new[]
+            {
+                new SyntheticTexFactory.MipmapSpec(128, 128, level0),
+                new SyntheticTexFactory.MipmapSpec(64, 64, level1)
+            });
+
+            var package = CreatePackage("downgrade.pkg", ("materials/big.tex", tex));
+
+            var vm = new PreviewModeViewModel(new FakeDialogs(), CreateGuiLocalizer(), action => action());
+            vm.PreviewMaxMegabytes = 32;
+            await vm.LoadAsync(new[] { package });
+
+            vm.SelectedEntry = Assert.Single(vm.VisibleEntries);
+            await WaitForPreviewAsync(vm);
+
+            Assert.NotNull(vm.PreviewImage);
+            Assert.Null(vm.PreviewNote);
+            Assert.NotNull(vm.PreviewDetails);
+            Assert.Contains("降级", vm.PreviewDetails);
+            Assert.Contains("64×64", vm.PreviewDetails);
+        }
+
+        [AvaloniaFact]
+        public async Task Preview_TexOverDecodeBudget_ShowsBudgetNote()
+        {
+            // 12000×12000 RGBA 约 549 MB，超过 512 MB 预览解码预算；这里只声明尺寸，不分配像素。
+            var tex = SyntheticTexFactory.CreateRaw(12000, 12000, new byte[] { 1, 2, 3, 4 });
+            var package = CreatePackage("budget.pkg", ("materials/huge.tex", tex));
+
+            var vm = new PreviewModeViewModel(new FakeDialogs(), CreateGuiLocalizer(), action => action());
+            await vm.LoadAsync(new[] { package });
+
+            vm.SelectedEntry = Assert.Single(vm.VisibleEntries);
+            await WaitForPreviewAsync(vm);
+
+            Assert.Null(vm.PreviewImage);
+            Assert.NotNull(vm.PreviewNote);
+            Assert.Contains("内存预算", vm.PreviewNote);
+        }
+
+        [AvaloniaFact]
+        public async Task Preview_Binary_ShowsFirst64Bytes()
+        {
+            var bytes = Enumerable.Range(0, 80).Select(i => (byte) i).ToArray();
+            var package = CreatePackage("blob.pkg", ("blob.bin", bytes));
+
+            var vm = new PreviewModeViewModel(new FakeDialogs(), CreateGuiLocalizer(), action => action());
+            await vm.LoadAsync(new[] { package });
+
+            vm.SelectedEntry = Assert.Single(vm.VisibleEntries);
+            await WaitForPreviewAsync(vm);
+
+            Assert.NotNull(vm.PreviewText);
+            Assert.StartsWith("0000", vm.PreviewText);
+            Assert.Contains("3F", vm.PreviewText);
+            Assert.DoesNotContain("4F", vm.PreviewText);
+            Assert.NotNull(vm.PreviewDetails);
+            Assert.Contains("64 字节", vm.PreviewDetails);
         }
     }
 }

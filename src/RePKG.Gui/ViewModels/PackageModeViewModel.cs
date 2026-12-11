@@ -182,13 +182,14 @@ namespace RePKG.Gui.ViewModels
 
                 foreach (var entry in source.Entries)
                 {
-                    entries.Add(new EntryViewModel(entry.FullPath, entry.Length, Localizer)
+                    entries.Add(new EntryViewModel(entry.FullPath, entry.Length, Localizer, entry.Offset)
                     {
                         IsSelected = EntrySelectionRules.IsSelectedByDefault(entry.FullPath, selectionMode, includeMaterialJson)
                     });
                 }
 
                 string? title = null;
+                string? author = null;
 
                 try
                 {
@@ -205,6 +206,12 @@ namespace RePKG.Gui.ViewModels
                         {
                             title = titleElement.GetString();
                         }
+
+                        if (document.RootElement.TryGetProperty("author", out var authorElement) &&
+                            authorElement.ValueKind == System.Text.Json.JsonValueKind.String)
+                        {
+                            author = authorElement.GetString();
+                        }
                     }
                 }
                 catch
@@ -212,7 +219,8 @@ namespace RePKG.Gui.ViewModels
                     // project.json 缺失/损坏不影响清单加载
                 }
 
-                return new PackageViewModel(path, title, entries, source.FileLength, Localizer);
+                return new PackageViewModel(path, title, entries, source.FileLength, Localizer, author,
+                    File.GetLastWriteTime(path));
             }
             catch (Exception ex)
             {
@@ -306,6 +314,7 @@ namespace RePKG.Gui.ViewModels
 
         partial void OnSelectedPackageChanged(PackageViewModel? value)
         {
+            OnPackageSelectionChanged(value);
             RefreshVisibleEntries();
 
             if (value == null)
@@ -327,10 +336,18 @@ namespace RePKG.Gui.ViewModels
 
             foreach (var entry in SelectedPackage.Entries)
             {
-                if (kind == null || entry.Kind == kind)
+                if ((kind == null || entry.Kind == kind) && IsEntryVisible(entry))
                     VisibleEntries.Add(entry);
             }
         }
+
+        /// <summary>包选择变化的扩展点（预览模式用它重建文件树）。</summary>
+        protected virtual void OnPackageSelectionChanged(PackageViewModel? package)
+        {
+        }
+
+        /// <summary>条目可见性的扩展点（预览模式用它把文件树选中节点作为第二层过滤）。</summary>
+        protected virtual bool IsEntryVisible(EntryViewModel entry) => true;
 
         protected void SetStatus(string key, params object?[] args)
         {

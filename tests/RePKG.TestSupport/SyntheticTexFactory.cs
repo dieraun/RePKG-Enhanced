@@ -86,6 +86,46 @@ namespace RePKG.TestSupport
             }
         }
 
+        /// <summary>单个 mipmap 的尺寸与字节，用于构造“不同级别分辨率不同”的 TEX。</summary>
+        public readonly record struct MipmapSpec(int Width, int Height, byte[] Bytes);
+
+        /// <summary>
+        /// 合成一张单图、多 mipmap 且每级尺寸不同的原始格式 TEX（TEXB0001）。
+        /// 用于验证预览在更大级别超限时能降到更低分辨率的 mipmap。
+        /// </summary>
+        public static byte[] CreateMultiMipmapRaw(IReadOnlyList<MipmapSpec> mipmaps)
+        {
+            if (mipmaps == null) throw new ArgumentNullException(nameof(mipmaps));
+            if (mipmaps.Count == 0) throw new ArgumentException("至少需要一个 mipmap", nameof(mipmaps));
+
+            var first = mipmaps[0];
+            if (first.Bytes == null) throw new ArgumentException("mipmap 不得为 null", nameof(mipmaps));
+
+            using (var stream = new MemoryStream())
+            using (var writer = new BinaryWriter(stream, Encoding.UTF8, leaveOpen: true))
+            {
+                WriteHeader(writer, TexFormat.RGBA8888, TexFlags.None, first.Width, first.Height, first.Width, first.Height);
+                WriteNString(writer, "TEXB0001");
+
+                writer.Write(1); // image count
+                writer.Write(mipmaps.Count);
+
+                foreach (var mipmap in mipmaps)
+                {
+                    if (mipmap.Bytes == null) throw new ArgumentException("mipmap 不得为 null", nameof(mipmaps));
+
+                    writer.Write(mipmap.Width);
+                    writer.Write(mipmap.Height);
+                    writer.Write(mipmap.Bytes.Length);
+                    writer.Write(mipmap.Bytes);
+                }
+
+                writer.Flush();
+
+                return stream.ToArray();
+            }
+        }
+
         /// <summary>
         /// 合成一张声明为 LZ4 压缩的 TEX（TEXB0002）。
         /// 调用方可以传入伪造/截断的压缩字节，用于验证解码失败必须抛异常而不是返回全零缓冲。

@@ -1,0 +1,96 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:RePKG.Gui.ViewModels"
+             x:Class="RePKG.Gui.Views.PreviewBrowserView"
+             x:DataType="vm:PreviewModeViewModel"
+             x:CompileBindings="True">
+
+  <Grid RowDefinitions="Auto,*" RowSpacing="6">
+
+    <WrapPanel Grid.Row="0" Orientation="Horizontal">
+      <Button Content="{DynamicResource gui.addPackage}" Command="{CompiledBinding AddPackagesCommand}" Margin="0,0,6,4" />
+      <Button Content="{DynamicResource gui.addFolder}" Command="{CompiledBinding AddFolderCommand}" Margin="0,0,6,4" />
+      <Button Content="{DynamicResource gui.removeSelected}" Command="{CompiledBinding RemovePackageCommand}" Margin="0,0,6,4" />
+      <Button Content="{DynamicResource gui.clear}" Command="{CompiledBinding ClearPackagesCommand}" Margin="0,0,16,4" />
+
+      <TextBlock Text="{DynamicResource gui.filter}" VerticalAlignment="Center" Margin="0,0,4,4" />
+      <ComboBox ItemsSource="{CompiledBinding FilterOptions}"
+                SelectedItem="{CompiledBinding SelectedFilter}"
+                Width="130" Margin="0,0,0,4">
+        <ComboBox.ItemTemplate>
+          <DataTemplate x:DataType="vm:EntryKindFilter">
+            <TextBlock Text="{CompiledBinding Name}" />
+          </DataTemplate>
+        </ComboBox.ItemTemplate>
+      </ComboBox>
+    </WrapPanel>
+
+    <Grid Grid.Row="1" ColumnDefinitions="230,4,260,4,*">
+      <Border Grid.Column="0" BorderThickness="1" BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}"
+              CornerRadius="6">
+        <DockPanel>
+          <TextBlock DockPanel.Dock="Top" Text="{CompiledBinding PackageCountText}"
+                     Margin="10,8" FontWeight="SemiBold" />
+          <ListBox ItemsSource="{CompiledBinding Packages}"
+                   SelectedItem="{CompiledBinding SelectedPackage}"
+                   Background="Transparent">
+            <ListBox.ItemTemplate>
+              <DataTemplate x:DataType="vm:PackageViewModel">
+                <StackPanel Margin="0,2">
+                  <TextBlock Text="{CompiledBinding DisplayName}" FontWeight="SemiBold"
+                             TextTrimming="CharacterEllipsis" />
+                  <TextBlock Text="{CompiledBinding FileName}" Opacity="0.7"
+                             FontSize="11" TextTrimming="CharacterEllipsis" />
+                  <TextBlock Text="{CompiledBinding Summary}" Opacity="0.7" FontSize="11" />
+                </StackPanel>
+              </DataTemplate>
+            </ListBox.ItemTemplate>
+          </ListBox>
+        </DockPanel>
+      </Border>
+
+      <GridSplitter Grid.Column="1" ResizeDirection="Columns" Background="Transparent" />
+
+      <Border Grid.Column="2" BorderThickness="1" BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}"
+              CornerRadius="6">
+        <DockPanel>
+          <TextBlock DockPanel.Dock="Top" Text="{DynamicResource gui.preview.tree}"
+                     Margin="10,8" FontWeight="SemiBold" />
+          <TreeView x:Name="Tree" ItemsSource="{CompiledBinding TreeNodes}"
+                    SelectionChanged="OnTreeSelectionChanged" Background="Transparent">
+            <TreeView.Styles>
+              <Style Selector="TreeViewItem">
+                <Setter Property="IsExpanded" Value="{ReflectionBinding IsExpanded, Mode=TwoWay}" />
+              </Style>
+            </TreeView.Styles>
+            <TreeView.ItemTemplate>
+              <TreeDataTemplate ItemsSource="{Binding Children}" x:DataType="vm:PreviewTreeNode">
+                <TextBlock Text="{Binding Name}" FontSize="12" />
+              </TreeDataTemplate>
+            </TreeView.ItemTemplate>
+          </TreeView>
+        </DockPanel>
+      </Border>
+
+      <GridSplitter Grid.Column="3" ResizeDirection="Columns" Background="Transparent" />
+
+      <Border Grid.Column="4" BorderThickness="1" BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}"
+              CornerRadius="6">
+        <ListBox ItemsSource="{CompiledBinding VisibleEntries}"
+                 SelectedItem="{CompiledBinding SelectedEntry}"
+                 Background="Transparent">
+          <ListBox.ItemTemplate>
+            <DataTemplate x:DataType="vm:EntryViewModel">
+              <Grid ColumnDefinitions="*,Auto" Margin="0,1">
+                <TextBlock Grid.Column="0" VerticalAlignment="Center" FontSize="12"
+                           Text="{CompiledBinding FullPath}" TextTrimming="CharacterEllipsis" />
+                <TextBlock Grid.Column="1" VerticalAlignment="Center" FontSize="11" Opacity="0.65"
+                           Margin="8,0,4,0" Text="{CompiledBinding LengthText}" />
+              </Grid>
+            </DataTemplate>
+          </ListBox.ItemTemplate>
+        </ListBox>
+      </Border>
+    </Grid>
+  </Grid>
+</UserControl>

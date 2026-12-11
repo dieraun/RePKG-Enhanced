@@ -90,9 +90,9 @@ Working set is printed but never asserted — on a 7.9 GB machine it is perturbe
 `--no-tex-convert` disables conversion and exports the raw `.tex` — **use it for very large entries**: TEX conversion has to buffer that entry in memory (a per-entry cap of **300 MB by default, configurable** via `--tex-max-entry-mb` — up to 8192 MB on the CLI, 2048 MB in the GUI; an entry over the cap is written out as the original `.tex` and counted as over-limit instead of failing; a multi-mipmap entry whose total exceeds the cap is downgraded the same way), while the pure streaming path has no such limit.
 
 ### 4. GUI (Avalonia 12)
-- Load one or many packages, or drag and drop them; three panes: packages, entries, preview.
-- **Tri-state checkboxes** (all / partial / none) propagate both ways, and entries can be filtered by image / text / video / other.
-- Preview: TEX is rendered as an image, text files are shown with a 64 KiB truncation notice, videos get an explanatory note.
+- Load one or many packages, or drag and drop them; four panes: packages, file tree, entries, preview.
+- **Tri-state checkboxes** (all / partial / none) propagate both ways, and entries can be filtered by image / text / video / audio / other.
+- Preview: the file tree pins `materials/` and `sounds/` when present. TEX renders from a single mipmap level (falling back to a smaller level or file info under the 300 MB entry cap / 512 MB decode budget); text files show a 64 KiB truncation notice; MP4 shows the first frame plus duration/resolution/codec; OGG/MP3 show duration and a waveform; other binaries show the first 64 bytes.
 - Export runs on **the exact same queue and streaming core as the CLI**, so pause, cancel, failure isolation and progress all come for free — there is no second implementation.
 - Light/dark theme follows the system; all XAML is compiled into the binary (an AOT requirement); no animations, no cloud sync.
 

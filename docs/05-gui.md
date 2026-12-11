@@ -15,7 +15,7 @@
 | 拖拽导入 | `src\RePKG.Gui\Views\MainWindow.axaml:11` `DragDrop.AllowDrop="True"`、`Views\MainWindow.axaml.cs:29` `OnDrop` | `MainWindowTests.Drop_PackageFile_LoadsItThroughTheRealDragDropPath`（走真实 `RawDragEventType.Drop`） |
 | 清单/条目列表 + 三态勾选 | `ViewModels\PackageViewModel.cs`（`bool? IsSelected`、`RefreshSelectionState`）、`EntryViewModel.cs` | `MainWindowViewModelTests.Selection_PropagatesBetweenPackageAndEntries` |
 | 按图片/文本/视频分类筛选 | `ViewModels\EntryKind.cs`、`MainWindow.axaml:25` 筛选 ComboBox、VM `RefreshVisibleEntries` `:362` | `MainWindowViewModelTests.Filter_HidesEntriesOfOtherKinds`（5 类条目 × 5 个筛选档） |
-| TEX/图片/文本预览 | `Services\PreviewService.cs`（.tex→PNG 走 `TexToImageConverter.WriteTo`；文本 ≤64 KiB） | `MainWindowViewModelTests.Preview_ShowsTextAndImage` |
+| TEX/图片/文本/媒体预览 | `Services\PreviewService.cs`（.tex 按需解一级 mipmap→PNG；MP4 首帧、OGG/MP3 波形走 `RePKG.Muxing.MediaPreview`；文本 ≤64 KiB；其他二进制头 64 字节） | `MainWindowViewModelTests.Preview_*` / `MediaPreviewTests` |
 | 自定义输出目录 | `MainWindow.axaml` 输出目录行 + VM `ChooseOutputAsync` | `MainWindowViewModelTests.AddFolderCommand_UsesDialogAndRecursionSetting` |
 | 导出任务队列（与 CLI 同一实现） | `src\RePKG.Shared\Export\ExportQueue.cs`；GUI 只做 `entrySelector` 传入（VM `:483`） | `Export_WritesOnlySelectedEntriesIntoPerPackageFolder`、`Export_ConvertsTexAndWritesJson`；ADR-013/016 |
 | 暂停 / 继续 / 取消 | VM `PauseCommand/ResumeCommand/CancelCommand` → `ExportQueue.Control` | `Cancel_StopsExportAndLeavesNoTemporaryFiles`（断言无 `.tmp` 残留） |
@@ -60,7 +60,7 @@
 |---|---|
 | `tests\RePKG.Tests.Gui\RePKG.Tests.Gui.csproj` | net10.0 Exe + xunit.v3 + `Avalonia.Headless.XUnit 12.1.4` |
 | `tests\RePKG.Tests.Gui\TestAppBuilder.cs` | `UseHeadless(new AvaloniaHeadlessPlatformOptions { UseHeadlessDrawing = false }).UseSkia()`（走真实 Skia 才能截图/解码） |
-| `tests\RePKG.Tests.Gui\MainWindowViewModelTests.cs` | 12 项：加载/去重/坏包、筛选、三态勾选、导出（结构、TEX 转换、manifest）、暂停/取消、集合增删、目录对话框、预览 |
+| `tests\RePKG.Tests.Gui\MainWindowViewModelTests.cs` | 35 项：加载/去重/坏包、筛选、三态勾选、导出（结构、TEX 转换、manifest）、暂停/取消、集合增删、目录对话框、预览树/上限/预算/媒体/二进制头 |
 | `tests\RePKG.Tests.Gui\MainWindowTests.cs` | 4 项（含 theory）：窗口渲染、明暗两套主题截图、真实拖拽事件路径 |
 
 ---
@@ -121,13 +121,18 @@ dotnet run --project src\RePKG.Gui -c Release
 | 1 | 单/批量加载 pkg，清单可读 | ✅ 单元测试 + 截图（「1 个包 / 5 个条目 / 145 B」） |
 | 2 | 三态勾选（全选/半选/全不选）双向传播 | ✅ `Selection_PropagatesBetweenPackageAndEntries` |
 | 3 | 筛选（全部/图片/文本/视频/其它） | ✅ `Filter_HidesEntriesOfOtherKinds` |
-| 4 | 预览（TEX→PNG、文本、视频提示） | ✅ `Preview_ShowsTextAndImage` |
+| 4 | 预览（TEX→PNG、文本、MP4 首帧、OGG/MP3 波形、二进制头） | ✅ `Preview_ShowsTextAndImage` / `MediaPreviewTests` |
 | 5 | 导出走 CLI 同一 `ExportQueue`，逐条目勾选生效 | ✅ `Export_WritesOnlySelectedEntriesIntoPerPackageFolder`；`ExportQueueTests` 共用实现 |
 | 6 | 暂停/取消在条目边界生效，无 `.tmp` 残留 | ✅ `Cancel_StopsExportAndLeavesNoTemporaryFiles` |
 | 7 | 拖拽导入 | ✅ `Drop_PackageFile_LoadsItThroughTheRealDragDropPath` |
 | 8 | 明暗主题跟随系统 | ✅ `main-window-{light,dark}.png`，亮度断言 |
 | 9 | 输出目录可自定义 + 打开 | ✅ `ChooseOutputAsync` / `RevealOutput` |
 | 10 | 无动画、无云同步、依赖最小 | ✅ XAML 无动画；新增依赖仅 Avalonia 栈 + CommunityToolkit.Mvvm（源生成，AOT 友好） |
+| 11 | 预览文件树：`materials/`、`sounds/` 置顶展开，不伪造空目录 | ✅ `PreviewTree_PinsMaterialsAndSounds_AndFiltersByNode` / `PreviewTree_DoesNotFabricateMaterialsOrSounds` |
+| 12 | TEX 按需单级 mipmap，超限降级并标注当前级 | ✅ `Preview_TexOverLimit_DowngradesToSmallerMipmap` |
+| 13 | 预览解码预算（512 MB）超限只显示信息 | ✅ `Preview_TexOverDecodeBudget_ShowsBudgetNote` |
+| 14 | 非 TEX 图片超预览上限只显示信息 | ✅ `Preview_NonTexOverLimit_ShowsInfoWithoutBitmap` |
+| 15 | 其他条目显示头 64 字节 | ✅ `Preview_Binary_ShowsFirst64Bytes` |
 
 ---
 
@@ -143,7 +148,7 @@ dotnet run --project src\RePKG.Gui -c Release
 
 ## 6. 已知限制
 
-1. **视频预览只显示提示**（不内嵌播放器）：条目体积可能很大且需要解码器，属于「臃肿依赖」，按功能规范不引入。
+1. **视频预览只解首帧**（不内嵌播放器）：MP4 显示首帧、时长、分辨率与编码；不播放、不拖动、不读整段码流。需要播放请用系统播放器。
 2. **大包清单加载是全量元数据**：`PackageFileSource.Open` 会读完整条目表（只读元数据，不碰数据区）。10 万条目级别的包会占用可观内存（每条 ≈ 100 B 级）；阶段 0 已确认这是可接受口径，未做分页。
 3. **预览是 fire-and-forget**：快速连点条目时只保留最后一次结果（VM 用 token 丢弃过期结果），预览无进度条。
 4. **导出并发默认 2，上限 `max(1, ProcessorCount/2)`**：GUI 的并发 NumericUpDown 由 `ConcurrencyMax` 封顶，`settings.json` 载入时取值被夹到 `[1, ProcessorCount]`；CLI 的 `--concurrency` 不受此限。默认 2 而非 CPU 数，是因为并发写同一块磁盘时收益很快变负。
@@ -165,7 +170,10 @@ v3.0.0 在导出面板与条目列表上新增：
 | 导出选项 | **快速模式** 勾选（提示文案 `gui.fastMode.hint`） | `FastMode`：不注入 `TexEntryConverter`，只报包级进度；与「TEX 转 PNG·GIF」互斥 |
 | 解包 · 错误区 | **失败条目**（路径 + 原因） | `ExportJobResult.FailedEntries` 累积到 `UnpackModeViewModel.FailedEntries`；有失败时写 `errors/yyyyMMdd-HHmmss-gui-unpack.log` 并显示实际路径，错误区不自动消失 |
 | 性能分组 | **并发度** NumericUpDown | 1 .. `ConcurrencyMax = max(1, ProcessorCount/2)`，默认 2 |
-| 预览 · 底栏 | **预览上限（MB）** NumericUpDown | 32–2048，默认 300，写回 `previewMaxMegabytes`；与解包上限独立 |
+| 预览 · 底栏 | **预览上限（MB）** NumericUpDown | 32–2048，默认 300，写回 `previewMaxMegabytes`；与解包上限独立；对**所有条目**生效（非 TEX 先比 `entry.Length`，TEX 按所选 mipmap 存储字节 + 512 MB 解码预算） |
+| 预览 · 文件树 | 包列表右侧的目录树 | 只由真实条目前缀生成；`materials/`、`sounds/` 存在时置顶并展开，不存在不伪造；选中节点过滤条目 |
+| 预览 · 信息栏 | 条目/包信息 | 条目=大小、包内偏移、类型；包=大小、作者、包文件修改时间；不显示原始字节数 |
+| 预览 · 媒体 | MP4 首帧 / OGG·MP3 波形 | 进程内 libav 读头部与必要帧；首帧 BGRA→PNG，波形 200 bin；原生库缺失显示「原生库未加载」而非抛栈 |
 | 性能分组 | **单条 TEX 上限（MB）** NumericUpDown | 32–2048，默认 300，写回 `texMaxEntryMegabytes`；大值时有内存提示文案（`gui.texLimit.memoryWarning`） |
 | 性能分组 | **PNG 等级** ComboBox | 1 / 6 / 9，默认 1 |
 | 状态区 | **「超限 N」chip** | `HasSkippedTexLimit`，琥珀色（#C9A227），**不计入失败** |
@@ -183,6 +191,7 @@ v3.0.0 在导出面板与条目列表上新增：
 - **ADR-018**：Avalonia 12 拖拽迁移到 `IDataTransfer`/`DataFormat`（`DataFormats` 已废弃）；测试用 `RawDragEventType.Drop` 走真实事件链而不是直接调 VM。
 - **ADR-025 / 026 / 027 / 029 / 030**：3.0 的默认选中规则、TEX 上限与超限降级、PNG 等级与分段计时、快速模式、MP4 混流（详见 `docs\DECISIONS.md`）。
 - **ADR-031**：四栏导航、六档默认选中（旧 `media` → 推荐、新成品媒体 `media-only`）、新用户推荐不落盘、预览/解包双上限独立、错误报告写入器与 GUI/CLI 异常钩子。**推翻 ADR-025 的默认选中部分。**
+- **ADR-032**：预览文件树、按需单级 mipmap、512 MB 解码预算、MP4 首帧/OGG·MP3 波形与 64 字节二进制头；不引入播放器，预览上限对所有条目生效。
 
 ---
 

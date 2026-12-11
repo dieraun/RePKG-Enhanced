@@ -23,7 +23,11 @@ namespace RePKG.Application.Texture
         /// </summary>
         public long MaxDecodeBytes { get; set; } = TexDecodeBudget.DefaultBytes;
 
+        /// <summary>只读取/解压该级 mipmap（其余级别只读元数据并跳过字节）。null = 读取全部。</summary>
+        public int? MipmapLevel { get; set; }
+
         private long _decodedBytes;
+        private int _currentMipmapIndex;
 
         public TexImageReader(ITexMipmapDecompressor texMipmapDecompressor)
         {
@@ -53,10 +57,14 @@ namespace RePKG.Application.Texture
             
             for (var i = 0; i < mipmapCount; i++)
             {
+                _currentMipmapIndex = i;
                 var mipmap = readFunction(reader);
                 mipmap.Format = format;
 
-                if (DecompressMipmapBytes)
+                if (MipmapLevel.HasValue && MipmapLevel.Value != i)
+                    continue;
+
+                if (ReadMipmapBytes && DecompressMipmapBytes)
                 {
                     ReserveDecodeBudget(mipmap);
                     _texMipmapDecompressor.DecompressMipmap(mipmap, MaxMipmapByteCount);
@@ -101,24 +109,32 @@ namespace RePKG.Application.Texture
 
         private TexMipmap ReadMipmapV1(BinaryReader reader)
         {
-            return new TexMipmap
+            var mipmap = new TexMipmap
             {
                 Width = reader.ReadInt32(),
-                Height = reader.ReadInt32(),
-                Bytes = ReadBytes(reader)
+                Height = reader.ReadInt32()
             };
+
+            mipmap.Bytes = ReadBytes(reader, out var byteCount);
+            mipmap.StoredByteCount = byteCount;
+
+            return mipmap;
         }
 
         private TexMipmap ReadMipmapV2And3(BinaryReader reader)
         {
-            return new TexMipmap
+            var mipmap = new TexMipmap
             {
                 Width = reader.ReadInt32(),
                 Height = reader.ReadInt32(),
                 IsLZ4Compressed = reader.ReadInt32() == 1,
-                DecompressedBytesCount = reader.ReadInt32(),
-                Bytes = ReadBytes(reader)
+                DecompressedBytesCount = reader.ReadInt32()
             };
+
+            mipmap.Bytes = ReadBytes(reader, out var byteCount);
+            mipmap.StoredByteCount = byteCount;
+
+            return mipmap;
         }
         private TexMipmap ReadMipmapV4(BinaryReader reader)
         {
@@ -143,23 +159,29 @@ namespace RePKG.Application.Texture
             {
                 throw new UnsafeTexException($"ReadMipmapV4 unknow param3 :{param3}");
             }
-            return new TexMipmap
+            var mipmap = new TexMipmap
             {
                 Width = reader.ReadInt32(),
                 Height = reader.ReadInt32(),
                 IsLZ4Compressed = reader.ReadInt32() == 1,
-                DecompressedBytesCount = reader.ReadInt32(),
-                Bytes = ReadBytes(reader)
+                DecompressedBytesCount = reader.ReadInt32()
             };
+
+            mipmap.Bytes = ReadBytes(reader, out var byteCount);
+            mipmap.StoredByteCount = byteCount;
+
+            return mipmap;
         }
-        private byte[] ReadBytes(BinaryReader reader)
+        private byte[] ReadBytes(BinaryReader reader, out int byteCount)
         {
-            var byteCount = reader.ReadInt32();
+            byteCount = reader.ReadInt32();
 
             if (byteCount < 0)
                 throw new UnsafeTexException($"Detected invalid mipmap byte count: {byteCount}");
 
-            if (byteCount > MaxMipmapByteCount)
+            var selected = !MipmapLevel.HasValue || MipmapLevel.Value == _currentMipmapIndex;
+
+            if (selected && byteCount > MaxMipmapByteCount)
                 throw new TexEntryLimitException(byteCount, MaxMipmapByteCount);
 
             var stream = reader.BaseStream;
@@ -167,7 +189,7 @@ namespace RePKG.Application.Texture
             if (stream.CanSeek && stream.Position + byteCount > stream.Length)
                 throw new UnsafeTexException("Detected invalid mipmap byte count - exceeds stream length");
 
-            if (!ReadMipmapBytes)
+            if (!ReadMipmapBytes || !selected)
             {
                 SkipBytes(stream, byteCount);
                 return null;

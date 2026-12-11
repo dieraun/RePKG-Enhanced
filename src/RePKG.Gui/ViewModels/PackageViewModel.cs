@@ -19,10 +19,14 @@ namespace RePKG.Gui.ViewModels
             string? title,
             IReadOnlyList<EntryViewModel> entries,
             long packageSize,
-            ILocalizer? localizer = null)
+            ILocalizer? localizer = null,
+            string? author = null,
+            System.DateTime? modified = null)
         {
             Path = path;
             Title = string.IsNullOrWhiteSpace(title) ? null : title!.Trim();
+            Author = string.IsNullOrWhiteSpace(author) ? null : author!.Trim();
+            Modified = modified;
             Entries = entries;
             PackageSize = packageSize;
             _localizer = localizer;
@@ -37,6 +41,12 @@ namespace RePKG.Gui.ViewModels
 
         /// <summary>project.json 的 title（可能为空）。</summary>
         public string? Title { get; }
+
+        /// <summary>project.json 的 author（可能为空）。</summary>
+        public string? Author { get; }
+
+        /// <summary>pkg 文件的最后修改时间（可能为空）。</summary>
+        public System.DateTime? Modified { get; }
 
         public string Name => System.IO.Path.GetFileNameWithoutExtension(Path);
         public string DisplayName => Title ?? Name;

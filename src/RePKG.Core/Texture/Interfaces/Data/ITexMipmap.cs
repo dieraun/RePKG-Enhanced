@@ -11,6 +11,9 @@ namespace RePKG.Core.Texture
         bool IsLZ4Compressed { get; set; }
         MipmapFormat Format { get; set; }
 
+        /// <summary>压缩数据在 pkg 内的原始字节数（读元数据时记录，不读数据也能得到）。</summary>
+        long StoredByteCount { get; set; }
+
         Stream GetBytesStream();
     }
 }

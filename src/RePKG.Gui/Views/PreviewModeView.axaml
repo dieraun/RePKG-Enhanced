@@ -9,13 +9,28 @@
 
   <Grid RowDefinitions="*,Auto" RowSpacing="6">
     <Grid Grid.Row="0" ColumnDefinitions="*,4,380">
-      <views:PackageBrowserView Grid.Column="0" DataContext="{CompiledBinding}" />
+      <views:PreviewBrowserView Grid.Column="0" DataContext="{CompiledBinding}" />
       <GridSplitter Grid.Column="1" ResizeDirection="Columns" Background="Transparent" />
 
       <Border Grid.Column="2" BorderThickness="1"
               BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}" CornerRadius="6" Padding="8">
         <DockPanel>
-          <TextBlock DockPanel.Dock="Top" Text="{DynamicResource gui.preview}" FontWeight="SemiBold" Margin="0,0,0,6" />
+          <StackPanel DockPanel.Dock="Top" Margin="0,0,0,6">
+            <TextBlock Text="{DynamicResource gui.preview}" FontWeight="SemiBold" />
+            <TextBlock Text="{CompiledBinding EntryInfoText}" FontSize="11" Opacity="0.7"
+                       TextWrapping="Wrap" Margin="0,4,0,0"
+                       IsVisible="{CompiledBinding EntryInfoText, Converter={x:Static conv:ObjectConverters.IsNotNull}}" />
+            <TextBlock Text="{CompiledBinding PackageInfoText}" FontSize="11" Opacity="0.7"
+                       TextWrapping="Wrap" Margin="0,2,0,0"
+                       IsVisible="{CompiledBinding PackageInfoText, Converter={x:Static conv:ObjectConverters.IsNotNull}}" />
+          </StackPanel>
+
+          <ScrollViewer DockPanel.Dock="Bottom" MaxHeight="120" Margin="0,6,0,0"
+                        IsVisible="{CompiledBinding PreviewDetails, Converter={x:Static conv:ObjectConverters.IsNotNull}}">
+            <TextBlock Text="{CompiledBinding PreviewDetails}" TextWrapping="Wrap"
+                       FontSize="11" Opacity="0.7" />
+          </ScrollViewer>
+
           <Panel>
             <Image Source="{CompiledBinding PreviewImage}" Stretch="Uniform"
                    IsVisible="{CompiledBinding PreviewImage, Converter={x:Static conv:ObjectConverters.IsNotNull}}" />

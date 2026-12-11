@@ -28,15 +28,17 @@ namespace RePKG.Application.Texture.Gif
         private readonly ITex _tex;
         private readonly IList<ITexFrameInfo> _frames;
         private readonly bool _singleFrame;
+        private readonly int _maxFrames;
 
         private SKBitmap _image;
         private int _imageId = -1;
         private int _index = -1;
         private bool _disposed;
 
-        public GifFrameEnumerator(ITex tex)
+        public GifFrameEnumerator(ITex tex, int maxFrames = 0)
         {
             _tex = tex ?? throw new ArgumentNullException(nameof(tex));
+            _maxFrames = maxFrames > 0 ? maxFrames : int.MaxValue;
 
             var container = tex.FrameInfoContainer;
 
@@ -74,6 +76,13 @@ namespace RePKG.Application.Texture.Gif
             if (_disposed) throw new ObjectDisposedException(nameof(GifFrameEnumerator));
 
             _index++;
+
+            if (_maxFrames != int.MaxValue && _index >= _maxFrames)
+            {
+                frame = null;
+                delayCentiseconds = 0;
+                return false;
+            }
 
             if (_singleFrame)
             {
