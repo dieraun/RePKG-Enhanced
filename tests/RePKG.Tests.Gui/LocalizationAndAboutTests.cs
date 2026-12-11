@@ -3,6 +3,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Net;
 using System.Net.Http;
@@ -100,7 +101,7 @@ namespace RePKG.Tests.Gui
             var localizer = new Localizer(language: AppLanguage.Chinese);
             using var about = new AboutWindowViewModel(localizer);
 
-            Assert.Equal("2.0.0", about.VersionValue);
+            Assert.Equal(AppInfo.Version, about.VersionValue);
             Assert.Equal("dieraun", about.AuthorValue);
             Assert.Equal("https://github.com/dieraun/RePKG-Enhanced", about.RepositoryValue);
             Assert.Contains("MIT", about.LicenseValue);
@@ -137,10 +138,11 @@ namespace RePKG.Tests.Gui
         [AvaloniaFact]
         public async Task CheckUpdate_ReportsNewerReleaseFromStub()
         {
-            const string json = """
+            var tag = NextMajorVersion(AppInfo.Version);
+            var json = $$"""
                 {
-                  "tag_name": "v2.1.0",
-                  "html_url": "https://github.com/dieraun/RePKG-Enhanced/releases/tag/v2.1.0",
+                  "tag_name": "v{{tag}}",
+                  "html_url": "https://github.com/dieraun/RePKG-Enhanced/releases/tag/v{{tag}}",
                   "body": "notes",
                   "published_at": "2026-11-02T10:00:00Z"
                 }
@@ -153,14 +155,14 @@ namespace RePKG.Tests.Gui
             await about.CheckUpdateCommand.ExecuteAsync(null);
 
             Assert.True(about.HasUpdate);
-            Assert.Contains("2.1.0", about.UpdateStatus);
+            Assert.Contains(tag, about.UpdateStatus);
             Assert.True(about.OpenReleaseCommand.CanExecute(null));
         }
 
         [AvaloniaFact]
         public async Task CheckUpdate_ReportsUpToDateWhenSameVersion()
         {
-            const string json = """{ "tag_name": "v2.0.0", "html_url": "https://example.com" }""";
+            var json = $$"""{ "tag_name": "v{{AppInfo.Version}}", "html_url": "https://example.com" }""";
 
             var localizer = new Localizer(language: AppLanguage.English);
             using var checker = UpdateChecker.CreateForTesting(new StubHandler(json));
@@ -170,6 +172,12 @@ namespace RePKG.Tests.Gui
 
             Assert.False(about.HasUpdate);
             Assert.Contains("latest", about.UpdateStatus, StringComparison.OrdinalIgnoreCase);
+        }
+
+        private static string NextMajorVersion(string version)
+        {
+            var major = int.Parse(version.Split('.')[0], CultureInfo.InvariantCulture) + 1;
+            return major.ToString(CultureInfo.InvariantCulture) + ".0.0";
         }
 
         [AvaloniaFact]

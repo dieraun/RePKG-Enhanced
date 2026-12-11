@@ -33,13 +33,12 @@ namespace RePKG.Tests.Cli
         }
 
         [Fact]
-        public void Version_ReportsTwoDotZero()
+        public void Version_ReportsAppInfoVersion()
         {
             var (exitCode, output) = Run("--version");
 
             Assert.Equal(0, exitCode);
             Assert.Contains(AppInfo.Version, output);
-            Assert.StartsWith("2.0.0", AppInfo.Version);
         }
 
         [Fact]
