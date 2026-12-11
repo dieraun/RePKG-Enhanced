@@ -340,3 +340,14 @@ RePKG.Tests.Gui      15 passed
 - `SHA256SUMS.txt` 只包含两个 zip，UTF-8 无 BOM、LF 换行；生成后逐行重算比对，校验失败则流水线失败。
 - Release 标题追加 `— GUI`；更新检查仍只读 latest release 的 `tag_name` / `html_url`，不依赖附件名。
 - 本地离线验证可用已有 exe + 5 个 DLL 重打包，不必为了改名重新 AOT 发布。
+
+---
+
+## 9. v4.0.0 发布验证（已回填）
+
+- **触发**：tag `v4.0.0` → `f973391`（`release: v4.0.0`），Run [48792626418](https://github.com/dieraun/RePKG-Enhanced/actions/runs/48792626418) 于 2026-12-11T13:36:49Z 完成，结论 `success`；唯一作业「Windows x64（NativeAOT 单文件）」（job 150009419684）于 13:36:48Z 完成。
+- **版本**：`repkg --version` 输出 `repkg 4.0.0`；`Directory.Build.props` 为 `4.0.0` / `4.0.0.0`；`AssemblyName` 与 `RuntimeIdentifier=win-x64` 未改。
+- **Release**：标题 `RePKG-Enhanced v4.0.0 — GUI`，只挂三个附件（两个 win64 zip + `SHA256SUMS.txt`），不再有裸 exe；发布说明已补充 4.0.0 主要变化与下载说明。
+- **附件实测**：`RePKG-Enhanced-Gui-win64.zip` 72,571,495 B；`RePKG-Enhanced-Cli-win64.zip` 62,753,167 B；`SHA256SUMS.txt` 190 B。
+- **CI 产物 SHA-256**：GUI zip `8fd2fb8b3613d1a3e93b7ecee13c371e7e7391eb1957c343ea938ba83a41d7ca`，CLI zip `a0288b2730ab39eccc907d4367faea6aef5256a34a6dc34a08063fae86f6f282`；与 Release 资产的 `digest` 字段及 `SHA256SUMS.txt` 逐字符一致。
+- **测试**：本地 Release Rebuild 0 error / 5 个既有 xUnit1051 警告；五套测试 403 项全绿（43 / 271 / 32 / 43 / 14）；CI「单元测试」步骤同样通过。
