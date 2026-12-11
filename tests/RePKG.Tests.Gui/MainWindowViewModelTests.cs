@@ -15,6 +15,7 @@ using RePKG.Shared.Export;
 using RePKG.Shared.Localization;
 using RePKG.Shared.Settings;
 using RePKG.TestSupport;
+using SkiaSharp;
 using Xunit;
 
 namespace RePKG.Tests.Gui
@@ -39,7 +40,11 @@ namespace RePKG.Tests.Gui
 
             public List<string> Revealed { get; } = new();
 
+            public IReadOnlyList<string> Files { get; set; } = Array.Empty<string>();
+
             public Task<IReadOnlyList<string>> PickPackagesAsync() => Task.FromResult(Packages);
+
+            public Task<IReadOnlyList<string>> PickFilesAsync(string title, IReadOnlyList<string> patterns, bool allowMultiple = true) => Task.FromResult(Files);
 
             public Task<string?> PickFolderAsync(string title) => Task.FromResult(Folder);
 
@@ -433,6 +438,89 @@ namespace RePKG.Tests.Gui
             }
 
             Assert.Fail("预览在 4 秒内没有完成");
+        }
+
+
+        [AvaloniaFact]
+        public void Convert_AddPaths_ClassifiesKeepsOrderAndReportsIssues()
+        {
+            var root = Path.Combine(_root, "convert-input");
+            Directory.CreateDirectory(root);
+            var first = WritePng(Path.Combine(root, "b.png"), 8, 8);
+            var second = WritePng(Path.Combine(root, "a.png"), 8, 8);
+            var video = Path.Combine(root, "clip.mp4");
+            var audio = Path.Combine(root, "bgm.ogg");
+            var mp3 = Path.Combine(root, "voice.mp3");
+            var text = Path.Combine(root, "note.txt");
+            File.WriteAllBytes(video, new byte[] { 1 });
+            File.WriteAllBytes(audio, new byte[] { 2 });
+            File.WriteAllBytes(mp3, new byte[] { 3 });
+            File.WriteAllText(text, "x");
+            var missing = Path.Combine(root, "missing.png");
+
+            var vm = new ConvertModeViewModel(new FakeDialogs(), CreateGuiLocalizer(), SettingsStore.InMemory(), action => action());
+
+            var added = vm.AddPaths(new[] { first, video, second, audio, mp3, text, missing });
+
+            Assert.Equal(5, added);
+            Assert.Equal(new[] { "b.png", "clip.mp4", "a.png", "bgm.ogg", "voice.mp3" }, vm.Items.Select(i => i.FileName));
+            Assert.Equal(new[] { 1, 2, 3, 4, 5 }, vm.Items.Select(i => i.Index));
+            Assert.Equal(2, vm.ImageCount);
+            Assert.Equal(1, vm.VideoCount);
+            Assert.Equal(2, vm.AudioCount);
+            Assert.Equal(2, vm.Issues.Count);
+            Assert.Contains(vm.Issues, issue => issue.Contains("note.txt"));
+            Assert.Contains(vm.Issues, issue => issue.Contains("missing.png"));
+            Assert.True(vm.CanConvertImages);
+            Assert.True(vm.CanMp4WithAudio);
+
+            vm.MoveItem(second, 0);
+
+            Assert.Equal(new[] { "a.png", "b.png", "clip.mp4", "bgm.ogg", "voice.mp3" }, vm.Items.Select(i => i.FileName));
+            Assert.Equal(new[] { 1, 2, 3, 4, 5 }, vm.Items.Select(i => i.Index));
+        }
+
+        [AvaloniaFact]
+        public async Task Convert_WithoutOutput_ReportsInvalidOutput()
+        {
+            var png = WritePng(Path.Combine(_root, "one.png"), 8, 8);
+            var vm = new ConvertModeViewModel(new FakeDialogs(), CreateGuiLocalizer(), SettingsStore.InMemory(), action => action());
+            vm.AddPaths(new[] { png });
+
+            await vm.ImagesToJpegCommand.ExecuteAsync(null);
+
+            Assert.False(vm.HasResult);
+            Assert.Contains(vm.Issues, issue => issue.Contains("请先选择输出目录"));
+        }
+
+        [AvaloniaFact]
+        public async Task Convert_ImagesToJpeg_WritesNumberedFiles()
+        {
+            var output = Path.Combine(_root, "convert-out");
+            var first = WritePng(Path.Combine(_root, "one.png"), 8, 8);
+            var second = WritePng(Path.Combine(_root, "two.png"), 8, 8);
+            var vm = new ConvertModeViewModel(new FakeDialogs(), CreateGuiLocalizer(), SettingsStore.InMemory(), action => action());
+            vm.OutputDirectory = output;
+            vm.AddPaths(new[] { first, second });
+
+            await vm.ImagesToJpegCommand.ExecuteAsync(null);
+
+            Assert.True(vm.HasResult);
+            Assert.Empty(vm.Issues);
+            Assert.Contains("2", vm.ResultText);
+            Assert.True(File.Exists(Path.Combine(output, "0001.jpg")));
+            Assert.True(File.Exists(Path.Combine(output, "0002.jpg")));
+        }
+
+        private static string WritePng(string path, int width, int height)
+        {
+            using var bitmap = new SKBitmap(width, height);
+            bitmap.Erase(SKColors.Red);
+            using var image = SKImage.FromBitmap(bitmap);
+            using var data = image.Encode(SKEncodedImageFormat.Png, 100);
+            using var stream = File.Create(path);
+            data.SaveTo(stream);
+            return path;
         }
 
         [AvaloniaFact]

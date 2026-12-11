@@ -38,6 +38,8 @@
 | `App.axaml` / `App.axaml.cs` | `RequestedThemeVariant="Default"`（跟随系统）+ Fluent 主题；组合根：MainWindow + `StorageDialogService` + `MainWindowViewModel` |
 | `Services\IDialogService.cs` / `StorageDialogService.cs` | 文件/目录选择与「在文件管理器中显示」；真实现用 `IStorageProvider`，测试用 fake |
 | `Services\PreviewService.cs` | 预览数据装配（文本截断、.tex→PNG 字节） |
+| `ViewModels\ConvertModeViewModel.cs` / `ConvertItemViewModel.cs` | 独立转换模式：有序输入列表、拖拽排序、五个动作、质量/帧率/GIF 延时、具体错误 |
+| `Views\ConvertModeView.axaml(.cs)` | 转换页布局与列表拖放（`DataTransfer` + `DragDrop.DoDragDropAsync`） |
 | `ViewModels\MainWindowViewModel.cs` | 主窗口壳：四栏导航、语言、启动自检、全局异常；不再持有包列表或导出状态 |
 | `ViewModels\PackageModeViewModel.cs` + `PreviewModeViewModel.cs` / `UnpackModeViewModel.cs` / `ConvertModeViewModel.cs` | 各模式独立状态：预览与解包各自维护包列表、选择、筛选与状态栏；解包额外持有导出队列、暂停/继续/取消、失败条目 |
 | `ViewModels\PackageViewModel.cs` / `EntryViewModel.cs` | 包与条目的可观察模型（三态 `bool?`） |
@@ -50,6 +52,9 @@
 |---|---|
 | `src\RePKG.Shared\Export\ExportQueue.cs` | `EnqueueAsync`/`EnqueueManyAsync` 增 `Func<PackageEntry,bool>? entrySelector`（VM 传勾选集合，**GUI 不复制条目循环**）；`WriteManifest` 后置写 `manifest.json` |
 | `src\RePKG.Shared\Export\ExportOptions.cs` | 新增 `WriteManifest`（默认 false） |
+| `src\RePKG.Shared\Export\ConversionEngine.cs` | 新增：PNG 序列→JPG/GIF/MP4、MP4→有声、目录合成；复用 `Mp4Encoder`/`Mp4Composer`/`Mp4Composition` |
+| `src\RePKG.Application\Texture\Gif\ImageFrameCodec.cs` | 新增：PNG/JPG 探测与解码、JPEG 写出、GIF 序列写出 |
+| `src\RePKG.Shared\Settings\SettingsStore.cs` | `settings.json` 版本升到 5，新增转换质量/帧率/GIF 延时/输出目录 |
 | `src\RePKG.Shared\Catalog\PackageManifest.cs` | 新增：清单 JSON 唯一实现，`info --json` 与 `extract --manifest` 共用 |
 | `src\RePKG.Cli\Cli\{CliOptions,CliParser,HelpText}.cs`、`Commands\{ExtractCommand,InfoCommand}.cs` | `--manifest`；`InfoCommand` 改为调用 `PackageManifest.ToJson` |
 | `Directory.Packages.props` | `Avalonia 12.1.4`、`Avalonia.Desktop`、`Avalonia.Themes.Fluent`、`CommunityToolkit.Mvvm 8.4.2`、`Avalonia.Headless.XUnit 12.1.4` |
@@ -60,7 +65,7 @@
 |---|---|
 | `tests\RePKG.Tests.Gui\RePKG.Tests.Gui.csproj` | net10.0 Exe + xunit.v3 + `Avalonia.Headless.XUnit 12.1.4` |
 | `tests\RePKG.Tests.Gui\TestAppBuilder.cs` | `UseHeadless(new AvaloniaHeadlessPlatformOptions { UseHeadlessDrawing = false }).UseSkia()`（走真实 Skia 才能截图/解码） |
-| `tests\RePKG.Tests.Gui\MainWindowViewModelTests.cs` | 35 项：加载/去重/坏包、筛选、三态勾选、导出（结构、TEX 转换、manifest）、暂停/取消、集合增删、目录对话框、预览树/上限/预算/媒体/二进制头 |
+| `tests\RePKG.Tests.Gui\MainWindowViewModelTests.cs` | 38 项：加载/去重/坏包、筛选、三态勾选、导出（结构、TEX 转换、manifest）、暂停/取消、集合增删、目录对话框、预览树/上限/预算/媒体/二进制头、转换列表/错误/PNG→JPG |
 | `tests\RePKG.Tests.Gui\MainWindowTests.cs` | 4 项（含 theory）：窗口渲染、明暗两套主题截图、真实拖拽事件路径 |
 
 ---
@@ -165,6 +170,10 @@ v3.0.0 在导出面板与条目列表上新增：
 | 位置 | 控件 | 行为 |
 |---|---|---|
 | 导航 | **预览 / 解包 / 转换 / 关于** 四个标签页 | 预览与解包各自持有 `PackageModeViewModel`，切换标签页不清空另一模式的选择与进度；导出只存在于解包页 |
+| 转换 · 输入列表 | 添加图片/视频/音频、移除、上移/下移、清空、拖拽排序 | 顺序即帧顺序，条目显示序号；PNG/JPG 归图片，MP4 归视频，OGG/MP3 归音频；目录、缺失文件与未知后缀进入错误区 |
+| 转换 · 输出 | 输出目录、质量三档、帧率、GIF 延时 | 质量默认中（High/Medium/Low），帧率 1–120（默认 30），GIF 延时 20–500 ms（默认 100）；四项写入 `settings.json` |
+| 转换 · 动作 | PNG→JPG / PNG→GIF / PNG→MP4 / MP4→有声 / 目录合成 | JPG 从 `0001.jpg` 起；GIF 为 `source.gif`；MP4 为 `source.mp4`；有声为 `<原文件名>-audio.mp4` 且绝不覆盖输入；目录合成输出 `<目录名>.mp4`。GIF/MP4 每批只产一个文件 |
+| 转换 · 错误区 | 具体到文件的失败原因 | 尺寸不一致指出两个文件及尺寸、0 帧、非图片、文件名重复、缺音频、输出会覆盖输入分别报错；不静默缩放 |
 | 解包 · 导出选项 | **默认选中**下拉 | `DefaultSelectionOptions`：全部 / 成品媒体（MP4/图片/TEX）/ 推荐（媒体 + 音频）/ 文本 / 音频 / 其它 / 不选，对应 `DefaultSelectionMode`。只有用户操作该控件才写回 `settings.json` 的 `defaultSelection`；`settings.json` 不存在的新用户首启显示「推荐」但不写回；旧值 `media` 解析为「推荐」，新「成品媒体」写 `media-only` |
 | 导出选项 | **随贴图导出材质 JSON** 勾选 | 写入 `includeMaterialJson`；打开后 `materials/**/*.json` 也默认勾选 |
 | 导出选项 | **快速模式** 勾选（提示文案 `gui.fastMode.hint`） | `FastMode`：不注入 `TexEntryConverter`，只报包级进度；与「TEX 转 PNG·GIF」互斥 |
@@ -193,6 +202,8 @@ v3.0.0 在导出面板与条目列表上新增：
 - **ADR-025 / 026 / 027 / 029 / 030**：3.0 的默认选中规则、TEX 上限与超限降级、PNG 等级与分段计时、快速模式、MP4 混流（详见 `docs\DECISIONS.md`）。
 - **ADR-031**：四栏导航、六档默认选中（旧 `media` → 推荐、新成品媒体 `media-only`）、新用户推荐不落盘、预览/解包双上限独立、错误报告写入器与 GUI/CLI 异常钩子。**推翻 ADR-025 的默认选中部分。**
 - **ADR-032**：预览文件树、按需单级 mipmap、512 MB 解码预算、MP4 首帧/OGG·MP3 波形与 64 字节二进制头；不引入播放器，预览上限对所有条目生效。
+- **ADR-033 / 034**：合成内核统一 GUI/CLI（mp3、无声、白名单+转码）与队列取消结算/条目并行。
+- **ADR-035**：转换模式独立于 pkg；有序 PNG/MP4/音频输入，五个动作复用 `Mp4Encoder`/`Mp4Composer`/`GifWriter`；GIF/MP4 每批一个文件，MP4→有声绝不覆盖输入。
 
 ---
 

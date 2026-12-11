@@ -11,6 +11,9 @@ namespace RePKG.Gui.Services
         /// <summary>选一个或多个 pkg 文件；取消返回空列表。</summary>
         Task<IReadOnlyList<string>> PickPackagesAsync();
 
+        /// <summary>按扩展名挑选文件（转换模式的输入）；取消时返回空列表。</summary>
+        Task<IReadOnlyList<string>> PickFilesAsync(string title, IReadOnlyList<string> patterns, bool allowMultiple = true);
+
         /// <summary>选一个目录（用于批量递归扫描或选择输出目录）；取消返回 null。</summary>
         Task<string?> PickFolderAsync(string title);
 

@@ -82,11 +82,12 @@ namespace RePKG.Gui.ViewModels
             UnpackMode.Initialize();
         }
 
-        /// <summary>拖放按当前标签页交给对应模式；转换模式在 T8 接入文件列表后接管。</summary>
+        /// <summary>拖放按当前标签页交给对应模式；转换模式直接收下 PNG/MP4/OGG/MP3。</summary>
         public Task HandleDroppedAsync(IReadOnlyList<string> paths) => SelectedTabIndex switch
         {
             0 => PreviewMode.HandleDroppedAsync(paths),
             1 => UnpackMode.HandleDroppedAsync(paths),
+            2 => ConvertMode.HandleDroppedAsync(paths),
             _ => Task.CompletedTask
         };
 

@@ -1,0 +1,332 @@
+// 图像路径不依赖 av*.dll：PNG/JPG/GIF 全部由 SkiaSharp 与托管量化器完成。
+// 需要原生库的 MP4 用例在 tests/RePKG.Tests.Muxing/ConversionEngineTests.cs。
+
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using RePKG.Muxing;
+using RePKG.Shared.Conversion;
+using SkiaSharp;
+using Xunit;
+
+namespace RePKG.Tests.Shared.Export
+{
+    public sealed class ConversionEngineTests : IDisposable
+    {
+        private readonly string _root;
+
+        public ConversionEngineTests()
+        {
+            _root = Path.Combine(Path.GetTempPath(), "repkg-convert-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(_root);
+        }
+
+        public void Dispose()
+        {
+            try
+            {
+                if (Directory.Exists(_root))
+                    Directory.Delete(_root, true);
+            }
+            catch (IOException)
+            {
+            }
+        }
+
+        [Fact]
+        public void ImagesToJpeg_WritesNumberedFiles()
+        {
+            var input = Path.Combine(_root, "in");
+            var output = Path.Combine(_root, "out");
+            Directory.CreateDirectory(input);
+            var first = WritePng(Path.Combine(input, "a.png"), 8, 8, SKColors.Red);
+            var second = WritePng(Path.Combine(input, "b.png"), 8, 8, SKColors.Blue);
+
+            var result = ConversionEngine.ImagesToJpeg(new[] { first, second }, output);
+
+            Assert.True(result.Success, Describe(result));
+            Assert.Equal(2, result.FileCount);
+            Assert.True(result.BytesWritten > 0);
+            Assert.True(File.Exists(Path.Combine(output, "0001.jpg")));
+            Assert.True(File.Exists(Path.Combine(output, "0002.jpg")));
+
+            using var codec = SKCodec.Create(Path.Combine(output, "0001.jpg"));
+            Assert.NotNull(codec);
+            Assert.Equal(8, codec!.Info.Width);
+        }
+
+        [Fact]
+        public void ImagesToJpeg_ReportsSizeMismatchWithBothFiles()
+        {
+            var input = Path.Combine(_root, "in");
+            Directory.CreateDirectory(input);
+            var first = WritePng(Path.Combine(input, "first.png"), 8, 8, SKColors.Red);
+            var second = WritePng(Path.Combine(input, "second.png"), 8, 6, SKColors.Blue);
+
+            var result = ConversionEngine.ImagesToJpeg(new[] { first, second }, Path.Combine(_root, "out"));
+
+            Assert.False(result.Success);
+            var error = Assert.Single(result.Errors);
+            Assert.Equal("gui.convert.error.sizeMismatch", error.Key);
+            Assert.Contains("second.png", error.Arguments[0]);
+            Assert.Equal("8×6", error.Arguments[1]);
+            Assert.Contains("first.png", error.Arguments[2]);
+            Assert.Equal("8×8", error.Arguments[3]);
+        }
+
+        [Fact]
+        public void ImagesToJpeg_ReportsNonImageAndDuplicateNames()
+        {
+            var input = Path.Combine(_root, "in");
+            Directory.CreateDirectory(input);
+            var image = WritePng(Path.Combine(input, "a.png"), 8, 8, SKColors.Red);
+            var text = Path.Combine(input, "note.txt");
+            File.WriteAllText(text, "not an image");
+
+            var nonImage = ConversionEngine.ImagesToJpeg(new[] { image, text }, Path.Combine(_root, "out"));
+            Assert.False(nonImage.Success);
+            Assert.Contains(nonImage.Errors, e => e.Key == "gui.convert.error.notImage" && e.Arguments[0] == text);
+
+            var duplicate = ConversionEngine.ImagesToJpeg(new[] { image, image }, Path.Combine(_root, "out"));
+            Assert.False(duplicate.Success);
+            Assert.Contains(duplicate.Errors, e => e.Key == "gui.convert.error.duplicateName");
+        }
+
+        [Fact]
+        public void ImagesToJpeg_EmptySequence_ReportsNoFrames()
+        {
+            var result = ConversionEngine.ImagesToJpeg(Array.Empty<string>(), Path.Combine(_root, "out"));
+
+            Assert.False(result.Success);
+            Assert.Contains(result.Errors, e => e.Key == "gui.convert.error.noFrames");
+        }
+
+        [Fact]
+        public void ImagesToGif_WritesSingleFileWithConfiguredDelay()
+        {
+            var input = Path.Combine(_root, "in");
+            var output = Path.Combine(_root, "out");
+            Directory.CreateDirectory(input);
+            var first = WritePng(Path.Combine(input, "a.png"), 8, 8, SKColors.Red);
+            var second = WritePng(Path.Combine(input, "b.png"), 8, 8, SKColors.Blue);
+
+            var result = ConversionEngine.ImagesToGif(new[] { first, second }, output, 100);
+
+            Assert.True(result.Success, Describe(result));
+            Assert.Equal(1, result.FileCount);
+            var target = Path.Combine(output, ConversionEngine.GifFileName);
+            Assert.True(File.Exists(target));
+            Assert.Equal(target, result.OutputPath);
+
+            using var codec = SKCodec.Create(target);
+            Assert.NotNull(codec);
+            Assert.Equal(2, codec!.FrameCount);
+            Assert.Equal(100, codec.FrameInfo[0].Duration);
+        }
+
+        [Fact]
+        public void ImagesToGif_RejectsDelayOutsideRange()
+        {
+            var result = ConversionEngine.ImagesToGif(
+                new[] { WritePng(Path.Combine(_root, "a.png"), 8, 8, SKColors.Red) },
+                Path.Combine(_root, "out"),
+                10);
+
+            Assert.False(result.Success);
+            Assert.Contains(result.Errors, e => e.Key == "gui.convert.error.invalidDelay");
+        }
+
+        [Fact]
+        public void ComposeDirectory_MissingDirectory_Reports()
+        {
+            var result = ConversionEngine.ComposeDirectory(
+                Path.Combine(_root, "missing"),
+                Path.Combine(_root, "out"),
+                Mp4EncodeQuality.Medium);
+
+            Assert.False(result.Success);
+            Assert.Contains(result.Errors, e => e.Key == "gui.convert.error.missingDirectory");
+        }
+
+        [Fact]
+        public void ImagesToMp4_WithoutAudio_WritesSilentSourceMp4()
+        {
+            Assert.SkipUnless(Mp4Composer.IsAvailable, "本机没有 av*.dll，跳过 MP4 转换用例。");
+
+            var input = Path.Combine(_root, "in");
+            var output = Path.Combine(_root, "out");
+            Directory.CreateDirectory(input);
+            var first = WritePng(Path.Combine(input, "a.png"), 16, 16, SKColors.Red);
+            var second = WritePng(Path.Combine(input, "b.png"), 16, 16, SKColors.Green);
+            var third = WritePng(Path.Combine(input, "c.png"), 16, 16, SKColors.Blue);
+
+            var result = ConversionEngine.ImagesToMp4(
+                new[] { first, second, third },
+                Array.Empty<string>(),
+                output,
+                30,
+                Mp4EncodeQuality.Medium);
+
+            Assert.True(result.Success, Describe(result));
+            Assert.Equal(1, result.FileCount);
+            var target = Path.Combine(output, ConversionEngine.Mp4FileName);
+            Assert.Equal(target, result.OutputPath);
+            Assert.True(File.Exists(target));
+
+            using var stream = File.OpenRead(target);
+            var preview = MediaPreview.Load(stream, ".mp4");
+
+            Assert.True(preview.NativeAvailable);
+            Assert.Null(preview.Error);
+            Assert.NotNull(preview.FrameBgra);
+            Assert.Null(preview.AudioCodec);
+            Assert.Contains("mpeg4", preview.VideoCodec);
+            Assert.InRange(preview.Duration.TotalSeconds, 0.05, 2.0);
+        }
+
+        [Fact]
+        public void ImagesToMp4_UsesFrameCountOverFrameRate()
+        {
+            Assert.SkipUnless(Mp4Composer.IsAvailable, "本机没有 av*.dll，跳过 MP4 转换用例。");
+
+            var input = Path.Combine(_root, "frames");
+            var output = Path.Combine(_root, "timed");
+            Directory.CreateDirectory(input);
+            var frames = new List<string>();
+
+            for (var i = 0; i < 10; i++)
+            {
+                var path = Path.Combine(input, $"{i:000}.png");
+                WritePng(path, 16, 16, new SKColor((byte)(i * 20), 0, 0));
+                frames.Add(path);
+            }
+
+            var result = ConversionEngine.ImagesToMp4(
+                frames,
+                Array.Empty<string>(),
+                output,
+                30,
+                Mp4EncodeQuality.Medium);
+
+            Assert.True(result.Success, Describe(result));
+            Assert.Equal(1, result.FileCount);
+            var target = Path.Combine(output, ConversionEngine.Mp4FileName);
+            Assert.Equal(new[] { target }, Directory.GetFiles(output));
+
+            using var stream = File.OpenRead(target);
+            var preview = MediaPreview.Load(stream, ".mp4");
+
+            Assert.Null(preview.Error);
+            Assert.InRange(preview.Duration.TotalSeconds, 0.30, 0.40);
+        }
+
+        [Fact]
+        public void ImagesToMp4_WithAudio_AttachesAudioTrack()
+        {
+            Assert.SkipUnless(Mp4Composer.IsAvailable, "本机没有 av*.dll，跳过 MP4 转换用例。");
+
+            var input = Path.Combine(_root, "in");
+            var output = Path.Combine(_root, "out");
+            Directory.CreateDirectory(input);
+            var first = WritePng(Path.Combine(input, "a.png"), 16, 16, SKColors.Red);
+            var second = WritePng(Path.Combine(input, "b.png"), 16, 16, SKColors.Blue);
+            var audio = Fixture("sample-audio.ogg");
+            Assert.True(File.Exists(audio), "缺少 Fixtures/sample-audio.ogg");
+
+            var result = ConversionEngine.ImagesToMp4(
+                new[] { first, second },
+                new[] { audio },
+                output,
+                30,
+                Mp4EncodeQuality.Medium);
+
+            Assert.True(result.Success, Describe(result));
+            var target = Path.Combine(output, ConversionEngine.Mp4FileName);
+            using var stream = File.OpenRead(target);
+            var preview = MediaPreview.Load(stream, ".mp4");
+
+            Assert.Null(preview.Error);
+            Assert.NotNull(preview.FrameBgra);
+            Assert.NotNull(preview.AudioCodec);
+            Assert.Contains("mpeg4", preview.VideoCodec);
+            Assert.Contains(result.Notes, n => n.Key == "gui.convert.note.audioAttached");
+        }
+
+        [Fact]
+        public void Mp4WithAudio_OutputsAudioSuffixAndNeverOverwritesInput()
+        {
+            Assert.SkipUnless(Mp4Composer.IsAvailable, "本机没有 av*.dll，跳过 MP4 转换用例。");
+
+            var input = Path.Combine(_root, "clip.mp4");
+            File.Copy(Fixture("sample-video.mp4"), input);
+            var original = File.ReadAllBytes(input);
+
+            var result = ConversionEngine.Mp4WithAudio(
+                input,
+                new[] { Fixture("sample-audio.ogg") },
+                _root,
+                Mp4EncodeQuality.Medium);
+
+            Assert.True(result.Success, Describe(result));
+            var target = Path.Combine(_root, "clip-audio.mp4");
+            Assert.Equal(target, result.OutputPath);
+            Assert.True(File.Exists(target));
+            Assert.Equal(original, File.ReadAllBytes(input));
+
+            using var stream = File.OpenRead(target);
+            var preview = MediaPreview.Load(stream, ".mp4");
+
+            Assert.Null(preview.Error);
+            Assert.NotNull(preview.AudioCodec);
+            Assert.Contains(result.Notes, n => n.Key == "gui.convert.note.audioAttached");
+        }
+
+        [Fact]
+        public void ComposeDirectory_WritesDirectoryNameMp4ToChosenOutput()
+        {
+            Assert.SkipUnless(Mp4Composer.IsAvailable, "本机没有 av*.dll，跳过目录合成用例。");
+
+            var input = Path.Combine(_root, "scene");
+            var output = Path.Combine(_root, "out");
+            Directory.CreateDirectory(Path.Combine(input, "materials"));
+            Directory.CreateDirectory(Path.Combine(input, "sounds"));
+            File.Copy(Fixture("sample-video.mp4"), Path.Combine(input, "materials", "movie.mp4"));
+            File.Copy(Fixture("sample-audio.ogg"), Path.Combine(input, "sounds", "bgm.ogg"));
+
+            var result = ConversionEngine.ComposeDirectory(input, output, Mp4EncodeQuality.Medium);
+
+            Assert.True(result.Success, Describe(result));
+            var target = Path.Combine(output, "scene.mp4");
+            Assert.Equal(target, result.OutputPath);
+            Assert.True(File.Exists(target));
+
+            using var stream = File.OpenRead(target);
+            var preview = MediaPreview.Load(stream, ".mp4");
+
+            Assert.Null(preview.Error);
+            Assert.NotNull(preview.AudioCodec);
+        }
+
+        private static string Fixture(string name)
+            => Path.Combine(AppContext.BaseDirectory, "Fixtures", name);
+
+        private static string WritePng(string path, int width, int height, SKColor color)
+        {
+            using var bitmap = new SKBitmap(width, height);
+            bitmap.Erase(color);
+            using var image = SKImage.FromBitmap(bitmap);
+            using var data = image.Encode(SKEncodedImageFormat.Png, 100);
+            using var stream = File.Create(path);
+            data.SaveTo(stream);
+            return path;
+        }
+
+        private static string Describe(ConversionOutcome result)
+        {
+            return result.Errors.Count == 0
+                ? result.Detail ?? string.Empty
+                : string.Join("; ", result.Errors.Select(e => e.Key + "[" + string.Join(",", e.Arguments) + "]"));
+        }
+    }
+}

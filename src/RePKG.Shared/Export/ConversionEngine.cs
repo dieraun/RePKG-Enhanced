@@ -1,0 +1,592 @@
+// 基于 notscuffed/RePKG (MIT) 二次修改 —— 新增文件（RePKG-Enhanced）
+// 转换模式内核：PNG 序列 -> JPG/GIF/MP4、MP4 加音轨、目录合成。
+// 不读 pkg，不依赖解包结果；GUI 和后续 CLI 入口都只调用这里。
+
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Threading;
+using RePKG.Application.Texture.Gif;
+using RePKG.Muxing;
+using RePKG.Shared.Export;
+
+namespace RePKG.Shared.Conversion
+{
+    /// <summary>一条可本地化的结果/错误；Arguments 交给 ILocalizer.Format。</summary>
+    public sealed class ConversionMessage
+    {
+        public ConversionMessage(string key, params string[] arguments)
+        {
+            Key = key ?? throw new ArgumentNullException(nameof(key));
+            Arguments = arguments ?? Array.Empty<string>();
+        }
+
+        public string Key { get; }
+
+        public IReadOnlyList<string> Arguments { get; }
+    }
+
+    /// <summary>一次转换的结果。Fail 时 OutputPath 为 null。</summary>
+    public sealed class ConversionOutcome
+    {
+        private ConversionOutcome(
+            bool success,
+            string? outputPath,
+            long bytesWritten,
+            int fileCount,
+            IReadOnlyList<ConversionMessage> notes,
+            IReadOnlyList<ConversionMessage> errors,
+            string? detail)
+        {
+            Success = success;
+            OutputPath = outputPath;
+            BytesWritten = bytesWritten;
+            FileCount = fileCount;
+            Notes = notes;
+            Errors = errors;
+            Detail = detail;
+        }
+
+        public bool Success { get; }
+
+        public string? OutputPath { get; }
+
+        public long BytesWritten { get; }
+
+        public int FileCount { get; }
+
+        public IReadOnlyList<ConversionMessage> Notes { get; }
+
+        public IReadOnlyList<ConversionMessage> Errors { get; }
+
+        /// <summary>未本地化的底层异常文本，仅用于诊断。</summary>
+        public string? Detail { get; }
+
+        public static ConversionOutcome Ok(
+            string? outputPath,
+            long bytesWritten,
+            int fileCount,
+            IReadOnlyList<ConversionMessage>? notes = null)
+            => new(true, outputPath, bytesWritten, fileCount,
+                notes ?? Array.Empty<ConversionMessage>(),
+                Array.Empty<ConversionMessage>(),
+                null);
+
+        public static ConversionOutcome Fail(params ConversionMessage[] errors)
+            => new(false, null, 0, 0,
+                Array.Empty<ConversionMessage>(),
+                errors,
+                null);
+
+        public static ConversionOutcome Fail(string? detail, params ConversionMessage[] errors)
+            => new(false, null, 0, 0,
+                Array.Empty<ConversionMessage>(),
+                errors,
+                detail);
+    }
+
+    /// <summary>
+    /// 转换模式内核。所有输出先写 .partial 再改名；GIF/MP4 每批只产一个文件，
+    /// JPG 批量编号 0001.jpg 起。输入顺序就是帧顺序，不重排。
+    /// </summary>
+    public static class ConversionEngine
+    {
+        public const int JpegQuality = 90;
+        public const string GifFileName = "source.gif";
+        public const string Mp4FileName = "source.mp4";
+
+        /// <summary>PNG/JPG 序列 -> 0001.jpg、0002.jpg...（固定质量 90）。</summary>
+        public static ConversionOutcome ImagesToJpeg(
+            IReadOnlyList<string> imagePaths,
+            string outputDirectory,
+            CancellationToken cancellationToken = default)
+        {
+            if (imagePaths == null) throw new ArgumentNullException(nameof(imagePaths));
+            if (string.IsNullOrWhiteSpace(outputDirectory))
+                return ConversionOutcome.Fail(new ConversionMessage("gui.convert.error.invalidOutput"));
+
+            try
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+
+                if (!TryReadImageBatch(imagePaths, out var batch, out var errors))
+                    return ConversionOutcome.Fail(errors.ToArray());
+
+                Directory.CreateDirectory(outputDirectory);
+
+                var written = new List<string>(batch!.Paths.Count);
+                long bytes = 0;
+
+                for (var i = 0; i < batch.Paths.Count; i++)
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+
+                    var target = Path.Combine(outputDirectory, (i + 1).ToString("D4") + ".jpg");
+                    var partial = target + ".partial";
+                    var overwritten = File.Exists(target);
+                    var frame = ImageFrameCodec.Decode(batch.Paths[i]);
+
+                    try
+                    {
+                        ImageFrameCodec.WriteJpeg(partial, frame, JpegQuality);
+                        File.Move(partial, target, overwrite: true);
+                    }
+                    finally
+                    {
+                        TryDelete(partial);
+                    }
+
+                    written.Add(target);
+                    bytes += new FileInfo(target).Length;
+
+                    if (overwritten)
+                        batch.Notes.Add(new ConversionMessage("gui.convert.note.overwritten", Path.GetFileName(target)));
+                }
+
+                return ConversionOutcome.Ok(null, bytes, written.Count, batch.Notes);
+            }
+            catch (OperationCanceledException)
+            {
+                return ConversionOutcome.Fail(new ConversionMessage("gui.convert.error.cancelled"));
+            }
+            catch (Exception ex)
+            {
+                return ConversionOutcome.Fail(ex.Message,
+                    new ConversionMessage("gui.convert.error.failed", ex.Message));
+            }
+        }
+
+        /// <summary>PNG/JPG 序列 -> source.gif；帧延时 20-500 毫秒。</summary>
+        public static ConversionOutcome ImagesToGif(
+            IReadOnlyList<string> imagePaths,
+            string outputDirectory,
+            int delayMilliseconds,
+            CancellationToken cancellationToken = default)
+        {
+            if (imagePaths == null) throw new ArgumentNullException(nameof(imagePaths));
+            if (string.IsNullOrWhiteSpace(outputDirectory))
+                return ConversionOutcome.Fail(new ConversionMessage("gui.convert.error.invalidOutput"));
+
+            if (delayMilliseconds < 20 || delayMilliseconds > 500)
+                return ConversionOutcome.Fail(new ConversionMessage("gui.convert.error.invalidDelay", delayMilliseconds.ToString()));
+
+            try
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+
+                if (!TryReadImageBatch(imagePaths, out var batch, out var errors))
+                    return ConversionOutcome.Fail(errors.ToArray());
+
+                Directory.CreateDirectory(outputDirectory);
+
+                var target = Path.Combine(outputDirectory, GifFileName);
+                var partial = target + ".partial";
+                var overwritten = File.Exists(target);
+
+                try
+                {
+                    using (var stream = new FileStream(partial, FileMode.Create, FileAccess.Write, FileShare.None))
+                    using (var writer = new GifSequenceWriter(stream, batch!.Width, batch.Height, delayMilliseconds))
+                    {
+                        foreach (var path in batch.Paths)
+                        {
+                            cancellationToken.ThrowIfCancellationRequested();
+                            var frame = ImageFrameCodec.Decode(path);
+                            writer.WriteFrame(frame.Rgba);
+                        }
+                    }
+
+                    File.Move(partial, target, overwrite: true);
+                }
+                finally
+                {
+                    TryDelete(partial);
+                }
+
+                if (overwritten)
+                    batch.Notes.Add(new ConversionMessage("gui.convert.note.overwritten", GifFileName));
+
+                return ConversionOutcome.Ok(target, new FileInfo(target).Length, 1, batch.Notes);
+            }
+            catch (OperationCanceledException)
+            {
+                return ConversionOutcome.Fail(new ConversionMessage("gui.convert.error.cancelled"));
+            }
+            catch (Exception ex)
+            {
+                return ConversionOutcome.Fail(ex.Message,
+                    new ConversionMessage("gui.convert.error.failed", ex.Message));
+            }
+        }
+
+        /// <summary>PNG/JPG 序列 -> source.mp4；有音频时先编码无声视频再复用 Mp4Composer。</summary>
+        public static ConversionOutcome ImagesToMp4(
+            IReadOnlyList<string> imagePaths,
+            IReadOnlyList<string> audioPaths,
+            string outputDirectory,
+            int framesPerSecond,
+            Mp4EncodeQuality quality,
+            CancellationToken cancellationToken = default)
+        {
+            if (imagePaths == null) throw new ArgumentNullException(nameof(imagePaths));
+            if (audioPaths == null) throw new ArgumentNullException(nameof(audioPaths));
+            if (string.IsNullOrWhiteSpace(outputDirectory))
+                return ConversionOutcome.Fail(new ConversionMessage("gui.convert.error.invalidOutput"));
+
+            if (framesPerSecond < 1 || framesPerSecond > 120)
+                return ConversionOutcome.Fail(new ConversionMessage("gui.convert.error.invalidFps", framesPerSecond.ToString()));
+
+            try
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+
+                if (!TryReadImageBatch(imagePaths, out var batch, out var errors))
+                    return ConversionOutcome.Fail(errors.ToArray());
+
+                if (!TryReadAudioBatch(audioPaths, out var audio, out var audioErrors))
+                    return ConversionOutcome.Fail(audioErrors.ToArray());
+
+                if (audio!.Count == 0 && audioPaths.Count > 0)
+                    return ConversionOutcome.Fail(new ConversionMessage("gui.convert.error.needAudio"));
+
+                Directory.CreateDirectory(outputDirectory);
+
+                var target = Path.Combine(outputDirectory, Mp4FileName);
+                var overwritten = File.Exists(target);
+
+                if (audio.Count == 0)
+                {
+                    EncodeImagesToMp4(batch!, target, framesPerSecond, quality, cancellationToken);
+                }
+                else
+                {
+                    var tempVideo = Path.Combine(
+                        outputDirectory,
+                        "." + Guid.NewGuid().ToString("N") + ".video.mp4");
+
+                    try
+                    {
+                        EncodeImagesToMp4(batch!, tempVideo, framesPerSecond, quality, cancellationToken);
+                        var composed = Mp4Composer.Compose(
+                            new Mp4ComposeRequest(tempVideo, audio, target, quality, AllowNoAudio: false),
+                            cancellationToken);
+
+                        if (composed.AudioPackets > 0)
+                            batch!.Notes.Add(new ConversionMessage("gui.convert.note.audioAttached"));
+
+                        if (composed.Transcoded && !string.IsNullOrEmpty(composed.Note))
+                            batch!.Notes.Add(new ConversionMessage("gui.convert.note.transcoded", composed.Note));
+                    }
+                    finally
+                    {
+                        TryDelete(tempVideo);
+                    }
+                }
+
+                if (overwritten)
+                    batch!.Notes.Add(new ConversionMessage("gui.convert.note.overwritten", Mp4FileName));
+
+                return ConversionOutcome.Ok(target, new FileInfo(target).Length, 1, batch!.Notes);
+            }
+            catch (OperationCanceledException)
+            {
+                return ConversionOutcome.Fail(new ConversionMessage("gui.convert.error.cancelled"));
+            }
+            catch (Exception ex)
+            {
+                return ConversionOutcome.Fail(ex.Message,
+                    new ConversionMessage("gui.convert.error.failed", ex.Message));
+            }
+        }
+
+        /// <summary>MP4 + 音频 -> &lt;原文件名&gt;-audio.mp4；绝不覆盖输入文件本身。</summary>
+        public static ConversionOutcome Mp4WithAudio(
+            string videoPath,
+            IReadOnlyList<string> audioPaths,
+            string outputDirectory,
+            Mp4EncodeQuality quality,
+            CancellationToken cancellationToken = default)
+        {
+            if (string.IsNullOrWhiteSpace(videoPath))
+                return ConversionOutcome.Fail(new ConversionMessage("gui.convert.error.needVideo"));
+            if (audioPaths == null) throw new ArgumentNullException(nameof(audioPaths));
+            if (string.IsNullOrWhiteSpace(outputDirectory))
+                return ConversionOutcome.Fail(new ConversionMessage("gui.convert.error.invalidOutput"));
+
+            try
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+
+                if (!File.Exists(videoPath))
+                    return ConversionOutcome.Fail(new ConversionMessage("gui.convert.error.missingFile", videoPath));
+
+                if (!string.Equals(Path.GetExtension(videoPath), ".mp4", StringComparison.OrdinalIgnoreCase))
+                    return ConversionOutcome.Fail(new ConversionMessage("gui.convert.error.needMp4", videoPath));
+
+                if (!TryReadAudioBatch(audioPaths, out var audio, out var audioErrors))
+                    return ConversionOutcome.Fail(audioErrors.ToArray());
+
+                if (audio!.Count == 0)
+                    return ConversionOutcome.Fail(new ConversionMessage("gui.convert.error.needAudio"));
+
+                Directory.CreateDirectory(outputDirectory);
+
+                var stem = Path.GetFileNameWithoutExtension(videoPath);
+                var target = Path.Combine(outputDirectory, stem + "-audio.mp4");
+
+                if (string.Equals(Path.GetFullPath(target), Path.GetFullPath(videoPath), StringComparison.OrdinalIgnoreCase))
+                    return ConversionOutcome.Fail(new ConversionMessage("gui.convert.error.overwriteInput", videoPath));
+
+                var overwritten = File.Exists(target);
+                var result = Mp4Composer.Compose(
+                    new Mp4ComposeRequest(videoPath, audio, target, quality, AllowNoAudio: false),
+                    cancellationToken);
+
+                var notes = new List<ConversionMessage>();
+
+                if (overwritten)
+                    notes.Add(new ConversionMessage("gui.convert.note.overwritten", Path.GetFileName(target)));
+
+                if (result.Transcoded && !string.IsNullOrEmpty(result.Note))
+                    notes.Add(new ConversionMessage("gui.convert.note.transcoded", result.Note));
+
+                if (result.AudioPackets > 0)
+                    notes.Add(new ConversionMessage("gui.convert.note.audioAttached"));
+
+                return ConversionOutcome.Ok(target, new FileInfo(target).Length, 1, notes);
+            }
+            catch (OperationCanceledException)
+            {
+                return ConversionOutcome.Fail(new ConversionMessage("gui.convert.error.cancelled"));
+            }
+            catch (Exception ex)
+            {
+                return ConversionOutcome.Fail(ex.Message,
+                    new ConversionMessage("gui.convert.error.failed", ex.Message));
+            }
+        }
+
+        /// <summary>手工选一个导出目录，按 T5 规则递归找视频与音频，输出 &lt;目录名&gt;.mp4。</summary>
+        public static ConversionOutcome ComposeDirectory(
+            string inputDirectory,
+            string outputDirectory,
+            Mp4EncodeQuality quality,
+            CancellationToken cancellationToken = default)
+        {
+            if (string.IsNullOrWhiteSpace(inputDirectory) || !Directory.Exists(inputDirectory))
+                return ConversionOutcome.Fail(new ConversionMessage("gui.convert.error.missingDirectory", inputDirectory ?? string.Empty));
+            if (string.IsNullOrWhiteSpace(outputDirectory))
+                return ConversionOutcome.Fail(new ConversionMessage("gui.convert.error.invalidOutput"));
+
+            try
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                Directory.CreateDirectory(outputDirectory);
+
+                var directoryName = new DirectoryInfo(Path.GetFullPath(inputDirectory)).Name;
+
+                if (string.IsNullOrEmpty(directoryName))
+                    directoryName = "output";
+
+                var fileName = directoryName + ".mp4";
+                var result = Mp4Composition.ComposeFrom(
+                    inputDirectory,
+                    outputDirectory,
+                    fileName,
+                    quality,
+                    cancellationToken);
+
+                if (result.Success)
+                {
+                    var notes = new List<ConversionMessage>();
+
+                    if (!string.IsNullOrEmpty(result.Reason))
+                        notes.Add(new ConversionMessage("gui.convert.note.compose", result.Reason));
+
+                    return ConversionOutcome.Ok(
+                        result.OutputPath,
+                        result.BytesWritten,
+                        1,
+                        notes);
+                }
+
+                return ConversionOutcome.Fail(
+                    result.Reason ?? "MP4 合成未完成。",
+                    new ConversionMessage("gui.convert.error.compose", result.Reason ?? string.Empty));
+            }
+            catch (OperationCanceledException)
+            {
+                return ConversionOutcome.Fail(new ConversionMessage("gui.convert.error.cancelled"));
+            }
+            catch (Exception ex)
+            {
+                return ConversionOutcome.Fail(ex.Message,
+                    new ConversionMessage("gui.convert.error.failed", ex.Message));
+            }
+        }
+
+        private static void EncodeImagesToMp4(
+            ImageBatch batch,
+            string outputPath,
+            int framesPerSecond,
+            Mp4EncodeQuality quality,
+            CancellationToken cancellationToken)
+        {
+            using var encoder = new Mp4Encoder(outputPath, batch.Width, batch.Height, framesPerSecond, quality);
+
+            foreach (var path in batch.Paths)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                var frame = ImageFrameCodec.Decode(path);
+                encoder.EncodeBgra(frame.Rgba, frame.Width, frame.Height, frame.Width * 4, cancellationToken);
+            }
+
+            encoder.Finish(cancellationToken);
+
+            if (encoder.Cropped)
+                batch.Notes.Add(new ConversionMessage(
+                    "gui.convert.note.cropped",
+                    batch.Width + "×" + batch.Height,
+                    encoder.Width + "×" + encoder.Height));
+        }
+
+        private sealed class ImageBatch
+        {
+            public ImageBatch(IReadOnlyList<string> paths, int width, int height)
+            {
+                Paths = paths;
+                Width = width;
+                Height = height;
+            }
+
+            public IReadOnlyList<string> Paths { get; }
+
+            public int Width { get; }
+
+            public int Height { get; }
+
+            public List<ConversionMessage> Notes { get; } = new();
+        }
+
+        private static bool TryReadImageBatch(
+            IReadOnlyList<string> imagePaths,
+            out ImageBatch? batch,
+            out List<ConversionMessage> errors)
+        {
+            batch = null;
+            errors = new List<ConversionMessage>();
+
+            if (imagePaths.Count == 0)
+            {
+                errors.Add(new ConversionMessage("gui.convert.error.noFrames"));
+                return false;
+            }
+
+            var seenNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var infos = new List<ImageFrameInfo>(imagePaths.Count);
+
+            foreach (var path in imagePaths)
+            {
+                if (string.IsNullOrWhiteSpace(path) || !File.Exists(path))
+                {
+                    errors.Add(new ConversionMessage("gui.convert.error.missingFile", path ?? string.Empty));
+                    continue;
+                }
+
+                var name = Path.GetFileName(path);
+
+                if (!seenNames.Add(name))
+                {
+                    errors.Add(new ConversionMessage("gui.convert.error.duplicateName", name));
+                    continue;
+                }
+
+                try
+                {
+                    infos.Add(ImageFrameCodec.Probe(path));
+                }
+                catch (Exception ex)
+                {
+                    errors.Add(new ConversionMessage("gui.convert.error.notImage", path, ex.Message));
+                }
+            }
+
+            if (errors.Count > 0)
+                return false;
+
+            var first = infos[0];
+            var firstPath = imagePaths[0];
+
+            for (var i = 1; i < infos.Count; i++)
+            {
+                var info = infos[i];
+
+                if (info.Width == first.Width && info.Height == first.Height)
+                    continue;
+
+                errors.Add(new ConversionMessage(
+                    "gui.convert.error.sizeMismatch",
+                    imagePaths[i],
+                    info.Width + "×" + info.Height,
+                    firstPath,
+                    first.Width + "×" + first.Height));
+            }
+
+            if (errors.Count > 0)
+                return false;
+
+            batch = new ImageBatch(imagePaths, first.Width, first.Height);
+            return true;
+        }
+
+        private static bool TryReadAudioBatch(
+            IReadOnlyList<string> audioPaths,
+            out List<string> audio,
+            out List<ConversionMessage> errors)
+        {
+            audio = new List<string>(audioPaths.Count);
+            errors = new List<ConversionMessage>();
+            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+            foreach (var path in audioPaths)
+            {
+                if (string.IsNullOrWhiteSpace(path) || !File.Exists(path))
+                {
+                    errors.Add(new ConversionMessage("gui.convert.error.missingFile", path ?? string.Empty));
+                    continue;
+                }
+
+                var extension = Path.GetExtension(path);
+
+                if (!string.Equals(extension, ".ogg", StringComparison.OrdinalIgnoreCase) &&
+                    !string.Equals(extension, ".mp3", StringComparison.OrdinalIgnoreCase))
+                {
+                    errors.Add(new ConversionMessage("gui.convert.error.notAudio", path));
+                    continue;
+                }
+
+                if (!seen.Add(Path.GetFileName(path)))
+                {
+                    errors.Add(new ConversionMessage("gui.convert.error.duplicateName", Path.GetFileName(path)));
+                    continue;
+                }
+
+                audio.Add(path);
+            }
+
+            return errors.Count == 0;
+        }
+
+        private static void TryDelete(string path)
+        {
+            try
+            {
+                if (File.Exists(path))
+                    File.Delete(path);
+            }
+            catch (IOException)
+            {
+            }
+        }
+    }
+}

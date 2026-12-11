@@ -239,3 +239,17 @@
 - **理由**：取消是用户最需要「立刻有确定结果」的路径，靠 worker 排空 channel 在订阅者或 worker 异常时必然留下永远不完成的 `TaskCompletionSource`；显式登记与结算把「谁负责完成这个 job」变成队列的硬契约。订阅者是外部代码（GUI/CLI/测试），它抛异常不应该能杀死 worker。条目并行只在单包内提升 CPU 利用率，必须同时限制在途字节，否则并发解多个大 TEX 会把内存打爆。
 - **影响**：`ExportQueue` 增加 `_pending` 注册表、`SettleUnprocessed`/`CompleteItem` 与条目并行路径；`ExportOptions` 新增两个字段并在 `Validate` 中拒绝 `EntryConcurrency < 1`；`AppSettings` 新增 `entryConcurrency`（`settings.json` 版本升到 4，读取兼容旧版）；GUI 新增「条目并行」控件并先批量入队。取消后排队项现在一定出现在结果与 `summary.Canceled` 中。
 - **状态**：已定（v3.1.0 / T6）。验证：Shared 255/255（含 2 核自适应条目并发与 1 KiB 在途字节预算用例）；全解决方案 379 项通过（Tests 43 / Shared 255 / Cli 32 / Gui 35 / Muxing 14），Release Rebuild 0 error / 5 个既有 xUnit1051 警告。
+
+## ADR-035 转换模式：独立输入序列与复用导出/编码内核
+
+- **决策**：
+  1. 转换模式**完全独立**于 pkg：不读包、不依赖解包结果、不需要先解包；输入是用户拖入或添加的 PNG/JPG 序列、MP4、OGG/MP3，顺序就是帧顺序（可拖拽排序，界面显示序号），允许任意目录。
+  2. 五个动作并列：PNG 序列→JPG（`0001.jpg` 起，质量 90）、→GIF（`source.gif`，帧延时 20–500 ms，默认 100）、→MP4（`source.mp4`，帧率默认 30、范围 1–120，可选 OGG/MP3 音轨）；MP4+音频→有声 MP4（`<原文件名>-audio.mp4`，必须给音频）；手动选一个导出目录→目录合成 MP4（`<目录名>.mp4`，T5 查找规则）。
+  3. GIF 与 MP4 每批只产一个文件；同名输出覆盖并记 note，跨批允许。MP4→有声的输出不得等于输入文件，即使输出目录与输入同目录也必须靠 `-audio` 后缀区分。
+  4. 转换内核放在 `RePKG.Shared.Conversion.ConversionEngine`；图像探测/解码与 JPEG/GIF 写在 `RePKG.Application.Texture.Gif.ImageFrameCodec`。PNG→MP4 复用 T5 的 `Mp4Encoder`（MPEG-4 Part 2、YUV420P、GOP 60、无 B 帧、奇数裁偶、`.partial` 后改名），音轨重建与 MP4→有声复用 `Mp4Composer`，目录合成复用 `Mp4Composition.ComposeFrom`。
+  5. 质量三档映射到 `Mp4EncodeQuality.High/Medium/Low`（qscale 2/5/8 + 8/4/2 Mbps），默认中；GIF 复用 `GifWriter` + `ColorQuantizer`，直接吃 PNG 解码出的 RGBA。
+  6. 错误必须具体到文件：尺寸不一致指出是哪两个文件及各自尺寸，0 帧、非图片、文件名重复、缺音频、输出会覆盖输入分别给出独立错误键，不静默按第一帧缩放；所有失败收敛为界面错误区，不抛栈。
+  7. 转换设置持久化到 `settings.json`（`conversionQuality`、`conversionFrameRate`、`conversionGifDelayMilliseconds`、`conversionOutputDirectory`），版本升到 5，旧版缺键回默认。
+- **理由**：用户手上的 PNG 序列、MP4、音频往往来自解包之后的手工整理，如果转换必须先加载 pkg，就把「转换」错误地绑在「解包」上。把查找/编码收敛到内核，避免 T8 再写第三套 MP4 编码；GIF/MP4 每批一个文件是因为容器本身只表达一条时间线，多文件会让命名与顺序失去意义。MP4→有声不覆盖输入是数据安全底线。
+- **影响**：新增 `ConversionEngine`、`ImageFrameCodec`、`GifSequenceWriter`、`ConvertModeViewModel`/`ConvertItemViewModel` 与转换页；`IDialogService` 增加通用 `PickFilesAsync`；`Mp4Composition` 增加可指定输出目录/文件名的 `ComposeFrom`；`AppSettings` 升到版本 5。CLI 不新增转换子命令，转换仍是 GUI 能力。
+- **状态**：已定（v3.1.0 / T8）。验证：Shared 269/269（含 12 项转换内核测试与 4 项原生 MP4 集成）、Gui 38/38（含转换列表/错误/PNG→JPG）；全解决方案 396 项通过（Tests 43 / Shared 269 / Cli 32 / Gui 38 / Muxing 14），Release Rebuild 0 error / 5 个既有 xUnit1051 警告。

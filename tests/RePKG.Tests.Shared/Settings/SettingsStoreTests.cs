@@ -139,6 +139,46 @@ namespace RePKG.Tests.Shared.Settings
         }
 
         [Fact]
+        public void SaveThenLoad_RoundTripsConversionSettings()
+        {
+            var store = new SettingsStore(SettingsPath);
+
+            store.Save(new AppSettings
+            {
+                ConversionQuality = 2,
+                ConversionFrameRate = 24,
+                ConversionGifDelayMilliseconds = 160,
+                ConversionOutputDirectory = @"D:\out"
+            });
+
+            var loaded = new SettingsStore(SettingsPath).Load();
+
+            Assert.Equal(2, loaded.ConversionQuality);
+            Assert.Equal(24, loaded.ConversionFrameRate);
+            Assert.Equal(160, loaded.ConversionGifDelayMilliseconds);
+            Assert.Equal(@"D:\out", loaded.ConversionOutputDirectory);
+        }
+
+        [Fact]
+        public void ConversionSettings_AreClamped()
+        {
+            var store = new SettingsStore(SettingsPath);
+
+            store.Save(new AppSettings
+            {
+                ConversionQuality = 9,
+                ConversionFrameRate = 999,
+                ConversionGifDelayMilliseconds = 1
+            });
+
+            var loaded = store.Load();
+
+            Assert.Equal(2, loaded.ConversionQuality);
+            Assert.Equal(120, loaded.ConversionFrameRate);
+            Assert.Equal(20, loaded.ConversionGifDelayMilliseconds);
+        }
+
+        [Fact]
         public void Load_LegacyVersionTwoWithoutPreviewKey_FallsBackToDefault()
         {
             File.WriteAllText(

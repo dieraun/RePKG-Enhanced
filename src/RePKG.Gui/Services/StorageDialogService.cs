@@ -54,6 +54,31 @@ namespace RePKG.Gui.Services
             return result;
         }
 
+        public async Task<IReadOnlyList<string>> PickFilesAsync(string title, IReadOnlyList<string> patterns, bool allowMultiple = true)
+        {
+            var files = await _owner.StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
+            {
+                Title = title,
+                AllowMultiple = allowMultiple,
+                FileTypeFilter = new[]
+                {
+                    new FilePickerFileType(title) { Patterns = patterns }
+                }
+            }).ConfigureAwait(true);
+
+            var result = new List<string>(files.Count);
+
+            foreach (var file in files)
+            {
+                var path = file.TryGetLocalPath();
+
+                if (!string.IsNullOrEmpty(path))
+                    result.Add(path);
+            }
+
+            return result;
+        }
+
         public async Task<string?> PickFolderAsync(string title)
         {
             var folders = await _owner.StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions

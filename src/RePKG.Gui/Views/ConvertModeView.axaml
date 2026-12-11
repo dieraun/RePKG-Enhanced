@@ -5,8 +5,132 @@
              x:DataType="vm:ConvertModeViewModel"
              x:CompileBindings="True">
 
-  <Border BorderThickness="1" BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}"
-          CornerRadius="6" Padding="16">
-    <TextBlock Text="{DynamicResource gui.tab.convert}" FontWeight="SemiBold" />
-  </Border>
+  <Grid RowDefinitions="*,Auto,Auto" RowSpacing="8">
+
+    <Grid Grid.Row="0" ColumnDefinitions="*,4,340">
+      <Border Grid.Column="0" BorderThickness="1"
+              BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}"
+              CornerRadius="6" Padding="8">
+        <DockPanel>
+          <WrapPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="0,0,0,6">
+            <Button Content="{DynamicResource gui.convert.addImages}" Command="{CompiledBinding AddImagesCommand}" Margin="0,0,6,4" />
+            <Button Content="{DynamicResource gui.convert.addVideo}" Command="{CompiledBinding AddVideoCommand}" Margin="0,0,6,4" />
+            <Button Content="{DynamicResource gui.convert.addAudio}" Command="{CompiledBinding AddAudioCommand}" Margin="0,0,12,4" />
+            <Button Content="{DynamicResource gui.convert.remove}" Command="{CompiledBinding RemoveSelectedCommand}" Margin="0,0,6,4" />
+            <Button Content="{DynamicResource gui.convert.moveUp}" Command="{CompiledBinding MoveSelectedUpCommand}" Margin="0,0,6,4" />
+            <Button Content="{DynamicResource gui.convert.moveDown}" Command="{CompiledBinding MoveSelectedDownCommand}" Margin="0,0,12,4" />
+            <Button Content="{DynamicResource gui.convert.clear}" Command="{CompiledBinding ClearCommand}" Margin="0,0,0,4" />
+          </WrapPanel>
+
+          <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto" Margin="0,0,0,4">
+            <TextBlock Grid.Column="0" Text="{DynamicResource gui.convert.orderHint}"
+                       FontSize="11" Opacity="0.7" TextWrapping="Wrap" VerticalAlignment="Center" />
+            <TextBlock Grid.Column="1" Text="{CompiledBinding ItemCountText}"
+                       FontSize="11" Opacity="0.7" VerticalAlignment="Center" Margin="12,0,0,0" />
+          </Grid>
+
+          <ListBox x:Name="ItemsList" ItemsSource="{CompiledBinding Items}"
+                   SelectedItem="{CompiledBinding SelectedItem, Mode=TwoWay}"
+                   SelectionMode="Single"
+                   DragDrop.AllowDrop="True"
+                   DragDrop.DragOver="OnItemDragOver" DragDrop.Drop="OnItemDrop"
+                   PointerPressed="OnItemPointerPressed"
+                   PointerMoved="OnItemPointerMoved"
+                   PointerReleased="OnItemPointerReleased"
+                   Background="Transparent">
+            <ListBox.ItemTemplate>
+              <DataTemplate x:DataType="vm:ConvertItemViewModel">
+                <Border Padding="6,4" CornerRadius="4"
+                        Background="{DynamicResource SystemControlBackgroundChromeMediumLowBrush}"
+                        ToolTip.Tip="{CompiledBinding Path}" Margin="0,1">
+                  <Grid ColumnDefinitions="32,*,Auto">
+                    <TextBlock Grid.Column="0" Text="{CompiledBinding Index}" FontWeight="SemiBold"
+                               VerticalAlignment="Center" />
+                    <StackPanel Grid.Column="1" Spacing="1">
+                      <TextBlock Text="{CompiledBinding FileName}" TextTrimming="CharacterEllipsis" />
+                      <TextBlock Text="{CompiledBinding KindText}" FontSize="11" Opacity="0.65" />
+                    </StackPanel>
+                    <TextBlock Grid.Column="2" Text="{DynamicResource gui.convert.dragHandle}"
+                               Opacity="0.45" VerticalAlignment="Center" Margin="8,0,0,0" />
+                  </Grid>
+                </Border>
+              </DataTemplate>
+            </ListBox.ItemTemplate>
+          </ListBox>
+        </DockPanel>
+      </Border>
+
+      <GridSplitter Grid.Column="1" ResizeDirection="Columns" Background="Transparent" />
+
+      <Border Grid.Column="2" BorderThickness="1"
+              BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}"
+              CornerRadius="6" Padding="10">
+        <ScrollViewer>
+          <StackPanel Spacing="6">
+            <TextBlock Text="{DynamicResource gui.convert.options}" FontWeight="SemiBold" />
+
+            <TextBlock Text="{DynamicResource gui.convert.output}" Margin="0,4,0,0" />
+            <Grid ColumnDefinitions="*,Auto">
+              <TextBox Grid.Column="0" Text="{CompiledBinding OutputDirectory}" Margin="0,0,6,0" />
+              <Button Grid.Column="1" Content="{DynamicResource gui.browse}"
+                      Command="{CompiledBinding ChooseOutputCommand}" />
+            </Grid>
+            <Button Content="{DynamicResource gui.open}" Command="{CompiledBinding OpenOutputCommand}"
+                    HorizontalAlignment="Left" />
+
+            <TextBlock Text="{DynamicResource gui.convert.quality}" Margin="0,6,0,0" />
+            <ComboBox SelectedIndex="{CompiledBinding QualityIndex, Mode=TwoWay}" HorizontalAlignment="Stretch">
+              <ComboBoxItem Content="{DynamicResource gui.convert.quality.high}" />
+              <ComboBoxItem Content="{DynamicResource gui.convert.quality.medium}" />
+              <ComboBoxItem Content="{DynamicResource gui.convert.quality.low}" />
+            </ComboBox>
+
+            <TextBlock Text="{DynamicResource gui.convert.frameRate}" Margin="0,6,0,0" />
+            <NumericUpDown Value="{CompiledBinding FrameRate}" Minimum="1" Maximum="120"
+                           Increment="1" FormatString="0" HorizontalAlignment="Stretch" />
+
+            <TextBlock Text="{DynamicResource gui.convert.gifDelay}" Margin="0,6,0,0" />
+            <NumericUpDown Value="{CompiledBinding GifDelay}" Minimum="20" Maximum="500"
+                           Increment="10" FormatString="0" HorizontalAlignment="Stretch" />
+
+            <Separator Margin="0,8" />
+
+            <Button Content="{DynamicResource gui.convert.action.jpg}"
+                    Command="{CompiledBinding ImagesToJpegCommand}" HorizontalAlignment="Stretch" />
+            <Button Content="{DynamicResource gui.convert.action.gif}"
+                    Command="{CompiledBinding ImagesToGifCommand}" HorizontalAlignment="Stretch" />
+            <Button Content="{DynamicResource gui.convert.action.mp4}"
+                    Command="{CompiledBinding ImagesToMp4Command}" HorizontalAlignment="Stretch" />
+            <Button Content="{DynamicResource gui.convert.action.mp4Audio}"
+                    Command="{CompiledBinding Mp4WithAudioCommand}" HorizontalAlignment="Stretch" />
+            <Button Content="{DynamicResource gui.convert.action.compose}"
+                    Command="{CompiledBinding ComposeDirectoryCommand}" HorizontalAlignment="Stretch" />
+
+            <TextBlock Text="{DynamicResource gui.convert.hint}" FontSize="11" Opacity="0.65"
+                       TextWrapping="Wrap" Margin="0,6,0,0" />
+          </StackPanel>
+        </ScrollViewer>
+      </Border>
+    </Grid>
+
+    <Border Grid.Row="1" Padding="8" CornerRadius="6"
+            Background="{DynamicResource SystemControlBackgroundChromeMediumLowBrush}">
+      <StackPanel Spacing="4">
+        <ProgressBar IsIndeterminate="{CompiledBinding IsBusy}" IsVisible="{CompiledBinding IsBusy}"
+                     Height="6" />
+        <TextBlock Text="{CompiledBinding StatusText}" TextWrapping="Wrap" />
+        <TextBlock Text="{CompiledBinding ResultText}" IsVisible="{CompiledBinding HasResult}"
+                   TextWrapping="Wrap" FontSize="11" Opacity="0.75" />
+      </StackPanel>
+    </Border>
+
+    <Border Grid.Row="2" Padding="8" CornerRadius="6"
+            Background="{DynamicResource SystemControlBackgroundChromeMediumLowBrush}"
+            IsVisible="{CompiledBinding HasIssues}">
+      <StackPanel Spacing="4">
+        <TextBlock Text="{DynamicResource gui.convert.errors}" FontWeight="SemiBold" />
+        <ListBox ItemsSource="{CompiledBinding Issues}" MaxHeight="140" />
+      </StackPanel>
+    </Border>
+  </Grid>
 </UserControl>

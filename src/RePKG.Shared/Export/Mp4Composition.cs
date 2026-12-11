@@ -174,12 +174,24 @@ namespace RePKG.Shared.Export
         {
             if (packagePath == null) throw new ArgumentNullException(nameof(packagePath));
 
-            return Compose(outputDirectory, Path.GetFileName(packagePath) + ".mp4", cancellationToken);
+            return ComposeFrom(
+                outputDirectory,
+                outputDirectory,
+                Path.GetFileName(packagePath) + ".mp4",
+                Mp4EncodeQuality.Medium,
+                cancellationToken);
         }
 
         /// <summary>GUI 目录合成：输出名为 &lt;目录名&gt;.mp4。</summary>
         public static Mp4CompositionResult ComposeDirectory(
             string outputDirectory,
+            CancellationToken cancellationToken = default)
+            => ComposeDirectory(outputDirectory, Mp4EncodeQuality.Medium, cancellationToken);
+
+        /// <summary>GUI 目录合成：输出名为 &lt;目录名&gt;.mp4，可指定质量档。</summary>
+        public static Mp4CompositionResult ComposeDirectory(
+            string outputDirectory,
+            Mp4EncodeQuality quality,
             CancellationToken cancellationToken = default)
         {
             if (outputDirectory == null) throw new ArgumentNullException(nameof(outputDirectory));
@@ -189,17 +201,32 @@ namespace RePKG.Shared.Export
             if (string.IsNullOrWhiteSpace(name))
                 name = "output";
 
-            return Compose(outputDirectory, name + ".mp4", cancellationToken);
+            return ComposeFrom(outputDirectory, outputDirectory, name + ".mp4", quality, cancellationToken);
         }
 
         /// <summary>
-        /// 合成内核：只接收目录与输出文件名。GUI 与 CLI 必须走这里，不得各自实现查找/合成。
+        /// 兼容入口：在输出目录内查找素材并把结果写回同一目录。
+        /// 新代码应使用 <see cref="ComposeFrom"/>，它允许输出到独立目录。
         /// </summary>
         public static Mp4CompositionResult Compose(
             string outputDirectory,
             string outputFileName,
             CancellationToken cancellationToken = default)
+            => ComposeFrom(outputDirectory, outputDirectory, outputFileName, Mp4EncodeQuality.Medium, cancellationToken);
+
+        /// <summary>
+        /// 合成内核：在 <paramref name="sourceDirectory"/> 查找素材，把结果写到
+        /// <paramref name="outputDirectory"/>/<paramref name="outputFileName"/>。
+        /// GUI、CLI 与转换模式必须走这里，不得各自实现查找/合成。
+        /// </summary>
+        public static Mp4CompositionResult ComposeFrom(
+            string sourceDirectory,
+            string outputDirectory,
+            string outputFileName,
+            Mp4EncodeQuality quality = Mp4EncodeQuality.Medium,
+            CancellationToken cancellationToken = default)
         {
+            if (sourceDirectory == null) throw new ArgumentNullException(nameof(sourceDirectory));
             if (outputDirectory == null) throw new ArgumentNullException(nameof(outputDirectory));
             if (outputFileName == null) throw new ArgumentNullException(nameof(outputFileName));
 
@@ -212,14 +239,15 @@ namespace RePKG.Shared.Export
                     return Mp4CompositionResult.Fail("输出文件名无效：" + outputFileName);
                 }
 
-                if (!Directory.Exists(outputDirectory))
+                if (!Directory.Exists(sourceDirectory))
                     return Mp4CompositionResult.Skip("导出目录不存在。");
 
-                var root = Path.GetFullPath(outputDirectory);
-                var outputPath = Path.Combine(root, outputFileName);
+                var root = Path.GetFullPath(sourceDirectory);
+                var targetRoot = Path.GetFullPath(outputDirectory);
+                var outputPath = Path.Combine(targetRoot, outputFileName);
                 var files = EnumerateFiles(root);
 
-                var video = SelectVideo(files, root, outputFileName);
+                var video = SelectVideo(files, root, outputPath);
 
                 if (video.Ambiguous.Count > 0)
                 {
@@ -239,7 +267,7 @@ namespace RePKG.Shared.Export
                 var outputExisted = File.Exists(outputPath);
 
                 var result = Mp4Composer.Compose(
-                    new Mp4ComposeRequest(video.Selected, audio, outputPath, AllowNoAudio: true),
+                    new Mp4ComposeRequest(video.Selected, audio, outputPath, quality, AllowNoAudio: true),
                     cancellationToken);
 
                 var note = result.Note;
@@ -310,17 +338,17 @@ namespace RePKG.Shared.Export
         private static (string? Selected, IReadOnlyList<string> Ambiguous) SelectVideo(
             List<string> files,
             string root,
-            string outputFileName)
+            string outputPath)
         {
             var candidates = files
                 .Where(path => string.Equals(Path.GetExtension(path), VideoExtension, StringComparison.OrdinalIgnoreCase))
-                .Where(path => !string.Equals(Path.GetFullPath(path), Path.GetFullPath(Path.Combine(root, outputFileName)), StringComparison.OrdinalIgnoreCase))
+                .Where(path => !string.Equals(Path.GetFullPath(path), outputPath, StringComparison.OrdinalIgnoreCase))
                 .ToList();
 
             if (candidates.Count == 0)
                 return (null, Array.Empty<string>());
 
-            var outputStem = Path.GetFileNameWithoutExtension(outputFileName);
+            var outputStem = Path.GetFileNameWithoutExtension(outputPath);
             var trimmedStem = Path.GetFileNameWithoutExtension(outputStem);
             var hasTrimmedStem = !string.Equals(trimmedStem, outputStem, StringComparison.OrdinalIgnoreCase);
 

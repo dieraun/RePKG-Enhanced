@@ -36,6 +36,9 @@ namespace RePKG.Tests.Gui
             public Task<IReadOnlyList<string>> PickPackagesAsync() =>
                 Task.FromResult<IReadOnlyList<string>>(Array.Empty<string>());
 
+            public Task<IReadOnlyList<string>> PickFilesAsync(string title, IReadOnlyList<string> patterns, bool allowMultiple = true) =>
+                Task.FromResult<IReadOnlyList<string>>(Array.Empty<string>());
+
             public Task<string?> PickFolderAsync(string title) => Task.FromResult<string?>(null);
 
             public void RevealInFileManager(string path)

@@ -41,6 +41,18 @@ public sealed class AppSettings
     /// <summary>PNG zlib 等级（1 快 / 6 / 9 小）。</summary>
     public int PngCompressionLevel { get; set; } = 1;
 
+    /// <summary>转换模式质量：0 高 / 1 中 / 2 低（默认中）。</summary>
+    public int ConversionQuality { get; set; } = 1;
+
+    /// <summary>转换模式帧率（默认 30）。</summary>
+    public int ConversionFrameRate { get; set; } = 30;
+
+    /// <summary>转换模式 GIF 帧延时（毫秒，20-500，默认 100）。</summary>
+    public int ConversionGifDelayMilliseconds { get; set; } = 100;
+
+    /// <summary>转换模式上次使用的输出目录（空表示未选）。</summary>
+    public string ConversionOutputDirectory { get; set; } = string.Empty;
+
     /// <summary>快速模式：关闭预览与逐条进度，只保留总进度与吞吐。</summary>
     public bool FastMode { get; set; }
 
@@ -73,6 +85,10 @@ public sealed class AppSettings
             EntryConcurrency = EntryConcurrency,
             CopyBufferMegabytes = CopyBufferMegabytes,
             PngCompressionLevel = PngCompressionLevel,
+            ConversionQuality = ConversionQuality,
+            ConversionFrameRate = ConversionFrameRate,
+            ConversionGifDelayMilliseconds = ConversionGifDelayMilliseconds,
+            ConversionOutputDirectory = ConversionOutputDirectory,
             FastMode = FastMode,
             ComposeMp4 = ComposeMp4,
             PackagePaneWidth = PackagePaneWidth,
@@ -95,6 +111,10 @@ public sealed class AppSettings
         EntryConcurrency = Math.Clamp(EntryConcurrency, 1, 4);
         CopyBufferMegabytes = CopyBufferMegabytes is 1 or 4 or 8 ? CopyBufferMegabytes : 1;
         PngCompressionLevel = PngCompressionLevel is 1 or 6 or 9 ? PngCompressionLevel : 1;
+        ConversionQuality = Math.Clamp(ConversionQuality, 0, 2);
+        ConversionFrameRate = Math.Clamp(ConversionFrameRate, 1, 120);
+        ConversionGifDelayMilliseconds = Math.Clamp(ConversionGifDelayMilliseconds, 20, 500);
+        ConversionOutputDirectory ??= string.Empty;
         PackagePaneWidth = Math.Clamp(PackagePaneWidth, 160, 2000);
         EntryPaneWidth = Math.Clamp(EntryPaneWidth, 240, 4000);
         PreviewPaneWidth = Math.Clamp(PreviewPaneWidth, 200, 2000);
@@ -119,7 +139,7 @@ public sealed class SettingsStore
     public const string FileName = "settings.json";
 
     /// <summary>当前写出的设置版本（读取兼容更早的版本）。</summary>
-    public const int CurrentVersion = 4;
+    public const int CurrentVersion = 5;
 
     /// <summary>默认设置目录（<c>%APPDATA%RePKG-Enhanced</c>）。</summary>
     public static string DefaultDirectory
@@ -187,6 +207,12 @@ public sealed class SettingsStore
             settings.EntryConcurrency = ReadInt(root, "entryConcurrency", settings.EntryConcurrency);
             settings.CopyBufferMegabytes = ReadInt(root, "copyBufferMegabytes", settings.CopyBufferMegabytes);
             settings.PngCompressionLevel = ReadInt(root, "pngCompressionLevel", settings.PngCompressionLevel);
+            settings.ConversionQuality = ReadInt(root, "conversionQuality", settings.ConversionQuality);
+            settings.ConversionFrameRate = ReadInt(root, "conversionFrameRate", settings.ConversionFrameRate);
+            settings.ConversionGifDelayMilliseconds = ReadInt(root, "conversionGifDelayMilliseconds", settings.ConversionGifDelayMilliseconds);
+
+            if (root.TryGetProperty("conversionOutputDirectory", out var conversionOutput) && conversionOutput.ValueKind == JsonValueKind.String)
+                settings.ConversionOutputDirectory = conversionOutput.GetString() ?? string.Empty;
             settings.FastMode = ReadBool(root, "fastMode", settings.FastMode);
             settings.ComposeMp4 = ReadBool(root, "composeMp4", settings.ComposeMp4);
             settings.PackagePaneWidth = ReadDouble(root, "packagePaneWidth", settings.PackagePaneWidth);
@@ -254,6 +280,10 @@ public sealed class SettingsStore
                 writer.WriteNumber("entryConcurrency", normalized.EntryConcurrency);
                 writer.WriteNumber("copyBufferMegabytes", normalized.CopyBufferMegabytes);
                 writer.WriteNumber("pngCompressionLevel", normalized.PngCompressionLevel);
+                writer.WriteNumber("conversionQuality", normalized.ConversionQuality);
+                writer.WriteNumber("conversionFrameRate", normalized.ConversionFrameRate);
+                writer.WriteNumber("conversionGifDelayMilliseconds", normalized.ConversionGifDelayMilliseconds);
+                writer.WriteString("conversionOutputDirectory", normalized.ConversionOutputDirectory);
                 writer.WriteBoolean("fastMode", normalized.FastMode);
                 writer.WriteBoolean("composeMp4", normalized.ComposeMp4);
                 writer.WriteNumber("packagePaneWidth", normalized.PackagePaneWidth);
