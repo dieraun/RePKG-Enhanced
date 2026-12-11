@@ -215,3 +215,15 @@
 - **理由**：预览是「点一下看内容」，不能因为一个 283 MB 的 DXT/LZ4 条目把进程撑爆；先探测再只解一级，既避免「先抛上限异常再重开流重试」，也避免把用不到的 mipmap 全解出来。512 MB 是单帧 RGBA + Skia 位图 + PNG 编码缓冲的安全上限。文件树把 `materials/` 与 `sounds/` 置顶，是因为这两个目录占了实际使用的绝大多数；不伪造空目录是为了让「包里到底有什么」保持诚实。媒体预览只解首帧/波形，能满足「确认这是什么」而不引入播放器依赖。
 - **影响**：`ITexMipmap` 增加 `StoredByteCount`；`TexReader.Create` 增加 `mipmapLevel` 与 `readMipmapBytes` 参数；`GifFrameEnumerator`/`TexImageWriteOptions` 增加 `MaxGifFrames`；新增 `RePKG.Muxing.MediaPreview`。预览上限与解包上限仍是两个独立设置，互不覆盖。
 - **状态**：已定（v3.1.0 / T4）。
+
+## ADR-033 合成输入扩展：目录解耦、mp3/无声、白名单直通与转码
+
+- **决策**：
+  1. `Mp4Composition.Compose(outputDirectory, outputFileName)` 是 GUI/CLI **唯一内核**；`TryCompose` 保持 CLI 契约输出 `<包文件名>.mp4`，`ComposeDirectory` 供 GUI 目录合成输出 `<目录名>.mp4`。内核不猜来源，只接收目录与输出名。
+  2. 查找不再要求固定目录：递归整个导出目录。视频优先 `materials/`，其次与输出名同 stem（`scene.pkg.mp4` 同时接受 `scene.pkg` 与 `scene`），再按相对路径短→Ordinal；仍有多个同优先级候选才 Skip，并把候选列进 `Reason`。音频优先 `sounds/`，否则全目录；接受 `.ogg` 与 `.mp3`。
+  3. 允许无音频：`AllowNoAudio=true`，输出复核视频 1 / 音频 0 或 1；短音频补静音，长音频按视频时长 + 0.1s 容差裁剪。
+  4. 视频白名单 H.264 与 MPEG-4 Part 2 参数直通；其它编码先 `avcodec_find_decoder`，缺失报「该源编码不支持转码」，可解码则 `Mp4Transcoder` 重编码 MPEG-4 Part 2（YUV420P、GOP60、无 B 帧、奇数裁偶、qscale 2/5/8 + 8/4/2 Mbps），结果 `Transcoded=true`、`Note` 标注「已转码，画质有损」。
+  5. CLI 在汇总行后打印首条非成功原因与首条说明；`--json` 不变。GUI 目录合成复用同一内核（T8 接入）。
+- **理由**：真实导出目录并不总是 `materials/` + `sounds/`；写死「顶层唯一 mp4」会让合法包整包跳过。把视频/音频查找收敛到内核，才能保证 GUI 与 CLI 不会各长一套。H.264 直通保画质、零转码；MPEG-4 兼容老素材；其它编码转码比静默跳过更符合用户预期，但必须有损标注。mp3 与无声都是实际存在的包形态，跳过它们没有收益。
+- **影响**：旧「顶层唯一 mp4 + ogg」判定与其测试全部改写；新增 `Mp4Encoder`/`Mp4Transcoder`，T8 的 PNG→MP4 / MP4→有声直接复用；`Mp4CompositionResult` 增来源与 `Note`；音频扩展名扩到 `.ogg`/`.mp3`；转码是 CPU 密集操作，失败收敛为 `Failed`，不影响导出退出码；缺 `av*.dll` 仍整批 `Skipped`。HEVC 样本加入 `tests/RePKG.TestSupport/Fixtures/sample-hevc.mp4`。
+- **状态**：已定（v3.1.0 / T5）。验证：Muxing 14/14（H.264 直通、AAC、无声、HEVC 转码、MPEG4 编码/转码、媒体预览），Shared 合成判定 8/8，CLI 合成集成 3/3。

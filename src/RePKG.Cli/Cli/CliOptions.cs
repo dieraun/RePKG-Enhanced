@@ -73,7 +73,7 @@ namespace RePKG.Cli
         /// <summary>快速模式：等价于 --no-tex-convert + 不逐条进度 + FastMode（<c>--fast</c>）。</summary>
         public bool Fast { get; set; }
 
-        /// <summary>导出后把包内唯一顶层 MP4 与 sounds 下的 ogg 混成 MP4（<c>--compose-mp4</c>）。</summary>
+        /// <summary>导出后把包内视频（materials 优先，递归兜底）与 ogg/mp3 混成 MP4（<c>--compose-mp4</c>）。</summary>
         public bool ComposeMp4 { get; set; }
 
         public bool Verbose { get; set; }

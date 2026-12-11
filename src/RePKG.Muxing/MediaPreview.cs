@@ -55,7 +55,8 @@ namespace RePKG.Muxing
             {
                 try
                 {
-                    return LoadCore(stream, extension, cancellationToken);
+                    var result = LoadCore(stream, extension, cancellationToken);
+                    return result;
                 }
                 catch (OperationCanceledException)
                 {
@@ -590,11 +591,16 @@ namespace RePKG.Muxing
 
         private sealed unsafe class StreamIo : IDisposable
         {
+            // 必须保留委托实例：FFmpeg.AutoGen 的隐式转换只保存函数指针，
+            // 委托一旦被 GC 回收，原生侧再调用就是野指针（VSTest 下表现为进程 FailFast）。
+            private static readonly avio_alloc_context_read_packet ReadPacketDelegate = ReadPacket;
+            private static readonly avio_alloc_context_seek SeekDelegate = Seek;
+
             private static readonly avio_alloc_context_read_packet_func ReadCallback =
-                (avio_alloc_context_read_packet_func)new avio_alloc_context_read_packet(ReadPacket);
+                (avio_alloc_context_read_packet_func)ReadPacketDelegate;
 
             private static readonly avio_alloc_context_seek_func SeekCallback =
-                (avio_alloc_context_seek_func)new avio_alloc_context_seek(Seek);
+                (avio_alloc_context_seek_func)SeekDelegate;
 
             private readonly Stream _stream;
             private readonly GCHandle _handle;

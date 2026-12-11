@@ -286,7 +286,7 @@ RePKG.Tests.Gui      15 passed
 7. **`gh release` 依赖 `GITHUB_TOKEN` 的 `contents: write`**：仓库当前默认 token 权限可用；若组织策略收紧，需要改用 PAT。
 8. **tag 与 main 的偏移已收敛**：`v1.0.0` 指向 `c33a9a2`，即当时的 main HEAD；之后只有纯文档提交。后续打 tag 时建议仍先确认 main 上的版本号（`Directory.Build.props` 的 `Version` 与 `Cli/HelpText.Version` 两处）已对齐。
 
-9. **MP4 合成要求 5 个 libav DLL 与 exe 同目录**（`avcodec-63` / `avformat-63` / `avutil-61` / `swresample-7` / `swscale-10`）：缺失时 `--compose-mp4` /「导出后合成 MP4」降级为跳过，导出、TEX 转换等其余功能不受影响。
+9. **MP4 合成要求 5 个 libav DLL 与 exe 同目录**（`avcodec-63` / `avformat-63` / `avutil-61` / `swresample-7` / `swscale-10`）：缺失时 `--compose-mp4` / GUI 目录合成降级为跳过，导出、TEX 转换等其余功能不受影响。合成输入不再要求固定目录：`materials/` 优先并递归兜底，音频接受 `.ogg`/`.mp3`，无音频输出无声 MP4；非 H.264/MPEG-4 源会转码为 MPEG-4 Part 2（有损，日志/界面标注）。
 
 ## 5.3 正式版 CI 运行结果（v2.0.0）
 

@@ -55,18 +55,45 @@ namespace RePKG.Tests.Shared.Export
             var result = Mp4Composition.TryCompose(Path.Combine(_root, "wallpaper.pkg"), _root);
 
             Assert.Equal(Mp4CompositionStatus.Skipped, result.Status);
-            Assert.Contains("2", result.Reason);
+            Assert.Contains("多个", result.Reason);
+            Assert.Contains("a.mp4", result.Reason);
+            Assert.Contains("b.mp4", result.Reason);
         }
 
         [Fact]
-        public void TryCompose_WithVideoButNoSounds_Skips()
+        public void TryCompose_WithoutAudio_DoesNotSkipForMissingAudio()
         {
             File.WriteAllBytes(Path.Combine(_root, "a.mp4"), Array.Empty<byte>());
 
             var result = Mp4Composition.TryCompose(Path.Combine(_root, "wallpaper.pkg"), _root);
 
-            Assert.Equal(Mp4CompositionStatus.Skipped, result.Status);
-            Assert.Contains("ogg", result.Reason);
+            Assert.False(result.Success);
+            Assert.DoesNotContain("ogg", result.Reason);
+            Assert.DoesNotContain("至少需要一个音频", result.Reason);
+        }
+
+        [Fact]
+        public void TryCompose_PackagesOwnStem_WinsOverOtherVideo()
+        {
+            // CLI 输出名是 scene.pkg.mp4；包内的 scene.mp4 应优先于同样短、但名字无关的 other.mp4。
+            File.WriteAllBytes(Path.Combine(_root, "scene.mp4"), Array.Empty<byte>());
+            File.WriteAllBytes(Path.Combine(_root, "other.mp4"), Array.Empty<byte>());
+
+            var result = Mp4Composition.TryCompose(Path.Combine(_root, "scene.pkg"), _root);
+
+            Assert.DoesNotContain("多个", result.Reason ?? string.Empty);
+
+            if ((result.Reason ?? string.Empty).Contains("打不开视频文件", StringComparison.Ordinal))
+                Assert.Contains("scene.mp4", result.Reason);
+        }
+
+        [Fact]
+        public void Compose_InvalidOutputFileName_Fails()
+        {
+            var result = Mp4Composition.Compose(_root, "bad/name.mp4");
+
+            Assert.Equal(Mp4CompositionStatus.Failed, result.Status);
+            Assert.Contains("输出文件名无效", result.Reason);
         }
 
         [Fact]

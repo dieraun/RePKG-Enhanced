@@ -183,14 +183,14 @@ repkg tex quad.tex -o out
 | `--png-level <1\|6\|9>` | PNG 压缩等级（默认取 `settings.json`，即 `1`） |
 | `--stats` | 导出结束后打印分段计时表 |
 | `--json` | 机器可读输出：`info`；`extract` 时向 stdout 输出一份汇总对象 |
-| `--compose-mp4` | 导出后用包内唯一的顶层 MP4 与 `sounds/*.ogg` 合成一个 MP4（需随 exe 分发 `av*.dll`） |
+| `--compose-mp4` | 导出后把包内视频（`materials/` 优先，递归兜底）与 `.ogg`/`.mp3` 音频（`sounds/` 优先）合成一个 MP4（需随 exe 分发 `av*.dll`） |
 | `--check-update` | 向 GitHub 查询最新版本（**唯一**会联网的命令） |
 
 **退出码**：`0` 全部成功 · `1` 有失败项 · `2` 参数错误 · `130` 被用户中断。
 
 > **3.0 的优先级与写回**：TEX 上限的解析顺序是 `--tex-max-entry-mb` → 环境变量 `REPKG_TEX_MAX_ENTRY_MB` → `settings.json` → 300 MB。显式传入的 `--default-select`、`--tex-max-entry-mb`、`--png-level` 会写回 `settings.json` 供下次沿用。`extract` 配 `--json` 时 stdout 只有一个对象（`packages`、`succeeded`、`skipped`、`failed`、`canceled`、`skippedTexLimit`、`bytesWritten`、`durationSeconds`、`isSuccess`、`stageTimings[]`、`errors[]`），并同时开启分段计时。
 
-> **MP4 合成（3.0）**：`--compose-mp4` 在**进程内**经 libav 完成，不拉起 `ffmpeg.exe`。H.264 视频轨零转码直通（`avcodec_parameters_copy` + `av_interleaved_write_frame`），`sounds/*.ogg` 逐条解码后以 AAC 编码（48 kHz / 2 声道 / 192 kbps）。仅当包的输出目录顶层恰好 1 个 `.mp4` 且至少有 1 个 `.ogg` 时触发；结果分「成功 / 跳过 / 失败」计数，失败不改变导出结论，也不影响退出码。原生库为 LGPL-3.0-or-later 动态链接（约 124 MB，5 个 `av*.dll`）；缺失时合成降级为「跳过」。
+> **MP4 合成（3.0，3.1 扩展）**：`--compose-mp4` 在**进程内**经 libav 完成，不拉起 `ffmpeg.exe`。它递归扫描整个导出目录：视频优先 `materials/`，其次与包名同 stem，再按路径短优先；音频优先 `sounds/`，接受 `.ogg`/`.mp3`；没有音频也能合成无声 MP4。H.264 与 MPEG-4 Part 2 零转码直通（`avcodec_parameters_copy` + `av_interleaved_write_frame`），其它源编码解码后重编码为 MPEG-4 Part 2，并明确标注「有损」。音频 AAC 48 kHz / 2 声道，默认 160 kbps（高/低档 192/96）。输出名仍是 `<包文件名>.mp4`；结果分「成功 / 跳过 / 失败」并附第一条原因或说明，失败不改变导出结论，也不影响退出码；`--json` 不变。原生库为 LGPL-3.0-or-later 动态链接（约 124 MB，5 个 `av*.dll`）；缺失时合成降级为「跳过」。
 
 > 与原版 CLI 的**有意差异**：批量时每个 pkg 导出到自己的子目录（原版摊平到同一目录，同名条目会互相覆盖）；不提供 `interactive` 子模式。`--help` 里写明了这两点。
 
@@ -304,7 +304,7 @@ DXT1/3/5 解码是原版 RePKG 自带的托管实现，没有引入额外原生�
 10. **首次启动按系统语言选择，可能猜错。** 探测用的是 Windows 的界面语言（类 Unix 回退到 `LANG`）；猜错时在 GUI 的**语言**菜单里改，或给 CLI 传 `--lang`——选择会被记住。
 11. **更新检查是手动的，只有需要时联网。** 不下载也不安装任何东西：关于窗口（或 `repkg --check-update`）向 GitHub releases API 发一次 HTTPS 请求并显示结果；离线时只会提示连不上 GitHub。
 12. **`settings.json` 位于 `%APPDATA%\RePKG-Enhanced\`**，保存语言、默认选中、`includeMaterialJson`、解包 TEX 上限、预览上限、并发数、复制缓冲区大小、PNG 等级与快速模式。删掉该文件即恢复全部默认值（语言回到「跟随系统」）；新用户首启解包页显示「推荐」但不会把该档写进 `defaultSelection`。
-13. **MP4 合成只支持 ogg 音轨。** H.264 视频轨原样直通，但 `sounds/` 下的音频必须是 `.ogg`（vorbis/opus）；`.mp3` 音轨会被跳过，不做转码。
+13. **MP4 合成会对非 H.264/MPEG-4 视频转码。** H.264 与 MPEG-4 Part 2 原样直通；其它源编码解码后重编码为 MPEG-4 Part 2，画质有损并在日志/界面标注。音频接受 `.ogg`/`.mp3`；没有音频时输出无声 MP4。
 14. **发布目录必须带 5 个 `av*.dll`**（`avcodec-63`、`avformat-63`、`avutil-61`、`swresample-7`、`swscale-10`，合计约 124 MB）。请与 exe 放在同一目录；缺失时 MP4 合成降级为「跳过」，其余功能不受影响。
 
 ---

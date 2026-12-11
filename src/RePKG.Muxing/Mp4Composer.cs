@@ -1,10 +1,12 @@
 // 基于 notscuffed/RePKG (MIT) 二次修改 —— 新增文件（RePKG-Enhanced）
 //
 // 进程内 MP4 合成：
-//   * 视频轨：只做 avcodec_parameters_copy + 包级 av_interleaved_write_frame，绝不解码、不转码
-//     （pkg 里取出的 H.264 纹理序列已经是成品码流）；
-//   * 音频轨：每条 ogg 解码 → swresample 统一成 48 kHz / 立体声 / fltp → AAC 编码，
-//     按时间戳与视频包交错写入，最后按视频时长裁剪（允许 ±1 个包的误差）。
+//   * 视频轨：H.264 / MPEG-4 Part 2 走参数拷贝直通；其它编码先由 Mp4Transcoder 解码并
+//     重编码为 MPEG-4 Part 2（有损，结果里带 Note）；
+//   * 音频轨：每条 ogg/mp3 解码 → swresample 统一成 48 kHz / 立体声 / fltp → AAC 编码，
+//     按时间戳与视频包交错写入；短音频补静音，长音频按视频时长裁剪（允许 ±1 个包的误差）；
+//   * 没有音频时允许写只有视频轨的 MP4（AllowNoAudio）。
+//   * 输出后复核流数（有音 1+1、无音 1+0）。
 //
 // 为什么不用 FFMediaToolkit：它的 API 只有"解码到原始帧 / 从原始帧编码"，视频必须二次编码，
 // 不满足"视频轨零转码"的硬要求。
@@ -27,9 +29,6 @@ namespace RePKG.Muxing
 
         /// <summary>统一的重采样目标声道数（立体声）。</summary>
         private const int AudioChannels = 2;
-
-        /// <summary>AAC 目标码率。</summary>
-        private const int AudioBitRate = 192_000;
 
         /// <summary>每次送给编码器的采样数上限。</summary>
         private const int AudioChunkSamples = 4096;
@@ -71,14 +70,16 @@ namespace RePKG.Muxing
         private static Mp4ComposeResult ComposeCore(Mp4ComposeRequest request, CancellationToken cancellationToken)
         {
             var videoPath = RequireFile(request.VideoPath, "视频");
+            var audioPaths = new List<string>(request.AudioPaths?.Count ?? 0);
 
-            if (request.AudioPaths == null || request.AudioPaths.Count == 0)
-                throw new Mp4ComposeException("至少需要一个音频文件。");
+            if (request.AudioPaths != null)
+            {
+                foreach (var path in request.AudioPaths)
+                    audioPaths.Add(RequireFile(path, "音频"));
+            }
 
-            var audioPaths = new List<string>(request.AudioPaths.Count);
-
-            foreach (var path in request.AudioPaths)
-                audioPaths.Add(RequireFile(path, "音频"));
+            if (audioPaths.Count == 0 && !request.AllowNoAudio)
+                throw new Mp4ComposeException("至少需要一个音频文件（或显式允许无声视频）。");
 
             if (string.IsNullOrWhiteSpace(request.OutputPath))
                 throw new Mp4ComposeException("输出路径不能为空。");
@@ -93,26 +94,154 @@ namespace RePKG.Muxing
 
             TryDelete(partialPath);
 
+            string? temporaryVideo = null;
+
             try
             {
-                var (videoPackets, audioPackets, duration) = Mux(videoPath, audioPaths, partialPath, cancellationToken);
+                var prepared = PrepareVideo(videoPath, request.Quality, cancellationToken);
+                temporaryVideo = prepared.TemporaryPath;
+
+                var (videoPackets, audioPackets, duration) = Mux(
+                    prepared.VideoPath,
+                    audioPaths,
+                    partialPath,
+                    request.AllowNoAudio,
+                    GetAudioBitRate(request.Quality),
+                    cancellationToken);
+
+                VerifyStreamCounts(partialPath, audioPaths.Count > 0);
+
                 var bytes = new FileInfo(partialPath).Length;
 
                 File.Move(partialPath, outputPath, overwrite: true);
 
-                return new Mp4ComposeResult(outputPath, bytes, videoPackets, audioPackets, duration);
+                return new Mp4ComposeResult(
+                    outputPath,
+                    bytes,
+                    videoPackets,
+                    audioPackets,
+                    duration,
+                    prepared.Transcoded,
+                    prepared.Note);
             }
             catch
             {
                 TryDelete(partialPath);
                 throw;
             }
+            finally
+            {
+                if (temporaryVideo != null)
+                    TryDelete(temporaryVideo);
+            }
         }
+
+        private static (string VideoPath, string? TemporaryPath, bool Transcoded, string? Note) PrepareVideo(
+            string videoPath,
+            Mp4EncodeQuality quality,
+            CancellationToken cancellationToken)
+        {
+            var codecId = ProbeVideoCodec(videoPath);
+
+            if (codecId == AVCodecID.AV_CODEC_ID_H264 || codecId == AVCodecID.AV_CODEC_ID_MPEG4)
+                return (videoPath, null, false, null);
+
+            var codecName = ffmpeg.avcodec_get_name(codecId);
+
+            if (ffmpeg.avcodec_find_decoder(codecId) == null)
+                throw new Mp4ComposeException("该源编码不支持转码（缺少解码器）：" + codecName);
+
+            var temporaryPath = Path.Combine(Path.GetTempPath(), "repkg-" + Guid.NewGuid().ToString("N") + ".mp4");
+
+            var transcoded = Mp4Transcoder.Transcode(videoPath, temporaryPath, quality, cancellationToken);
+            var note = "已转码，画质有损（" + transcoded.SourceCodec + " → MPEG-4 Part 2）";
+
+            if (transcoded.Cropped)
+                note += "；源尺寸为奇数，已裁为偶数";
+
+            return (temporaryPath, temporaryPath, true, note);
+        }
+
+        private static AVCodecID ProbeVideoCodec(string videoPath)
+        {
+            AVFormatContext* input = null;
+
+            try
+            {
+                if (ffmpeg.avformat_open_input(&input, videoPath, null, null) < 0 || input == null)
+                    throw new Mp4ComposeException("打不开视频文件：" + videoPath);
+
+                if (ffmpeg.avformat_find_stream_info(input, null) < 0)
+                    throw new Mp4ComposeException("读不出视频文件的信息：" + videoPath);
+
+                var index = ffmpeg.av_find_best_stream(input, AVMediaType.AVMEDIA_TYPE_VIDEO, -1, -1, null, 0);
+
+                if (index < 0)
+                    throw new Mp4ComposeException("视频文件里没有视频流：" + videoPath);
+
+                return input->streams[index]->codecpar->codec_id;
+            }
+            finally
+            {
+                if (input != null)
+                    ffmpeg.avformat_close_input(&input);
+            }
+        }
+
+        private static void VerifyStreamCounts(string path, bool hasAudio)
+        {
+            AVFormatContext* input = null;
+
+            try
+            {
+                if (ffmpeg.avformat_open_input(&input, path, null, null) < 0 || input == null)
+                    throw new Mp4ComposeException("合成后复核失败：打不开输出文件。");
+
+                if (ffmpeg.avformat_find_stream_info(input, null) < 0)
+                    throw new Mp4ComposeException("合成后复核失败：读不出输出文件信息。");
+
+                var video = 0;
+                var audio = 0;
+
+                for (var i = 0u; i < input->nb_streams; i++)
+                {
+                    switch (input->streams[i]->codecpar->codec_type)
+                    {
+                        case AVMediaType.AVMEDIA_TYPE_VIDEO:
+                            video++;
+                            break;
+                        case AVMediaType.AVMEDIA_TYPE_AUDIO:
+                            audio++;
+                            break;
+                    }
+                }
+
+                var expectedAudio = hasAudio ? 1 : 0;
+
+                if (video != 1 || audio != expectedAudio)
+                    throw new Mp4ComposeException($"合成后复核失败：期望 {1 + expectedAudio} 条流（视频 1 / 音频 {expectedAudio}），实际视频 {video} / 音频 {audio}。");
+            }
+            finally
+            {
+                if (input != null)
+                    ffmpeg.avformat_close_input(&input);
+            }
+        }
+
+        private static int GetAudioBitRate(Mp4EncodeQuality quality)
+            => quality switch
+            {
+                Mp4EncodeQuality.High => 192_000,
+                Mp4EncodeQuality.Low => 96_000,
+                _ => 160_000
+            };
 
         private static (int VideoPackets, int AudioPackets, TimeSpan Duration) Mux(
             string videoPath,
             List<string> audioPaths,
             string outputPath,
+            bool allowNoAudio,
+            int audioBitRate,
             CancellationToken cancellationToken)
         {
             AVFormatContext* videoInput = null;
@@ -124,6 +253,9 @@ namespace RePKG.Muxing
             var headerWritten = false;
 
             var videoPackets = 0;
+
+            if (audioPaths.Count == 0 && !allowNoAudio)
+                throw new Mp4ComposeException("至少需要一个音频文件（或显式允许无声视频）。");
 
             try
             {
@@ -141,7 +273,8 @@ namespace RePKG.Muxing
                     var stream = videoInput->streams[i];
 
                     if (stream->codecpar->codec_type == AVMediaType.AVMEDIA_TYPE_VIDEO &&
-                        stream->codecpar->codec_id == AVCodecID.AV_CODEC_ID_H264)
+                        (stream->codecpar->codec_id == AVCodecID.AV_CODEC_ID_H264 ||
+                         stream->codecpar->codec_id == AVCodecID.AV_CODEC_ID_MPEG4))
                     {
                         videoIndex = (int)i;
                         break;
@@ -149,7 +282,7 @@ namespace RePKG.Muxing
                 }
 
                 if (videoIndex < 0)
-                    throw new Mp4ComposeException("视频文件里没有 H.264 视频流（直通要求 H.264）。");
+                    throw new Mp4ComposeException("视频文件里没有 H.264/MPEG-4 视频流。");
 
                 var videoStream = videoInput->streams[videoIndex];
                 var videoSeconds = ProbeDuration(videoInput, videoStream);
@@ -173,34 +306,39 @@ namespace RePKG.Muxing
                 if (ffmpeg.avcodec_parameters_copy(outputVideo->codecpar, videoStream->codecpar) < 0)
                     throw new Mp4ComposeException("复制视频流参数（含 avcC extradata）失败。");
 
-                var aacCodec = ffmpeg.avcodec_find_encoder(AVCodecID.AV_CODEC_ID_AAC);
+                AVStream* outputAudio = null;
 
-                if (aacCodec == null)
-                    throw new Mp4ComposeException("原生库没有 AAC 编码器（需要带 aac 编码器的 FFmpeg 共享构建）。");
+                if (audioPaths.Count > 0)
+                {
+                    var aacCodec = ffmpeg.avcodec_find_encoder(AVCodecID.AV_CODEC_ID_AAC);
 
-                encoder = ffmpeg.avcodec_alloc_context3(aacCodec);
+                    if (aacCodec == null)
+                        throw new Mp4ComposeException("原生库没有 AAC 编码器（需要带 aac 编码器的 FFmpeg 共享构建）。");
 
-                if (encoder == null)
-                    throw new Mp4ComposeException("创建 AAC 编码器失败。");
+                    encoder = ffmpeg.avcodec_alloc_context3(aacCodec);
 
-                encoder->sample_fmt = AVSampleFormat.AV_SAMPLE_FMT_FLTP;
-                encoder->sample_rate = AudioSampleRate;
-                ffmpeg.av_channel_layout_default(&encoder->ch_layout, AudioChannels);
-                encoder->bit_rate = AudioBitRate;
-                encoder->time_base = new AVRational { num = 1, den = AudioSampleRate };
+                    if (encoder == null)
+                        throw new Mp4ComposeException("创建 AAC 编码器失败。");
 
-                if (ffmpeg.avcodec_open2(encoder, aacCodec, null) < 0)
-                    throw new Mp4ComposeException("打开 AAC 编码器失败。");
+                    encoder->sample_fmt = AVSampleFormat.AV_SAMPLE_FMT_FLTP;
+                    encoder->sample_rate = AudioSampleRate;
+                    ffmpeg.av_channel_layout_default(&encoder->ch_layout, AudioChannels);
+                    encoder->bit_rate = audioBitRate;
+                    encoder->time_base = new AVRational { num = 1, den = AudioSampleRate };
 
-                var outputAudio = ffmpeg.avformat_new_stream(output, null);
+                    if (ffmpeg.avcodec_open2(encoder, aacCodec, null) < 0)
+                        throw new Mp4ComposeException("打开 AAC 编码器失败。");
 
-                if (outputAudio == null)
-                    throw new Mp4ComposeException("创建音频输出流失败。");
+                    outputAudio = ffmpeg.avformat_new_stream(output, null);
 
-                outputAudio->time_base = encoder->time_base;
+                    if (outputAudio == null)
+                        throw new Mp4ComposeException("创建音频输出流失败。");
 
-                if (ffmpeg.avcodec_parameters_from_context(outputAudio->codecpar, encoder) < 0)
-                    throw new Mp4ComposeException("写出音频流参数失败。");
+                    outputAudio->time_base = encoder->time_base;
+
+                    if (ffmpeg.avcodec_parameters_from_context(outputAudio->codecpar, encoder) < 0)
+                        throw new Mp4ComposeException("写出音频流参数失败。");
+                }
 
                 if (ffmpeg.avio_open(&output->pb, outputPath, ffmpeg.AVIO_FLAG_WRITE) < 0)
                     throw new Mp4ComposeException("创建输出文件失败：" + outputPath);
@@ -211,15 +349,19 @@ namespace RePKG.Muxing
                 headerWritten = true;
 
                 // ── 4. 音频：逐条解码 → 重采样 → AAC 编码，包先攒起来 ────────
-                long sampleCursor = 0;
-
-                foreach (var audio in audioInputs)
+                if (encoder != null)
                 {
-                    cancellationToken.ThrowIfCancellationRequested();
-                    sampleCursor = audio.DecodeAndEncode(encoder, sampleCursor, audioPackets, cancellationToken);
-                }
+                    long sampleCursor = 0;
 
-                FlushEncoder(encoder, audioPackets);
+                    foreach (var audio in audioInputs)
+                    {
+                        cancellationToken.ThrowIfCancellationRequested();
+                        sampleCursor = audio.DecodeAndEncode(encoder, sampleCursor, audioPackets, cancellationToken);
+                    }
+
+                    PadSilence(encoder, sampleCursor, videoSeconds, audioPackets, cancellationToken);
+                    FlushEncoder(encoder, audioPackets);
+                }
 
                 // ── 5. 写包：视频包驱动，按时间戳交错插入音频包 ────────────
                 packet = ffmpeg.av_packet_alloc();
@@ -251,7 +393,8 @@ namespace RePKG.Muxing
                     var position = PacketSeconds(packet, videoStream->time_base);
                     lastVideoSeconds = Math.Max(lastVideoSeconds, position);
 
-                    audioCursor = DrainAudio(audioPackets, audioCursor, position, videoSeconds, output, outputAudio->index, encoder->time_base);
+                    if (outputAudio != null && encoder != null)
+                        audioCursor = DrainAudio(audioPackets, audioCursor, position, videoSeconds, output, outputAudio->index, encoder->time_base);
 
                     packet->stream_index = outputVideo->index;
                     ffmpeg.av_packet_rescale_ts(packet, videoStream->time_base, outputVideo->time_base);
@@ -263,7 +406,8 @@ namespace RePKG.Muxing
                 }
 
                 // 视频读完后把剩下的音频全部写出（仍按视频时长裁剪）。
-                DrainAudio(audioPackets, audioCursor, double.PositiveInfinity, videoSeconds, output, outputAudio->index, encoder->time_base);
+                if (outputAudio != null && encoder != null)
+                    DrainAudio(audioPackets, audioCursor, double.PositiveInfinity, videoSeconds, output, outputAudio->index, encoder->time_base);
 
                 if (ffmpeg.av_write_trailer(output) < 0)
                     throw new Mp4ComposeException("写 MP4 尾失败。");
@@ -312,6 +456,64 @@ namespace RePKG.Muxing
                     ffmpeg.avformat_close_input(&videoInput);
             }
         }
+        private static void PadSilence(
+            AVCodecContext* encoder,
+            long sampleCursor,
+            double videoSeconds,
+            List<IntPtr> sink,
+            CancellationToken cancellationToken)
+        {
+            if (videoSeconds <= 0)
+                return;
+
+            var target = (long)Math.Ceiling(videoSeconds * AudioSampleRate);
+
+            if (sampleCursor >= target)
+                return;
+
+            var frameSize = encoder->frame_size > 0 ? encoder->frame_size : 1024;
+            AVFrame* frame = null;
+
+            try
+            {
+                frame = ffmpeg.av_frame_alloc();
+
+                if (frame == null)
+                    throw new Mp4ComposeException("分配静音帧失败。");
+
+                frame->format = (int)AVSampleFormat.AV_SAMPLE_FMT_FLTP;
+                frame->sample_rate = AudioSampleRate;
+                ffmpeg.av_channel_layout_default(&frame->ch_layout, AudioChannels);
+                frame->nb_samples = frameSize;
+
+                if (ffmpeg.av_frame_get_buffer(frame, 0) < 0)
+                    throw new Mp4ComposeException("分配静音帧缓冲区失败。");
+
+                while (sampleCursor < target)
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+
+                    if (ffmpeg.av_frame_make_writable(frame) < 0)
+                        throw new Mp4ComposeException("静音帧不可写。");
+
+                    ffmpeg.av_samples_set_silence(frame->extended_data, 0, frameSize, AudioChannels, AVSampleFormat.AV_SAMPLE_FMT_FLTP);
+                    frame->nb_samples = frameSize;
+                    frame->pts = sampleCursor;
+
+                    if (ffmpeg.avcodec_send_frame(encoder, frame) < 0)
+                        throw new Mp4ComposeException("送静音帧给 AAC 编码器失败。");
+
+                    sampleCursor += frameSize;
+                    DrainEncoder(encoder, sink);
+                }
+            }
+            finally
+            {
+                if (frame != null)
+                    ffmpeg.av_frame_free(&frame);
+            }
+        }
+
         private static string RequireFile(string? path, string label)
         {
             if (string.IsNullOrWhiteSpace(path))

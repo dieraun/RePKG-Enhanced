@@ -183,14 +183,14 @@ Common options:
 | `--png-level <1\|6\|9>` | PNG compression level (default from `settings.json`, i.e. `1`) |
 | `--stats` | Print a per-stage timing table after the export |
 | `--json` | Machine-readable output: `info`, and for `extract` one summary object on stdout |
-| `--compose-mp4` | After export, mux the package's single top-level MP4 with `sounds/*.ogg` into one MP4 (needs the `av*.dll` next to the exe) |
+| `--compose-mp4` | After export, mux the package's video (`materials/` first, recursive fallback) with `.ogg`/`.mp3` audio (`sounds/` first) into one MP4 (needs the `av*.dll` next to the exe) |
 | `--check-update` | Ask GitHub for the latest release (the **only** command that uses the network) |
 
 **Exit codes**: `0` all succeeded · `1` some items failed · `2` usage error · `130` interrupted by the user.
 
 > **3.0 precedence and persistence**: the TEX ceiling resolves as `--tex-max-entry-mb` → `REPKG_TEX_MAX_ENTRY_MB` → `settings.json` → 300 MB. An explicitly passed `--default-select`, `--tex-max-entry-mb` or `--png-level` is written back to `settings.json` for the next run. `--json` on `extract` prints a single object (`packages`, `succeeded`, `skipped`, `failed`, `canceled`, `skippedTexLimit`, `bytesWritten`, `durationSeconds`, `isSuccess`, `stageTimings[]`, `errors[]`) and turns stage timing on.
 
-> **MP4 composition (3.0)**: `--compose-mp4` runs in-process through libav — no `ffmpeg.exe` is spawned. The H.264 video track is copied without re-encoding (`avcodec_parameters_copy` + `av_interleaved_write_frame`); every `sounds/*.ogg` is decoded and AAC-encoded at 48 kHz / 2 ch / 192 kbps. It fires only when the package's output directory has exactly one top-level `.mp4` and at least one `.ogg`; results are reported as composed / skipped / failed, and a failure never changes the export result or the exit code. The native libraries are LGPL-3.0-or-later, dynamically linked (~124 MB, 5 `av*.dll`); when they are missing, composition degrades to "skipped".
+> **MP4 composition (3.0, expanded in 3.1)**: `--compose-mp4` runs in-process through libav — no `ffmpeg.exe` is spawned. It scans the whole export directory: the video prefers `materials/`, then the package-name stem, then the shortest path; audio prefers `sounds/` and accepts `.ogg`/`.mp3`; no audio is fine (video-only MP4). H.264 and MPEG-4 Part 2 are copied without re-encoding (`avcodec_parameters_copy` + `av_interleaved_write_frame`); any other source codec is decoded and re-encoded to MPEG-4 Part 2, flagged as lossy. AAC audio is 48 kHz / 2 ch at 160 kbps (192/96 for high/low). The output name stays `<package>.mp4`; results are reported as composed / skipped / failed with the first reason or note, and a failure never changes the export result or the exit code. `--json` is unchanged. The native libraries are LGPL-3.0-or-later, dynamically linked (~124 MB, 5 `av*.dll`); when they are missing, composition degrades to "skipped".
 
 > **Deliberate differences from the original CLI**: in batch mode each package is exported into its own subdirectory (the original flattened everything into one directory, so same-named entries overwrote each other); the `interactive` sub-command is not provided. Both are stated in `--help`.
 
@@ -304,7 +304,7 @@ DXT1/3/5 decoding is the managed implementation that shipped with upstream RePKG
 10. **The language follows the system on first start, not the installer.** Detection uses the Windows UI language (falling back to `LANG` on Unix); if it guesses wrong, pick the language in the **Language** menu (GUI) or pass `--lang` (CLI) — the choice is saved.
 11. **The update check is manual and online-only on demand.** Nothing is downloaded or installed: the About window (or `repkg --check-update`) performs one HTTPS request to the GitHub releases API and shows the result. Offline, it simply reports that it could not reach GitHub.
 12. **`settings.json` lives in `%APPDATA%\RePKG-Enhanced\`** and holds the language, the default selection, `includeMaterialJson`, the unpack TEX ceiling, the preview limit, concurrency, copy buffer size, PNG level and fast mode. Delete the file to fall back to the defaults (language: follow the system). A first-time user sees "recommended" on the Unpack tab, but that choice is not written to `defaultSelection`.
-13. **MP4 composition only handles ogg audio tracks.** The H.264 video track is passed through untouched, but `sounds/` audio must be `.ogg` (vorbis/opus); `.mp3` tracks are skipped rather than transcoded.
+13. **MP4 composition transcodes non-H.264/MPEG-4 video.** H.264 and MPEG-4 Part 2 are passed through untouched; any other source codec is decoded and re-encoded to MPEG-4 Part 2, which is lossy and is reported in the log/UI. Audio accepts `.ogg`/`.mp3`; with no audio the result is a video-only MP4.
 14. **The publish directory must carry 5 `av*.dll` files** (`avcodec-63`, `avformat-63`, `avutil-61`, `swresample-7`, `swscale-10`, ~124 MB in total). Keep them next to the exe; without them MP4 composition degrades to "skipped" and everything else keeps working.
 
 ---

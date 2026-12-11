@@ -18,4 +18,10 @@
     <ProjectReference Include="..\RePKG.TestSupport\RePKG.TestSupport.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <!-- 合成回归测试需要真实的 H.264 / Vorbis 素材 -->
+    <None Include="..\RePKG.TestSupport\Fixtures\*.mp4" Link="Fixtures\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\RePKG.TestSupport\Fixtures\*.ogg" Link="Fixtures\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
 </Project>

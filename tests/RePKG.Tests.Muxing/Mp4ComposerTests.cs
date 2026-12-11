@@ -42,6 +42,56 @@ namespace RePKG.Tests.Muxing
         }
 
         [Fact]
+        public void Compose_WithoutAudio_WritesVideoOnly()
+        {
+            Assert.SkipUnless(Mp4Composer.IsAvailable, SkipReason);
+
+            using var temp = new TempDirectory();
+            var output = Path.Combine(temp.Path, "silent.mp4");
+
+            var result = Mp4Composer.Compose(new Mp4ComposeRequest(
+                Fixture("sample-video.mp4"),
+                Array.Empty<string>(),
+                output,
+                AllowNoAudio: true));
+
+            Assert.True(File.Exists(output));
+            Assert.Equal(1, result.VideoPackets > 0 ? 1 : 0);
+            Assert.Equal(0, result.AudioPackets);
+
+            var (streams, codecs) = Probe(output);
+
+            Assert.Equal(1, streams);
+            Assert.Contains("h264", codecs);
+            Assert.DoesNotContain("aac", codecs);
+        }
+
+        [Fact]
+        public void Compose_TranscodesHevcAndNotesLoss()
+        {
+            Assert.SkipUnless(Mp4Composer.IsAvailable, SkipReason);
+
+            using var temp = new TempDirectory();
+            var output = Path.Combine(temp.Path, "hevc.mp4");
+
+            var result = Mp4Composer.Compose(new Mp4ComposeRequest(
+                Fixture("sample-hevc.mp4"),
+                new[] { Fixture("sample-audio.ogg") },
+                output));
+
+            Assert.True(result.Transcoded);
+            Assert.NotNull(result.Note);
+            Assert.Contains("有损", result.Note);
+
+            var (streams, codecs) = Probe(output);
+
+            Assert.Equal(2, streams);
+            Assert.Contains("mpeg4", codecs);
+            Assert.Contains("aac", codecs);
+            Assert.DoesNotContain("hevc", codecs);
+        }
+
+        [Fact]
         public void Compose_DurationMatchesVideoWithinTolerance()
         {
             Assert.SkipUnless(Mp4Composer.IsAvailable, SkipReason);

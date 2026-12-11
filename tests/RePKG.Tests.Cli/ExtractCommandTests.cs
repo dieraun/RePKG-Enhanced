@@ -9,6 +9,7 @@ using System.Linq;
 using System.Text;
 using System.Text.Json;
 using RePKG.Cli;
+using RePKG.Muxing;
 using RePKG.Shared.Catalog;
 using RePKG.Shared.Settings;
 using RePKG.TestSupport;
@@ -445,6 +446,70 @@ namespace RePKG.Tests.Cli
             Assert.Contains("2048", result.Output);
         }
 
+        [Fact]
+        public void ComposeMp4_UsesMaterialsVideoAndSoundsAudio_KeepsPackageName()
+        {
+            Assert.SkipUnless(Mp4Composer.IsAvailable, "本机没有 av*.dll，跳过 CLI 合成回归。");
+
+            var pkg = Path.Combine(_root, "scene.pkg");
+            SyntheticPkgFactory.CreateFromFiles(pkg, new Dictionary<string, byte[]>
+            {
+                ["project.json"] = Encoding.UTF8.GetBytes("{\"title\":\"Scene\"}"),
+                ["materials/scene.mp4"] = File.ReadAllBytes(Fixture("sample-video.mp4")),
+                ["sounds/bgm.ogg"] = File.ReadAllBytes(Fixture("sample-audio.ogg"))
+            });
+
+            var output = Path.Combine(_root, "out-compose");
+            var result = Run("extract", pkg, "-o", output, "--no-log", "--compose-mp4");
+
+            Assert.Equal(0, result.ExitCode);
+
+            var composed = Path.Combine(output, "scene", "scene.pkg.mp4");
+
+            Assert.True(File.Exists(composed));
+            Assert.True(new FileInfo(composed).Length > 0);
+            Assert.Contains("MP4 合成：成功 1", result.Output);
+        }
+
+        [Fact]
+        public void ComposeMp4_WithoutAudio_ProducesSilentMp4()
+        {
+            Assert.SkipUnless(Mp4Composer.IsAvailable, "本机没有 av*.dll，跳过 CLI 合成回归。");
+
+            var pkg = Path.Combine(_root, "silent.pkg");
+            SyntheticPkgFactory.CreateFromFiles(pkg, new Dictionary<string, byte[]>
+            {
+                ["materials/movie.mp4"] = File.ReadAllBytes(Fixture("sample-video.mp4"))
+            });
+
+            var output = Path.Combine(_root, "out-silent");
+            var result = Run("extract", pkg, "-o", output, "--no-log", "--compose-mp4");
+
+            Assert.Equal(0, result.ExitCode);
+            Assert.True(File.Exists(Path.Combine(output, "silent", "silent.pkg.mp4")));
+            Assert.Contains("MP4 合成：成功 1", result.Output);
+        }
+
+        [Fact]
+        public void ComposeMp4_AcceptsMp3Suffix()
+        {
+            Assert.SkipUnless(Mp4Composer.IsAvailable, "本机没有 av*.dll，跳过 CLI 合成回归。");
+
+            var pkg = Path.Combine(_root, "mp3.pkg");
+            SyntheticPkgFactory.CreateFromFiles(pkg, new Dictionary<string, byte[]>
+            {
+                ["movie.mp4"] = File.ReadAllBytes(Fixture("sample-video.mp4")),
+                ["sounds/bgm.mp3"] = File.ReadAllBytes(Fixture("sample-audio.ogg"))
+            });
+
+            var output = Path.Combine(_root, "out-mp3");
+            var result = Run("extract", pkg, "-o", output, "--no-log", "--compose-mp4");
+
+            Assert.Equal(0, result.ExitCode);
+            Assert.True(File.Exists(Path.Combine(output, "mp3", "mp3.pkg.mp4")));
+            Assert.Contains("MP4 合成：成功 1", result.Output);
+        }
+
         [Theory]
         [InlineData("--default-select", "weird")]
         [InlineData("--tex-max-entry-mb", "-1")]
@@ -486,6 +551,9 @@ namespace RePKG.Tests.Cli
             public int ExitCode;
             public string Output = string.Empty;
         }
+
+        private static string Fixture(string name)
+            => Path.Combine(AppContext.BaseDirectory, "Fixtures", name);
 
         private RunResult Run(params string[] args)
         {

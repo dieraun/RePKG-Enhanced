@@ -127,6 +127,18 @@ namespace RePKG.Cli
                         summary.Skipped,
                         summary.Failed,
                         FormatBytes(summary.BytesWritten)));
+
+                var problem = summary.Results.FirstOrDefault(
+                    result => !result.Success && !string.IsNullOrWhiteSpace(result.Reason));
+
+                if (problem != null)
+                    _out.WriteLine("  " + _localizer.Format("cli.report.compose.reason", problem.Reason!));
+
+                var note = summary.Results.FirstOrDefault(
+                    result => result.Success && !string.IsNullOrWhiteSpace(result.Note));
+
+                if (note != null)
+                    _out.WriteLine("  " + _localizer.Format("cli.report.compose.note", note.Note!));
             }
         }
 

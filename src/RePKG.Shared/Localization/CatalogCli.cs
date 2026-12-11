@@ -149,6 +149,8 @@ internal static class CatalogCli
             .Add("cli.report.compose",
                 "MP4 合成：成功 {0} / 跳过 {1} / 失败 {2}，共 {3}",
                 "MP4 compose: {0} ok / {1} skipped / {2} failed, {3} total")
+            .Add("cli.report.compose.reason", "跳过/失败原因：{0}", "Reason: {0}")
+            .Add("cli.report.compose.note", "说明：{0}", "Note: {0}")
 
             // 更新检查
             .Add("cli.update.checking", "正在检查 GitHub 上的最新版本…", "Checking GitHub for the latest release…")

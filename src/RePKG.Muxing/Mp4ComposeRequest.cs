@@ -3,8 +3,15 @@ using System.Collections.Generic;
 namespace RePKG.Muxing
 {
     /// <summary>一次 MP4 合成的输入。</summary>
-    /// <param name="VideoPath">已编码的 H.264 视频文件（mp4）；其视频轨会被原样复制，不解码、不转码。</param>
-    /// <param name="AudioPaths">ogg 音频文件，按顺序拼接；全部解码后编码为 AAC。</param>
+    /// <param name="VideoPath">视频文件（mp4）；H.264/MPEG-4 直通，其它编码会先转码。</param>
+    /// <param name="AudioPaths">ogg/mp3 音频文件，按顺序拼接；全部解码后编码为 AAC。</param>
     /// <param name="OutputPath">输出 mp4 路径；已存在时覆盖。</param>
-    public sealed record Mp4ComposeRequest(string VideoPath, IReadOnlyList<string> AudioPaths, string OutputPath);
+    /// <param name="Quality">MPEG-4 转码质量（直通时不影响视频）。</param>
+    /// <param name="AllowNoAudio">没有音频时是否仍写出只有视频轨的 MP4。</param>
+    public sealed record Mp4ComposeRequest(
+        string VideoPath,
+        IReadOnlyList<string> AudioPaths,
+        string OutputPath,
+        Mp4EncodeQuality Quality = Mp4EncodeQuality.Medium,
+        bool AllowNoAudio = false);
 }
