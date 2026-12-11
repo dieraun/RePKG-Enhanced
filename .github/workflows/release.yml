@@ -114,46 +114,81 @@ jobs:
           .\artifacts\cli\repkg.exe --version
           if ($LASTEXITCODE -ne 0) { throw "repkg --version 退出码 $LASTEXITCODE" }
 
-      - name: 重命名产物并打包（exe + 5 个 libav 原生库）
+      - name: 重命名产物并打包（两个 win64 zip）
         shell: pwsh
         run: |
           $ErrorActionPreference = "Stop"
 
-          Copy-Item artifacts\cli\repkg.exe "artifacts\repkg-win-x64.exe" -Force
-          Copy-Item artifacts\gui\RePKG-Enhanced.exe "artifacts\RePKG-Enhanced-win-x64.exe" -Force
+          $cliZip = "artifacts\RePKG-Enhanced-Cli-win64.zip"
+          $guiZip = "artifacts\RePKG-Enhanced-Gui-win64.zip"
+          Remove-Item $cliZip, $guiZip -Force -ErrorAction SilentlyContinue
 
           $stage = "artifacts\stage"
           foreach ($pair in @(
-              @{ Src = "artifacts\cli"; Exe = "repkg.exe";          Zip = "artifacts\repkg-win-x64.zip" },
-              @{ Src = "artifacts\gui"; Exe = "RePKG-Enhanced.exe"; Zip = "artifacts\RePKG-Enhanced-win-x64.zip" })) {
+              @{ Src = "artifacts\cli"; Exe = "repkg.exe";           Staged = "repkg.exe";              Zip = $cliZip },
+              @{ Src = "artifacts\gui"; Exe = "RePKG-Enhanced.exe"; Staged = "RePKG-Enhanced-Gui.exe"; Zip = $guiZip })) {
             Remove-Item $stage -Recurse -Force -ErrorAction SilentlyContinue
             New-Item -ItemType Directory -Path $stage | Out-Null
-            Copy-Item (Join-Path $pair.Src $pair.Exe) $stage
+            Copy-Item (Join-Path $pair.Src $pair.Exe) (Join-Path $stage $pair.Staged)
             Get-ChildItem $pair.Src -Filter *.dll | Copy-Item -Destination $stage
+
+            $stagedExe = Join-Path $stage $pair.Staged
+            if (-not (Test-Path $stagedExe)) { throw "打包目录缺少 $($pair.Staged)" }
+            $dllCount = @(Get-ChildItem $stage -Filter *.dll).Count
+            if ($dllCount -ne 5) { throw "$($pair.Zip) 的打包目录有 $dllCount 个 DLL，应为 5 个" }
+
             Compress-Archive -Path "$stage\*" -DestinationPath $pair.Zip -Force
           }
           Remove-Item $stage -Recurse -Force
 
+          if (-not (Test-Path $cliZip) -or -not (Test-Path $guiZip)) { throw "两个 zip 没有全部生成" }
+          Write-Host "CLI zip: $cliZip"
+          Write-Host "GUI zip: $guiZip"
           Get-ChildItem artifacts -File | Select-Object Name, Length
 
-      - name: 计算校验和
+      - name: 生成并校验 SHA256SUMS.txt（只覆盖两个 zip）
         shell: pwsh
         run: |
-          Get-ChildItem artifacts -File | Where-Object { $_.Extension -in ".exe", ".zip" } | ForEach-Object {
-            $hash = (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower()
-            "$hash  $($_.Name)" | Out-File artifacts\SHA256SUMS.txt -Append -Encoding utf8
+          $ErrorActionPreference = "Stop"
+
+          $zipNames = @("RePKG-Enhanced-Gui-win64.zip", "RePKG-Enhanced-Cli-win64.zip")
+          $sums = "artifacts\SHA256SUMS.txt"
+
+          $sumLines = foreach ($name in $zipNames) {
+            $zip = Join-Path "artifacts" $name
+            if (-not (Test-Path $zip)) { throw "缺少 $zip" }
+            $hash = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLowerInvariant()
+            "$hash  $name"
           }
-          Get-Content artifacts\SHA256SUMS.txt
+          $newline = "`n"
+          [IO.File]::WriteAllText($sums, (($sumLines -join $newline) + $newline), [Text.UTF8Encoding]::new($false))
+          $bytes = [IO.File]::ReadAllBytes($sums)
+          if ($bytes.Length -ge 3 -and $bytes[0] -eq 0xEF -and $bytes[1] -eq 0xBB -and $bytes[2] -eq 0xBF) {
+            throw "SHA256SUMS.txt 不能带 BOM"
+          }
+          if ($bytes -contains 13) { throw "SHA256SUMS.txt 必须使用 LF 换行" }
+
+          $lines = @(Get-Content $sums | Where-Object { $_.Trim().Length -gt 0 })
+          if ($lines.Count -ne $zipNames.Count) {
+            throw "SHA256SUMS.txt 应有 $($zipNames.Count) 行，实际 $($lines.Count) 行"
+          }
+          foreach ($line in $lines) {
+            if ($line -notmatch '^([0-9a-f]{64})  (.+)$') { throw "SHA256SUMS.txt 行格式不正确：$line" }
+            $expected = $Matches[1]
+            $name = $Matches[2]
+            $actual = (Get-FileHash (Join-Path "artifacts" $name) -Algorithm SHA256).Hash.ToLowerInvariant()
+            if ($actual -ne $expected) { throw "$name 的 SHA-256 校验失败" }
+          }
+
+          Get-Content $sums
 
       - name: 上传构建产物
         uses: actions/upload-artifact@v4
         with:
           name: repkg-windows-x64
           path: |
-            artifacts/repkg-win-x64.exe
-            artifacts/RePKG-Enhanced-win-x64.exe
-            artifacts/repkg-win-x64.zip
-            artifacts/RePKG-Enhanced-win-x64.zip
+            artifacts/RePKG-Enhanced-Gui-win64.zip
+            artifacts/RePKG-Enhanced-Cli-win64.zip
             artifacts/SHA256SUMS.txt
           if-no-files-found: error
 
@@ -174,23 +209,20 @@ jobs:
           $notes = @'
           Windows x64 原生程序（NativeAOT）。
 
-          - repkg-win-x64.zip：命令行版（repkg.exe + 5 个 libav 原生库）**推荐下载**
-          - RePKG-Enhanced-win-x64.zip：图形界面版（RePKG-Enhanced.exe + 5 个 libav 原生库）
-          - repkg-win-x64.exe / RePKG-Enhanced-win-x64.exe：单独的 exe，解压即用；
-            缺少旁边的 libav DLL 时仍可导出/转 TEX，只是 --compose-mp4 / “导出后合成 MP4” 会被跳过
+          - RePKG-Enhanced-Gui-win64.zip：图形界面版（RePKG-Enhanced-Gui.exe + 5 个 libav 原生库）
+          - RePKG-Enhanced-Cli-win64.zip：命令行版（repkg.exe + 5 个 libav 原生库）
+          - SHA256SUMS.txt：只覆盖上面两个 zip 的 SHA-256
 
+          两个 zip 都已包含 exe 与随包 DLL，解压即用，不再单独分发裸 exe。
           SkiaSharp / HarfBuzz / ANGLE 内嵌在 exe 内（首次运行自解压到
           %LOCALAPPDATA%\RePKG-Enhanced\native\<版本>）。libav（avcodec-63、avformat-63、
           avutil-61、swresample-7、swscale-10，约 124 MB）是 LGPL 动态链接的共享库，
           必须与 exe 放在同一目录，不能内嵌进单文件。
-          校验和见 SHA256SUMS.txt。
           '@
 
           $files = @(
-            "artifacts\repkg-win-x64.exe",
-            "artifacts\RePKG-Enhanced-win-x64.exe",
-            "artifacts\repkg-win-x64.zip",
-            "artifacts\RePKG-Enhanced-win-x64.zip",
+            "artifacts\RePKG-Enhanced-Gui-win64.zip",
+            "artifacts\RePKG-Enhanced-Cli-win64.zip",
             "artifacts\SHA256SUMS.txt"
           )
 
@@ -199,5 +231,5 @@ jobs:
             Write-Host "Release 已存在，覆盖上传附件"
             gh release upload $tag @files --clobber
           } else {
-            gh release create $tag @files --title "RePKG-Enhanced $tag" --notes $notes --target "${{ github.sha }}"
+            gh release create $tag @files --title "RePKG-Enhanced $tag — GUI" --notes $notes --target "${{ github.sha }}"
           }

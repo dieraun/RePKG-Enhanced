@@ -110,7 +110,7 @@ Working set is printed but never asserted — on a 7.9 GB machine it is perturbe
 ![About window](docs/images/about-en.png)
 
 ### 6. NativeAOT executables, no .NET installation needed
-`repkg.exe` (~18 MiB) and `RePKG-Enhanced.exe` (~40 MiB) are **NativeAOT executables**: the .NET runtime plus the SkiaSharp / HarfBuzz / ANGLE native libraries are embedded, so they just run — no .NET installation on the target machine. The only files that stay next to the exe are the five libav DLLs (`avcodec` / `avformat` / `avutil` / `swresample` / `swscale`, ~124 MB in total), and **only MP4 composition** uses them; without them export and TEX conversion still work, and composition degrades to "skipped".
+`repkg.exe` (~18 MiB) and the GUI `RePKG-Enhanced-Gui.exe` (~40 MiB) are **NativeAOT executables**: the .NET runtime plus the SkiaSharp / HarfBuzz / ANGLE native libraries are embedded, so they just run — no .NET installation on the target machine. The only files that stay next to the exe are the five libav DLLs (`avcodec` / `avformat` / `avutil` / `swresample` / `swscale`, ~124 MB in total), and **only MP4 composition** uses them; without them export and TEX conversion still work, and composition degrades to "skipped".
 
 ---
 
@@ -118,15 +118,22 @@ Working set is printed but never asserted — on a 7.9 GB machine it is perturbe
 
 Grab the latest Windows x64 build from [Releases](https://github.com/dieraun/RePKG-Enhanced/releases/latest):
 
-| File | Description |
+| File | Contents |
 |---|---|
-| `RePKG-Enhanced-win-x64.zip` | Graphical version — **recommended**: the exe + the 5 libav DLLs |
-| `repkg-win-x64.zip` | Command-line version — **recommended**: the exe + the 5 libav DLLs |
-| `RePKG-Enhanced-win-x64.exe` | Bare GUI exe (~40 MiB); put the 5 `av*.dll` next to it if you want MP4 composition |
-| `repkg-win-x64.exe` | Bare CLI exe (~18 MiB); put the 5 `av*.dll` next to it if you want MP4 composition |
-| `SHA256SUMS.txt` | SHA-256 of the four files above |
+| `RePKG-Enhanced-Gui-win64.zip` | GUI — **recommended**: `RePKG-Enhanced-Gui.exe` + the 5 libav DLLs |
+| `RePKG-Enhanced-Cli-win64.zip` | CLI — **recommended**: `repkg.exe` + the 5 libav DLLs |
+| `SHA256SUMS.txt` | SHA-256 of the two zips only |
 
-> **Prefer the `.zip`.** A bare `.exe` still exports packages and converts TEX, but `--compose-mp4` is skipped unless the 5 libav DLLs sit next to it.
+Each archive already contains its executable and the five libav DLLs, so MP4 composition works out of the box. Bare executables are no longer published separately.
+
+Renamed assets:
+
+| Old name | New name |
+|---|---|
+| `RePKG-Enhanced-win-x64.zip` | `RePKG-Enhanced-Gui-win64.zip` |
+| `repkg-win-x64.zip` | `RePKG-Enhanced-Cli-win64.zip` |
+
+The GUI executable inside the archive is `RePKG-Enhanced-Gui.exe`; the build still uses the `RePKG-Enhanced` assembly name.
 
 > **Windows will warn you once — that is expected.** See [Notes and known limitations](#notes-and-known-limitations).
 
@@ -250,7 +257,7 @@ dotnet publish src\RePKG.Cli\RePKG.Cli.csproj -c Release -r win-x64 -o artifacts
 dotnet publish src\RePKG.Gui\RePKG.Gui.csproj -c Release -r win-x64 -o artifacts\gui
 ```
 
-Pushing a `v*` tag triggers [release.yml](.github/workflows/release.yml): on `windows-latest` it restores → builds → runs the five test suites (including `RePKG.Tests.Muxing`) → publishes with AOT → verifies that each output directory contains **exactly the 5 expected libav DLLs** → zips each exe together with those DLLs → uploads the two exes, the two zips and `SHA256SUMS.txt` to the release.
+Pushing a `v*` tag triggers [release.yml](.github/workflows/release.yml): on `windows-latest` it restores → builds → runs the five test suites (including `RePKG.Tests.Muxing`) → publishes with AOT → verifies that each output directory contains **exactly the 5 expected libav DLLs** → zips each exe together with those DLLs → uploads the two zips and `SHA256SUMS.txt` to the release (no bare executables).
 
 ### Why not `PublishSingleFile`
 
@@ -293,14 +300,14 @@ DXT1/3/5 decoding is the managed implementation that shipped with upstream RePKG
 ## Notes and known limitations
 
 1. **The executables are not code signed, so Windows may show a SmartScreen prompt.**
-   On first run you may see "Windows protected your PC". Click **"More info" → "Run anyway"**; you can also right-click the exe → "Properties" → tick "Unblock". This is normal for unsigned distribution, not a corrupted file. Each release ships `SHA256SUMS.txt`, and you can verify with `Get-FileHash <exe> -Algorithm SHA256`.
+   On first run you may see "Windows protected your PC". Click **"More info" → "Run anyway"**; you can also right-click the exe → "Properties" → tick "Unblock". This is normal for unsigned distribution, not a corrupted file. Each release ships `SHA256SUMS.txt` for the two zips; verify with `Get-FileHash <zip> -Algorithm SHA256` or `sha256sum -c SHA256SUMS.txt`.
 2. **The first start self-extracts the native libraries.**
    SkiaSharp / HarfBuzz / ANGLE are embedded as resources and extracted to `%LOCALAPPDATA%\RePKG-Enhanced\native\<version>\` on first run (about 11.6 MB for the CLI, 19 MB for the GUI). Subsequent starts reuse them with no extra cost. **Upgrading extracts into a new version directory and the old one is not cleaned up automatically** — delete it by hand if you like.
 3. **Only Windows x64 binaries are published.** The code itself stays cross-platform (the `Core/Application/Shared` layers and the GUI all build and run on Linux/macOS), but the current release pipeline covers Windows x64 only.
 4. **TEX conversion needs the whole entry in memory, but the ceiling is configurable.** A single TEX entry is capped at **300 MB by default**; `--tex-max-entry-mb` (CLI, 32–8192 MB) or the GUI per-entry TEX limit (32–2048 MB) changes it, and the check runs on each entry's raw byte size before decompression. An entry over the ceiling is **no longer a failure**: it is written out as the original `.tex` and reported as over-limit (CLI summary `tex-limit=N`, JSON `skippedTexLimit`, a separate GUI chip). Multi-mipmap entries whose total exceeds the cap, malformed LZ4 payloads and entries that would exceed the decode memory budget (`min(1 GB, half the available RAM)`) take the same downgrade path. For very large entries `--no-tex-convert` still gives the pure streaming path, where memory stays flat.
 5. **Animated GIF output is lossy**: at most 255 colours plus one transparent index (the trade-off of the self-written quantiser), and only raw mipmap formats are supported — same as upstream.
 6. **The in-package path limit was raised from 255 to 1024 bytes** (the original silently truncated longer paths). If you depended on the old "truncate but still export" behaviour, you will see a difference.
-7. **A `.pdb` is produced** by AOT compilation; it is not distributed with releases (only the two executables, the two zips and the checksum file are attached).
+7. **A `.pdb` is produced** by AOT compilation; it is not distributed with releases (only the two zips and the checksum file are attached).
 8. **Not supported**: cloud sync, online workshop downloads, **writing back / repacking** a pkg, and the `interactive` mode.
 9. **No end-to-end regression against real workshop packages** — the test packages are synthetic (covering malformed, truncated, path-traversal and very large entries). If a specific package fails to parse, an issue with the output of `repkg info` is the fastest way to get it looked at.
 10. **The language follows the system on first start, not the installer.** Detection uses the Windows UI language (falling back to `LANG` on Unix); if it guesses wrong, pick the language in the **Language** menu (GUI) or pass `--lang` (CLI) — the choice is saved.

@@ -110,7 +110,7 @@ Assert.True(allocated < 32 * 1024 * 1024);   // 实测 1.0 MiB
 ![关于窗口](docs/images/about-zh.png)
 
 ### 6. NativeAOT 原生程序，无需安装 .NET
-`repkg.exe`（约 18 MiB）与 `RePKG-Enhanced.exe`（约 40 MiB）都是 **NativeAOT 原生程序**：.NET 运行时、SkiaSharp / HarfBuzz / ANGLE 的原生库全部内嵌，解压即用，目标机器不需要装 .NET。唯一需要与 exe 放在一起的是 5 个 libav DLL（`avcodec` / `avformat` / `avutil` / `swresample` / `swscale`，合计约 124 MB），且**只有 MP4 合成**会用到；缺了它们导出与 TEX 转换照常工作，合成降级为「跳过」。
+`repkg.exe`（约 18 MiB）与 GUI 的 `RePKG-Enhanced-Gui.exe`（约 40 MiB）都是 **NativeAOT 原生程序**：.NET 运行时、SkiaSharp / HarfBuzz / ANGLE 的原生库全部内嵌，解压即用，目标机器不需要装 .NET。唯一需要与 exe 放在一起的是 5 个 libav DLL（`avcodec` / `avformat` / `avutil` / `swresample` / `swscale`，合计约 124 MB），且**只有 MP4 合成**会用到；缺了它们导出与 TEX 转换照常工作，合成降级为「跳过」。
 
 ---
 
@@ -118,15 +118,22 @@ Assert.True(allocated < 32 * 1024 * 1024);   // 实测 1.0 MiB
 
 到 [Releases](https://github.com/dieraun/RePKG-Enhanced/releases/latest) 取最新 Windows x64 产物：
 
-| 文件 | 说明 |
+| 文件 | 内容 |
 |---|---|
-| `RePKG-Enhanced-win-x64.zip` | 图形界面版——**推荐下载**：exe + 5 个 libav DLL |
-| `repkg-win-x64.zip` | 命令行版——**推荐下载**：exe + 5 个 libav DLL |
-| `RePKG-Enhanced-win-x64.exe` | 裸 GUI exe（约 40 MiB）；要做 MP4 合成请把 5 个 `av*.dll` 放在旁边 |
-| `repkg-win-x64.exe` | 裸 CLI exe（约 18 MiB）；要做 MP4 合成请把 5 个 `av*.dll` 放在旁边 |
-| `SHA256SUMS.txt` | 上面前四个文件的 SHA-256 |
+| `RePKG-Enhanced-Gui-win64.zip` | 图形界面版——**推荐下载**：`RePKG-Enhanced-Gui.exe` + 5 个 libav DLL |
+| `RePKG-Enhanced-Cli-win64.zip` | 命令行版——**推荐下载**：`repkg.exe` + 5 个 libav DLL |
+| `SHA256SUMS.txt` | 只覆盖上面两个 zip 的 SHA-256 |
 
-> **优先下 `.zip`。** 单独一个 `.exe` 仍能导出、转 TEX；但只有 5 个 libav DLL 与它同目录时，`--compose-mp4` 才不会降级为跳过。
+两个 zip 都已包含可执行文件与 5 个 libav DLL，解压即可做 MP4 合成；不再单独分发裸 exe。
+
+文件名对照：
+
+| 旧名 | 新名 |
+|---|---|
+| `RePKG-Enhanced-win-x64.zip` | `RePKG-Enhanced-Gui-win64.zip` |
+| `repkg-win-x64.zip` | `RePKG-Enhanced-Cli-win64.zip` |
+
+GUI 包内的可执行文件名为 `RePKG-Enhanced-Gui.exe`；构建时的程序集名仍是 `RePKG-Enhanced`。
 
 > **Windows 会拦一下，这是正常的。** 见下面的[注意事项](#注意事项与已知限制)。
 
@@ -250,7 +257,7 @@ dotnet publish src\RePKG.Cli\RePKG.Cli.csproj -c Release -r win-x64 -o artifacts
 dotnet publish src\RePKG.Gui\RePKG.Gui.csproj -c Release -r win-x64 -o artifacts\gui
 ```
 
-打 `v*` tag 会触发 [release.yml](.github/workflows/release.yml)：`windows-latest` 上 还原 → 编译 → 五套单测（含 `RePKG.Tests.Muxing`）→ AOT 发布 → 校验产物目录**恰好**有 5 个预期的 libav DLL → 把每个 exe 与这 5 个 DLL 打成 zip → 上传两个 exe、两个 zip 与 `SHA256SUMS.txt` 到 Release。
+打 `v*` tag 会触发 [release.yml](.github/workflows/release.yml)：`windows-latest` 上 还原 → 编译 → 五套单测（含 `RePKG.Tests.Muxing`）→ AOT 发布 → 校验产物目录**恰好**有 5 个预期的 libav DLL → 把每个 exe 与这 5 个 DLL 打成 zip → 只上传两个 zip 与 `SHA256SUMS.txt` 到 Release（不再上传裸 exe）。
 
 ### 为什么不是 `PublishSingleFile`
 
@@ -293,14 +300,14 @@ DXT1/3/5 解码是原版 RePKG 自带的托管实现，没有引入额外原生�
 ## 注意事项与已知限制
 
 1. **未做代码签名，Windows 可能提示 SmartScreen 拦截。**
-   首次运行 exe 时可能看到「Windows 已保护你的电脑」。点 **「更多信息」→「仍要运行」** 即可；也可以右键 exe →「属性」→ 勾选「解除锁定」。这是未签名分发的正常现象，不是文件损坏。发布页提供 `SHA256SUMS.txt`，可用 `Get-FileHash <exe> -Algorithm SHA256` 自行核对。
+   首次运行 exe 时可能看到「Windows 已保护你的电脑」。点 **「更多信息」→「仍要运行」** 即可；也可以右键 exe →「属性」→ 勾选「解除锁定」。这是未签名分发的正常现象，不是文件损坏。发布页提供只覆盖两个 zip 的 `SHA256SUMS.txt`，可用 `Get-FileHash <zip> -Algorithm SHA256` 或 `sha256sum -c SHA256SUMS.txt` 自行核对。
 2. **首次启动会自解压原生库。**
    SkiaSharp / HarfBuzz / ANGLE 以资源形式内嵌在 exe 里，首次运行会解压到 `%LOCALAPPDATA%\RePKG-Enhanced\native\<版本>\`（CLI 约 11.6 MB，GUI 约 19 MB）。之后启动直接复用，没有额外开销。**升级版本会解压到新的版本目录，旧目录不会自动清理**，可手动删除。
 3. **只提供 Windows x64 预编译产物。** 代码本身保持跨平台（`Core/Application/Shared` 与 GUI 都能在 Linux/macOS 上构建运行），但当前发布流水线只覆盖 Windows x64。
 4. **TEX 转换需要整条读入内存，但上限可配。** 每条 TEX **默认上限 300 MB**，可用 `--tex-max-entry-mb`（CLI，32–8192 MB）或 GUI 的「单条 TEX 上限」（32–2048 MB）修改；判定在解压前按整条 TEX 的原始字节进行。超过上限**不再算失败**：改为原样导出 `.tex` 并计入「超限」（CLI 汇总行 `tex-limit=N`、JSON 的 `skippedTexLimit`、GUI 单独的超限 chip）。多 mipmap 累计超限、LZ4 数据畸形、解码内存预算（`min(1 GB, 可用物理内存/2)`）不足的条目也走同一条降级路径。超大条目仍可用 `--no-tex-convert` 走纯流式导出——那条路径内存恒定。
 5. **动画 GIF 是有损的**：≤255 色 + 1 个透明索引（自研量化器的取舍）；只支持 raw mipmap 格式的 TEX，与上游行为一致。
 6. **包内路径上限从 255 字节放宽到 1024 字节**（原版超长路径会被静默截断）。若你依赖「截断后仍能导出」的旧行为，会有差异。
-7. **产物里会有 `.pdb`**：AOT 编译产生，不随 Release 分发（Release 只挂两个 exe、两个 zip 与校验和）。
+7. **产物里会有 `.pdb`**：AOT 编译产生，不随 Release 分发（Release 只挂两个 zip 与校验和）。
 8. **不支持**：云同步、在线工坊下载、pkg 的**写回/重打包**、`interactive` 交互模式。
 9. **没有真实工坊样本做过端到端回归**：测试用的 pkg 是合成样本（含畸形/截断/路径穿越/超大条目等用例）。遇到具体包解析异常，欢迎带 `repkg info` 的输出提 issue。
 10. **首次启动按系统语言选择，可能猜错。** 探测用的是 Windows 的界面语言（类 Unix 回退到 `LANG`）；猜错时在 GUI 的**语言**菜单里改，或给 CLI 传 `--lang`——选择会被记住。

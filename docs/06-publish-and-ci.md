@@ -157,11 +157,12 @@ rect=52,52 size=1216x819        ← 1200×780 客户区 + 边框
   4. `dotnet publish` CLI 与 GUI（`-c Release -r win-x64`）
   5. **产物校验**：目录里必须**恰好**有 5 个预期的 libav DLL（`avcodec-63` / `avformat-63` / `avutil-61` / `swresample-7` / `swscale-10`），多一个或少一个都 `throw`；出现其它 `.dll` 也 `throw`；exe 小于 5 MB 也 `throw`
   6. CLI `--version` 冒烟
-  7. 重命名成 `repkg-win-x64.exe` / `RePKG-Enhanced-win-x64.exe`，把每个 exe 与 5 个 DLL 压成 `*-win-x64.zip`，再对两个 exe + 两个 zip 生成 `SHA256SUMS.txt`
-  8. `actions/upload-artifact` 存档
-  9. `gh release create`（不存在时）或 `gh release upload --clobber`（已存在时）把两个 exe、两个 zip 与校验和挂到 Release
+  7. 打包成 `RePKG-Enhanced-Gui-win64.zip`（内含 `RePKG-Enhanced-Gui.exe` + 5 个 DLL）与 `RePKG-Enhanced-Cli-win64.zip`（内含 `repkg.exe` + 5 个 DLL）；旧的 `*-win-x64.zip` 名不再生成
+  8. 只对两个 zip 生成 `SHA256SUMS.txt`（两行、小写十六进制），并立即按文件重算校验
+  9. `actions/upload-artifact` 存档两个 zip 与校验和
+  10. `gh release create`（不存在时）或 `gh release upload --clobber`（已存在时）把两个 zip 与校验和挂到 Release（不再上传裸 exe）
 
-YAML 已用 PyYAML 解析校验（15 个 step，单个 job）。
+工作流仍是 15 个 step、单个 job；本次改动只调整打包、校验和上传步骤的 `run` 块。
 
 工作流里的 pwsh 步骤已在本地逐段复现（`pwsh -Command` 跑同样的脚本片段）：
 
@@ -280,7 +281,7 @@ RePKG.Tests.Gui      15 passed
 1. **只发布 Windows x64**：Linux/macOS 的发布配置与 CI 作业尚未恢复（阶段 0 的 B′/C′ 方案仍在 `docs\00-stage0-fact-check.md` 里，随时可接）。
 2. **首次启动有一次性解压成本**：GUI 约 19 MB（三个原生库）、CLI 约 11.6 MB，解压到 `%LOCALAPPDATA%\RePKG-Enhanced\native\<版本>`；版本升级会重新解压一份，旧版本目录目前**不会自动清理**。
 3. **exe 体积**：AOT + 内嵌 SkiaSharp/HarfBuzz/ANGLE，CLI 18.0 MiB、GUI 39.5 MiB，比框架依赖发布大，但换来无需安装 .NET；libav 的 5 个 DLL 不内嵌，单独占约 124 MB。
-4. **`.pdb` 仍会生成在产物目录**：CI 上传两个 exe、两个 zip 与校验和，pdb 不对外分发。
+4. **`.pdb` 仍会生成在产物目录**：CI 只上传两个 zip 与校验和，pdb 不对外分发。
 5. **未做代码签名 / 公证**：Windows SmartScreen 可能提示「未知发布者」。
 6. **CI 与 `global.json` 的版本耦合已实测通过**：runner 上 SDK 为 10.0.4xx，`global.json`（`10.0.100` + `rollForward: latestFeature`）能正常匹配；若将来 runner 只剩 10.0.1xx，`latestFeature` 仍允许，无需改动。
 7. **`gh release` 依赖 `GITHUB_TOKEN` 的 `contents: write`**：仓库当前默认 token 权限可用；若组织策略收紧，需要改用 PAT。
@@ -305,7 +306,7 @@ RePKG.Tests.Gui      15 passed
   `6df88755f2792fdb18d67781bbab6de99b824f8f27316b00c905035ef6e3b45f  repkg-win-x64.exe`，
   与 Release 资产的 `digest` 字段逐字符一致。
 
-发布说明由 workflow 生成（中文），列出两个 exe、两个 zip 与 libav 原生库的说明。
+发布说明由 workflow 生成（中文），列出两个 zip 与 libav 原生库的说明，并明确不再分发裸 exe。
 
 ## 5.4 v3.0.0 发布准备（本地实测）
 
@@ -318,3 +319,24 @@ RePKG.Tests.Gui      15 passed
 - **Release 附件（3 → 5）**：`repkg-win-x64.exe`、`RePKG-Enhanced-win-x64.exe`、`repkg-win-x64.zip`、`RePKG-Enhanced-win-x64.zip`、`SHA256SUMS.txt`；发布说明里明确 zip 为推荐下载。
 - **CI 运行结果（已回填）**：Run [46228260587](https://github.com/dieraun/RePKG-Enhanced/actions/runs/46228260587) 于 2026-11-29T05:17:18Z 完成，结论 `success`；唯一作业「Windows x64（NativeAOT 单文件）」（job 141238076925）通过。五个附件实测字节数：`RePKG-Enhanced-win-x64.exe` 41,404,928、`RePKG-Enhanced-win-x64.zip` 71,556,233、`repkg-win-x64.exe` 18,844,672、`repkg-win-x64.zip` 62,690,132、`SHA256SUMS.txt` 358。
 - **CI 产物 SHA-256**（读自 Release 的 `SHA256SUMS.txt`）：`12e7ef36…`（GUI exe）、`6bd7286c…`（GUI zip）、`37e7bbe1…`（CLI exe）、`34cb2496…`（CLI zip）；与本地制品（§4）字节数略有差异，属构建环境不同，正常。
+
+---
+
+## 8. T10 发布命名（当前契约）
+
+自 T10 起，Release 附件只保留三个文件，旧 `*-win-x64.zip` / 裸 exe 不再生成、不再保留副本：
+
+| 附件 | 内容 |
+|---|---|
+| `RePKG-Enhanced-Gui-win64.zip` | GUI：`RePKG-Enhanced-Gui.exe` + 5 个 libav DLL |
+| `RePKG-Enhanced-Cli-win64.zip` | CLI：`repkg.exe` + 5 个 libav DLL |
+| `SHA256SUMS.txt` | 只覆盖上面两个 zip，各一行 `<小写 sha256>  <文件名>` |
+
+约束与实现：
+
+- 只在打包步骤重命名文件：GUI 的构建产物仍叫 `RePKG-Enhanced.exe`，压进 zip 时改名为 `RePKG-Enhanced-Gui.exe`；`AssemblyName` 未改。
+- `RuntimeIdentifier` 仍为 `win-x64`，只有 zip 文件名使用 `win64`。
+- CLI 的 `--version` 文本保持原格式（`repkg <版本>`），不加 `-Cli` 之类后缀。
+- `SHA256SUMS.txt` 只包含两个 zip，UTF-8 无 BOM、LF 换行；生成后逐行重算比对，校验失败则流水线失败。
+- Release 标题追加 `— GUI`；更新检查仍只读 latest release 的 `tag_name` / `html_url`，不依赖附件名。
+- 本地离线验证可用已有 exe + 5 个 DLL 重打包，不必为了改名重新 AOT 发布。
