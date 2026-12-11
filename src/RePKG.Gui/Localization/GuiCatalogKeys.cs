@@ -29,6 +29,7 @@ namespace RePKG.Gui.Localization
             ("gui.export.failedEntries.empty", "没有失败条目。", "No failed entries."),
             ("gui.includeMaterialJson", "随贴图导出材质 JSON", "Export material JSON with textures"),
             ("gui.perf.group", "性能", "Performance"),
+            ("gui.entryConcurrency", "条目并行", "Entry parallelism"),
             ("gui.texLimit", "单条 TEX 转换上限", "Per-TEX conversion limit"),
             ("gui.previewLimit", "预览上限", "Preview limit"),
             ("gui.errorReport.path", "错误报告：{0}", "Error report: {0}"),

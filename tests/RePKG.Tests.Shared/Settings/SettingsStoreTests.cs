@@ -101,7 +101,7 @@ namespace RePKG.Tests.Shared.Settings
         }
 
         [Fact]
-        public void Save_WritesVersionThreeAndPreviewDefault()
+        public void Save_WritesCurrentVersionAndPreviewDefault()
         {
             var store = new SettingsStore(SettingsPath);
 
@@ -111,11 +111,31 @@ namespace RePKG.Tests.Shared.Settings
             {
                 var root = document.RootElement;
 
-                Assert.Equal(3, root.GetProperty("version").GetInt32());
+                Assert.Equal(SettingsStore.CurrentVersion, root.GetProperty("version").GetInt32());
                 Assert.Equal(TexLimits.DefaultMegabytes, root.GetProperty("previewMaxMegabytes").GetInt32());
             }
 
             Assert.Equal(TexLimits.DefaultMegabytes, store.Load().PreviewMaxMegabytes);
+        }
+
+        [Fact]
+        public void SaveThenLoad_RoundTripsEntryConcurrency()
+        {
+            var store = new SettingsStore(SettingsPath);
+
+            store.Save(new AppSettings { EntryConcurrency = 3 });
+
+            Assert.Equal(3, store.Load().EntryConcurrency);
+        }
+
+        [Fact]
+        public void EntryConcurrency_IsClampedToFour()
+        {
+            var store = new SettingsStore(SettingsPath);
+
+            store.Save(new AppSettings { EntryConcurrency = 99 });
+
+            Assert.Equal(4, store.Load().EntryConcurrency);
         }
 
         [Fact]

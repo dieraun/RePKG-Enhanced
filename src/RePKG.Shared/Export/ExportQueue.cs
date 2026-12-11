@@ -39,6 +39,10 @@ namespace RePKG.Shared.Export
         private readonly ConcurrentDictionary<string, JsonlExportLog> _sharedLogs =
             new ConcurrentDictionary<string, JsonlExportLog>(OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
         private readonly object _startGate = new object();
+        private readonly object _progressGate = new object();
+
+        // 已入队但还没被 worker 取走的任务：取消/关闭时必须逐个结算，否则 EnqueueAsync 会永远挂着。
+        private readonly ConcurrentDictionary<WorkItem, byte> _pending = new ConcurrentDictionary<WorkItem, byte>();
 
         private int _started;
         private int _completed;
@@ -111,6 +115,7 @@ namespace RePKG.Shared.Export
             var item = new WorkItem(Path.GetFullPath(packagePath), outputDirectoryOverride, jobLogPath, entrySelector, completion);
 
             Interlocked.Increment(ref _packagesEnqueued);
+            _pending[item] = 0;
 
             try
             {
@@ -118,29 +123,39 @@ namespace RePKG.Shared.Export
             }
             catch (OperationCanceledException)
             {
-                var canceled = new ExportJobResult(
-                    item.PackagePath,
-                    outputDirectoryOverride ?? _options.OutputDirectory,
-                    0, 0, 0, 0, 0, TimeSpan.Zero,
-                    "任务在入队前被取消",
-                    null);
+                _pending.TryRemove(item, out _);
 
+                var canceled = CreateCanceledResult(item, "任务在入队前被取消");
                 completion.TrySetResult(canceled);
                 return canceled;
             }
             catch (ChannelClosedException)
             {
-                var closed = new ExportJobResult(
-                    item.PackagePath,
-                    outputDirectoryOverride ?? _options.OutputDirectory,
-                    0, 0, 0, 0, 0, TimeSpan.Zero,
-                    "队列已关闭，任务未被接受",
-                    null);
+                // 关闭与结算可能同时发生：若结算方已经接管，就等它的取消结果，避免同一个任务被记两次。
+                if (!_pending.TryRemove(item, out _))
+                {
+                    try
+                    {
+                        return await completion.Task.ConfigureAwait(false);
+                    }
+                    catch (OperationCanceledException)
+                    {
+                        return CreateCanceledResult(item, "队列已关闭，任务未被接受");
+                    }
+                }
 
-                return closed;
+                return CreateCanceledResult(item, "队列已关闭，任务未被接受");
             }
 
-            return await completion.Task.ConfigureAwait(false);
+            try
+            {
+                return await completion.Task.ConfigureAwait(false);
+            }
+            catch (OperationCanceledException)
+            {
+                // 取消时统一返回"已取消"的 job 结果：调用方（CLI/GUI）不用把 await 包在 try 里。
+                return CreateCanceledResult(item, "已取消（队列未处理）");
+            }
         }
 
         /// <summary>批量入队并等待全部完成（顺序无关）。</summary>
@@ -175,10 +190,11 @@ namespace RePKG.Shared.Export
                 await Task.WhenAll(snapshot).ConfigureAwait(false);
             }
 
+            SettleUnprocessed();
             return BuildSummary();
         }
 
-        /// <summary>请求取消，并等待当前条目收尾（不等待排队中的任务）。</summary>
+        /// <summary>请求取消，并等待当前条目收尾，同时结算所有排队中的任务。</summary>
         public async Task CancelAsync()
         {
             Control.Cancel();
@@ -191,7 +207,11 @@ namespace RePKG.Shared.Export
                 snapshot = _workers.ToArray();
             }
 
-            if (snapshot.Length == 0) return;
+            if (snapshot.Length == 0)
+            {
+                SettleUnprocessed();
+                return;
+            }
 
             try
             {
@@ -200,6 +220,8 @@ namespace RePKG.Shared.Export
             catch (OperationCanceledException)
             {
             }
+
+            SettleUnprocessed();
         }
 
         public ExportSummary BuildSummary()
@@ -258,19 +280,96 @@ namespace RePKG.Shared.Export
                 {
                     while (_channel.Reader.TryRead(out var item))
                     {
-                        var result = await ProcessJobAsync(item).ConfigureAwait(false);
+                        ExportJobResult result;
 
-                        Interlocked.Increment(ref _completed);
-                        _results.Add(result);
+                        try
+                        {
+                            result = await ProcessJobAsync(item).ConfigureAwait(false);
+                        }
+                        catch (OperationCanceledException)
+                        {
+                            result = CreateCanceledResult(item, "已取消");
+                        }
+                        catch (Exception ex)
+                        {
+                            // 单个 job 的意外异常只影响它自己，worker 继续处理后面的包。
+                            _log.Error("queue.job-failed", item.PackagePath, message: Describe(ex));
+                            result = new ExportJobResult(
+                                item.PackagePath,
+                                item.OutputDirectoryOverride ?? _options.OutputDirectory,
+                                0, 0, 0, 0, 0, TimeSpan.Zero,
+                                Describe(ex),
+                                null);
+                        }
 
-                        JobCompleted?.Invoke(result);
-                        item.Completion.TrySetResult(result);
+                        CompleteItem(item, result);
                     }
                 }
             }
             catch (OperationCanceledException)
             {
             }
+            catch (Exception ex)
+            {
+                // WaitToReadAsync 本身异常（例如 channel 被释放）：记录后退出，剩余任务由 CompleteAsync/CancelAsync 结算。
+                _log.Error("queue.worker-failed", message: Describe(ex));
+            }
+        }
+
+        /// <summary>把完成结果交给等待方，再通知订阅者；订阅者抛异常不得杀死 worker。</summary>
+        private void CompleteItem(WorkItem item, ExportJobResult result)
+        {
+            _pending.TryRemove(item, out _);
+            Interlocked.Increment(ref _completed);
+            _results.Add(result);
+
+            // 先唤醒等待方，再触发 UI/日志回调：回调里再 await 队列也不会自我死锁。
+            item.Completion.TrySetResult(result);
+
+            var handler = JobCompleted;
+            if (handler == null) return;
+
+            try
+            {
+                handler(result);
+            }
+            catch (Exception ex)
+            {
+                _log.Warn("queue.job-completed-failed", item.PackagePath, message: Describe(ex));
+            }
+        }
+
+        /// <summary>取消/关闭后结算所有没被 worker 取走的任务；全部以取消结果返回，绝不留下未完成的 Task。</summary>
+        private void SettleUnprocessed()
+        {
+            while (_channel.Reader.TryRead(out var item))
+            {
+                SettleItem(item);
+            }
+
+            foreach (var item in _pending.Keys)
+            {
+                SettleItem(item);
+            }
+        }
+
+        private void SettleItem(WorkItem item)
+        {
+            if (!_pending.TryRemove(item, out _)) return;
+
+            item.Completion.TrySetCanceled();
+            _results.Add(CreateCanceledResult(item, "已取消（队列未处理）"));
+            Interlocked.Increment(ref _completed);
+        }
+
+        private ExportJobResult CreateCanceledResult(WorkItem item, string reason)
+        {
+            return new ExportJobResult(
+                item.PackagePath,
+                item.OutputDirectoryOverride ?? _options.OutputDirectory,
+                0, 0, 0, 1, 0, TimeSpan.Zero,
+                reason,
+                null);
         }
 
         private async Task<ExportJobResult> ProcessJobAsync(WorkItem item)
@@ -355,139 +454,105 @@ namespace RePKG.Shared.Export
                 var total = targets.Count;
                 var done = 0;
                 var canceledRest = false;
+                var entryConcurrency = ResolveEntryConcurrency();
+                var byteBudget = (int)Math.Min(int.MaxValue, _options.EntryConcurrencyByteLimit);
+                SemaphoreSlim? byteGate = null;
 
-                foreach (var (entry, target) in targets)
+                if (entryConcurrency > 1 && byteBudget > 0)
                 {
-                    if (canceledRest)
-                    {
-                        canceled++;
-                        continue;
-                    }
+                    // 在途字节闸门：并发条目按原始长度预占额度，避免同时解多个大 TEX 把内存打爆。
+                    byteGate = new SemaphoreSlim(byteBudget, byteBudget);
+                }
 
-                    try
+                try
+                {
+                    if (entryConcurrency <= 1 || total <= 1)
                     {
-                        await Control.WaitIfPausedAsync().ConfigureAwait(false);
-                    }
-                    catch (OperationCanceledException)
-                    {
-                        canceled++;
-                        canceledRest = true;
-                        continue;
-                    }
-
-                    if (Control.IsCancellationRequested)
-                    {
-                        canceled++;
-                        canceledRest = true;
-                        continue;
-                    }
-
-                    var convertible = _converter != null && _converter.CanConvert(entry);
-
-                    // 需要转换的条目由转换器自己判断目标是否已存在（目标扩展名要到解析 tex 头之后才知道）
-                    if (!convertible && !_options.Overwrite && File.Exists(target))
-                    {
-                        skipped++;
-                        done++;
-                        ReportProgress(item, entry.FullPath, 0, entry.Length, done, total, bytesWritten);
-                        continue;
-                    }
-
-                    var entryBytes = 0L;
-
-                    try
-                    {
-                        if (convertible)
+                        foreach (var (entry, target) in targets)
                         {
-                            var conversion = _converter!.Convert(source, entry, target, _options, Control.Token);
-
-                            if (conversion.SkippedByLimit)
+                            if (canceledRest)
                             {
-                                entryBytes = conversion.BytesWritten;
-                                skippedTexLimit++;
-                                bytesWritten += entryBytes;
-                                writtenFiles.Add(conversion.PrimaryPath!);
-
-                                var reason = string.IsNullOrWhiteSpace(conversion.Reason)
-                                    ? "超过单条 TEX 转换上限，已导出原始 .tex"
-                                    : conversion.Reason!;
-
-                                _log.Warn("entry.skipped-tex-limit", item.PackagePath, entry.FullPath, reason);
-                                jobLog?.Warn("entry.skipped-tex-limit", item.PackagePath, entry.FullPath, reason);
+                                canceled++;
+                                continue;
                             }
-                            else if (conversion.Skipped)
-                            {
-                                skipped++;
-                            }
+
+                            Action<long>? copyProgress = _options.FastMode
+                                ? null
+                                : copied => ReportProgress(item, entry.FullPath, copied, entry.Length, done, total, bytesWritten + copied);
+
+                            var outcome = await ProcessEntryAsync(
+                                source, item, jobLog, entry, target, copyProgress, byteGate, byteBudget).ConfigureAwait(false);
+
+                            ApplyOutcome(
+                                outcome, target, ref succeeded, ref skipped, ref skippedTexLimit, ref failed, ref canceled,
+                                ref canceledRest, ref bytesWritten, writtenFiles, failedEntries);
+
+                            done++;
+
+                            if (_options.FastMode)
+                                ReportProgress(item, null, outcome.Bytes, entry.Length, done, total, bytesWritten);
                             else
-                            {
-                                entryBytes = conversion.BytesWritten;
-                                succeeded++;
-                                bytesWritten += entryBytes;
-                                writtenFiles.Add(conversion.PrimaryPath!);
-
-                                _log.Info("entry.ok", item.PackagePath, entry.FullPath, entryBytes);
-                                jobLog?.Info("entry.ok", item.PackagePath, entry.FullPath, entryBytes);
-                            }
-                        }
-                        else
-                        {
-                            // 同步回调（不用 Progress<T>）：后者会把回调甩到线程池，既乱序又多分配
-                            var progress = new ThrottledProgress(copied =>
-                                ReportProgress(item, entry.FullPath, copied, entry.Length, done, total, bytesWritten + copied));
-
-                            var writer = AtomicFileWriter.Create(target);
-                            var copyWatch = System.Diagnostics.Stopwatch.StartNew();
-
-                            try
-                            {
-                                entryBytes = EntryExtractor.CopyEntry(
-                                    source,
-                                    entry,
-                                    writer.Stream,
-                                    _options.CopyBufferSize,
-                                    progress,
-                                    Control.Token);
-
-                                _metrics?.Measure(ConversionStage.Copy, copyWatch);
-                                copyWatch.Restart();
-                                writer.Commit();
-                                _metrics?.Measure(ConversionStage.Write, copyWatch);
-                            }
-                            finally
-                            {
-                                writer.Dispose();
-                            }
-
-                            succeeded++;
-                            bytesWritten += entryBytes;
-                            writtenFiles.Add(target);
-
-                            _log.Info("entry.ok", item.PackagePath, entry.FullPath, entryBytes);
-                            jobLog?.Info("entry.ok", item.PackagePath, entry.FullPath, entryBytes);
+                                ReportProgress(item, entry.FullPath, outcome.Bytes, entry.Length, done, total, bytesWritten);
                         }
                     }
-                    catch (OperationCanceledException)
-                    {
-                        canceled++;
-                        canceledRest = true;
-                        _log.Warn("entry.canceled", item.PackagePath, entry.FullPath, "已取消，临时文件已清理");
-                        jobLog?.Warn("entry.canceled", item.PackagePath, entry.FullPath, "已取消，临时文件已清理");
-                    }
-                    catch (Exception ex)
-                    {
-                        failed++;
-                        failedEntries.Add(new ExportEntryResult(entry.FullPath, target, entry.Length, ExportStatus.Failed, Describe(ex)));
-                        _log.Error("entry.failed", item.PackagePath, entry.FullPath, Describe(ex));
-                        jobLog?.Error("entry.failed", item.PackagePath, entry.FullPath, Describe(ex));
-                    }
-
-                    done++;
-
-                    if (_options.FastMode)
-                        ReportProgress(item, null, entry.Length, entry.Length, done, total, bytesWritten);
                     else
-                        ReportProgress(item, entry.FullPath, entryBytes, entry.Length, done, total, bytesWritten);
+                    {
+                        var stateGate = new object();
+
+                        // 用 Parallel.ForEachAsync 只限制调度；取消统一落成 Canceled 结果，不向外抛。
+                        await Parallel.ForEachAsync(targets, new ParallelOptions { MaxDegreeOfParallelism = entryConcurrency }, async (pair, _) =>
+                        {
+                            if (Volatile.Read(ref canceledRest))
+                            {
+                                lock (stateGate) canceled++;
+                                return;
+                            }
+
+                            var entry = pair.Entry;
+                            var target = pair.Target;
+                            Action<long>? copyProgress = _options.FastMode
+                                ? null
+                                : copied =>
+                                {
+                                    int doneSnapshot;
+                                    long bytesSnapshot;
+
+                                    lock (stateGate)
+                                    {
+                                        doneSnapshot = done;
+                                        bytesSnapshot = bytesWritten;
+                                    }
+
+                                    ReportProgress(item, entry.FullPath, copied, entry.Length, doneSnapshot, total, bytesSnapshot + copied);
+                                };
+
+                            var outcome = await ProcessEntryAsync(
+                                source, item, jobLog, entry, target, copyProgress, byteGate, byteBudget).ConfigureAwait(false);
+
+                            int completedSnapshot;
+                            long writtenSnapshot;
+
+                            lock (stateGate)
+                            {
+                                ApplyOutcome(
+                                    outcome, target, ref succeeded, ref skipped, ref skippedTexLimit, ref failed, ref canceled,
+                                    ref canceledRest, ref bytesWritten, writtenFiles, failedEntries);
+
+                                done++;
+                                completedSnapshot = done;
+                                writtenSnapshot = bytesWritten;
+                            }
+
+                            if (_options.FastMode)
+                                ReportProgress(item, null, outcome.Bytes, entry.Length, completedSnapshot, total, writtenSnapshot);
+                            else
+                                ReportProgress(item, entry.FullPath, outcome.Bytes, entry.Length, completedSnapshot, total, writtenSnapshot);
+                        }).ConfigureAwait(false);
+                    }
+                }
+                finally
+                {
+                    byteGate?.Dispose();
                 }
 
                 if (canceledRest && _options.RollbackOnCancel)
@@ -559,6 +624,229 @@ namespace RePKG.Shared.Export
             }
         }
 
+        private int ResolveEntryConcurrency()
+        {
+            if (_options.EntryConcurrency <= 1) return 1;
+            if (Environment.ProcessorCount < 4) return 1;
+            return Math.Min(_options.EntryConcurrency, 4);
+        }
+
+        /// <summary>
+        /// 处理一个条目。调用方负责汇总计数；这里只做「边界检查 → 字节预算 → 转换/复制 → 结果分类」。
+        /// 并发路径由调用方加锁汇总，本方法本身不碰 job 级计数器。
+        /// </summary>
+        private async Task<EntryOutcome> ProcessEntryAsync(
+            PackageFileSource source,
+            WorkItem item,
+            JsonlExportLog? jobLog,
+            PackageEntry entry,
+            string target,
+            Action<long>? copyProgress,
+            SemaphoreSlim? byteGate,
+            int byteBudget)
+        {
+            try
+            {
+                await Control.WaitIfPausedAsync().ConfigureAwait(false);
+            }
+            catch (OperationCanceledException)
+            {
+                _log.Warn("entry.canceled", item.PackagePath, entry.FullPath, "已取消，临时文件已清理");
+                jobLog?.Warn("entry.canceled", item.PackagePath, entry.FullPath, "已取消，临时文件已清理");
+                return EntryOutcome.CanceledEntry();
+            }
+
+            if (Control.IsCancellationRequested)
+            {
+                _log.Warn("entry.canceled", item.PackagePath, entry.FullPath, "已取消，临时文件已清理");
+                jobLog?.Warn("entry.canceled", item.PackagePath, entry.FullPath, "已取消，临时文件已清理");
+                return EntryOutcome.CanceledEntry();
+            }
+
+            var convertible = _converter != null && _converter.CanConvert(entry);
+
+            // 需要转换的条目由转换器自己判断目标是否已存在（目标扩展名要到解析 tex 头之后才知道）
+            if (!convertible && !_options.Overwrite && File.Exists(target))
+                return EntryOutcome.SkippedEntry();
+
+            var acquired = false;
+            var cost = 0;
+
+            try
+            {
+                if (byteGate != null)
+                {
+                    cost = (int)Math.Min(Math.Max(1L, entry.Length), Math.Max(1, byteBudget));
+                    await byteGate.WaitAsync(Control.Token).ConfigureAwait(false);
+                    acquired = true;
+                }
+
+                if (convertible)
+                {
+                    var conversion = _converter!.Convert(source, entry, target, _options, Control.Token);
+
+                    if (conversion.SkippedByLimit)
+                    {
+                        var reason = string.IsNullOrWhiteSpace(conversion.Reason)
+                            ? "超过单条 TEX 转换上限，已导出原始 .tex"
+                            : conversion.Reason!;
+
+                        _log.Warn("entry.skipped-tex-limit", item.PackagePath, entry.FullPath, reason);
+                        jobLog?.Warn("entry.skipped-tex-limit", item.PackagePath, entry.FullPath, reason);
+
+                        return EntryOutcome.Limited(conversion.PrimaryPath ?? target, conversion.BytesWritten, reason);
+                    }
+
+                    if (conversion.Skipped)
+                        return EntryOutcome.SkippedEntry();
+
+                    _log.Info("entry.ok", item.PackagePath, entry.FullPath, conversion.BytesWritten);
+                    jobLog?.Info("entry.ok", item.PackagePath, entry.FullPath, conversion.BytesWritten);
+
+                    return EntryOutcome.Ok(conversion.PrimaryPath ?? target, conversion.BytesWritten);
+                }
+
+                // 同步回调（不用 Progress<T>）：后者会把回调甩到线程池，既乱序又多分配
+                var progress = new ThrottledProgress(copied => copyProgress?.Invoke(copied));
+
+                var writer = AtomicFileWriter.Create(target);
+                var copyWatch = System.Diagnostics.Stopwatch.StartNew();
+                long entryBytes;
+
+                try
+                {
+                    entryBytes = EntryExtractor.CopyEntry(
+                        source,
+                        entry,
+                        writer.Stream,
+                        _options.CopyBufferSize,
+                        progress,
+                        Control.Token);
+
+                    _metrics?.Measure(ConversionStage.Copy, copyWatch);
+                    copyWatch.Restart();
+                    writer.Commit();
+                    _metrics?.Measure(ConversionStage.Write, copyWatch);
+                }
+                finally
+                {
+                    writer.Dispose();
+                }
+
+                _log.Info("entry.ok", item.PackagePath, entry.FullPath, entryBytes);
+                jobLog?.Info("entry.ok", item.PackagePath, entry.FullPath, entryBytes);
+
+                return EntryOutcome.Ok(target, entryBytes);
+            }
+            catch (OperationCanceledException)
+            {
+                _log.Warn("entry.canceled", item.PackagePath, entry.FullPath, "已取消，临时文件已清理");
+                jobLog?.Warn("entry.canceled", item.PackagePath, entry.FullPath, "已取消，临时文件已清理");
+                return EntryOutcome.CanceledEntry();
+            }
+            catch (Exception ex)
+            {
+                var failure = new ExportEntryResult(entry.FullPath, target, entry.Length, ExportStatus.Failed, Describe(ex));
+
+                _log.Error("entry.failed", item.PackagePath, entry.FullPath, Describe(ex));
+                jobLog?.Error("entry.failed", item.PackagePath, entry.FullPath, Describe(ex));
+
+                return EntryOutcome.FailedEntry(failure);
+            }
+            finally
+            {
+                if (acquired) byteGate!.Release(cost);
+            }
+        }
+
+        private static void ApplyOutcome(
+            EntryOutcome outcome,
+            string target,
+            ref int succeeded,
+            ref int skipped,
+            ref int skippedTexLimit,
+            ref int failed,
+            ref int canceled,
+            ref bool canceledRest,
+            ref long bytesWritten,
+            List<string> writtenFiles,
+            List<ExportEntryResult> failedEntries)
+        {
+            switch (outcome.Kind)
+            {
+                case EntryOutcomeKind.Succeeded:
+                    succeeded++;
+                    bytesWritten += outcome.Bytes;
+                    writtenFiles.Add(outcome.WrittenPath ?? target);
+                    break;
+
+                case EntryOutcomeKind.Skipped:
+                    skipped++;
+                    break;
+
+                case EntryOutcomeKind.SkippedTexLimit:
+                    skippedTexLimit++;
+                    bytesWritten += outcome.Bytes;
+                    writtenFiles.Add(outcome.WrittenPath ?? target);
+                    break;
+
+                case EntryOutcomeKind.Canceled:
+                    canceled++;
+                    canceledRest = true;
+                    break;
+
+                case EntryOutcomeKind.Failed:
+                    failed++;
+
+                    if (outcome.Failure != null)
+                        failedEntries.Add(outcome.Failure);
+
+                    break;
+            }
+        }
+
+        private enum EntryOutcomeKind
+        {
+            Succeeded,
+            Skipped,
+            SkippedTexLimit,
+            Canceled,
+            Failed
+        }
+
+        private readonly struct EntryOutcome
+        {
+            private EntryOutcome(EntryOutcomeKind kind, long bytes, string? writtenPath, ExportEntryResult? failure, string? reason)
+            {
+                Kind = kind;
+                Bytes = bytes;
+                WrittenPath = writtenPath;
+                Failure = failure;
+                Reason = reason;
+            }
+
+            public EntryOutcomeKind Kind { get; }
+            public long Bytes { get; }
+            public string? WrittenPath { get; }
+            public ExportEntryResult? Failure { get; }
+            public string? Reason { get; }
+
+            public static EntryOutcome Ok(string writtenPath, long bytes)
+                => new EntryOutcome(EntryOutcomeKind.Succeeded, bytes, writtenPath, null, null);
+
+            public static EntryOutcome SkippedEntry()
+                => new EntryOutcome(EntryOutcomeKind.Skipped, 0, null, null, null);
+
+            public static EntryOutcome Limited(string writtenPath, long bytes, string? reason)
+                => new EntryOutcome(EntryOutcomeKind.SkippedTexLimit, bytes, writtenPath, null, reason);
+
+            public static EntryOutcome CanceledEntry()
+                => new EntryOutcome(EntryOutcomeKind.Canceled, 0, null, null, null);
+
+            public static EntryOutcome FailedEntry(ExportEntryResult failure)
+                => new EntryOutcome(EntryOutcomeKind.Failed, 0, null, failure, failure.Error);
+        }
+
         /// <summary>
         /// 写资源清单。清单是「包内容的快照」，不是「导出结果」——
         /// 因此写失败只记警告，不把整个 job 判失败。
@@ -616,22 +904,26 @@ namespace RePKG.Shared.Export
             var handler = ProgressChanged;
             if (handler == null) return;
 
-            try
+            // 条目并发时进度可能从多个线程同时到达；串行回调避免 GUI 收到乱序快照。
+            lock (_progressGate)
             {
-                handler(new ExportProgress(
-                    item.PackagePath,
-                    entryPath,
-                    done,
-                    total,
-                    entriesDone,
-                    entriesTotal,
-                    Volatile.Read(ref _completed),
-                    Volatile.Read(ref _packagesEnqueued),
-                    bytesSoFar));
-            }
-            catch
-            {
-                // 订阅者异常不得影响导出
+                try
+                {
+                    handler(new ExportProgress(
+                        item.PackagePath,
+                        entryPath,
+                        done,
+                        total,
+                        entriesDone,
+                        entriesTotal,
+                        Volatile.Read(ref _completed),
+                        Volatile.Read(ref _packagesEnqueued),
+                        bytesSoFar));
+                }
+                catch
+                {
+                    // 订阅者异常不得影响导出
+                }
             }
         }
 
@@ -667,6 +959,7 @@ namespace RePKG.Shared.Export
                 }
             }
 
+            SettleUnprocessed();
             Control.Dispose();
 
             // 按输出目录共享的日志句柄也要在这里关闭，否则日志文件会一直被本进程占用

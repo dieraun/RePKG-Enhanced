@@ -48,9 +48,12 @@
 
 - 有界 `Channel<WorkItem>`（`QueueCapacity`，`BoundedChannelFullMode.Wait`）→ 生产者（GUI 批量导入）会被反压，不会无限堆任务
 - worker 数 = `Concurrency`（`ExportOptions` 默认 1；GUI 默认 2 且上限 `max(1, ProcessorCount/2)`），**每个 worker 同一时刻只持有一个 pkg 的流句柄**
+- 可选**条目级并行**：`EntryConcurrency`（默认 1，队列夹到 1–4；`ProcessorCount < 4` 时强制 1），同一 pkg 内用 `Parallel.ForEachAsync` 限流；`EntryConcurrencyByteLimit`（默认 512 MiB，0 = 不限）按条目原始长度预占在途字节，避免多个大 TEX 同时进内存。条目结果与进度在锁内汇总，取消/回滚语义与串行路径一致。
 - 每个条目：`WaitIfPausedAsync()`（条目边界暂停）→ 跳过已存在（未 `Overwrite`）→ `SafePath.TryResolve`（失败计 `Skipped` 并记 `entry.unsafe-path`）→ `AtomicFileWriter` + `EntryExtractor.CopyEntry`（1 MiB 块）→ `Commit()`
 - 单条目异常 → `entry.failed` 记录并继续；整包异常 → `FatalError`，其余 job 不受影响
 - 取消：`Control.Cancel()` → 条目边界或复制中（`CopyEntry` 的 `CancellationToken`）生效；未提交的临时文件由 `AtomicFileWriter.Dispose` 清理；已完成条目默认保留；`RollbackOnCancel = true` 时删除本 job 已写文件
+- 取消结算：每个已接受的 job 登记在 `_pending`；`CancelAsync`/`CompleteAsync`/`DisposeAsync` 在 worker 退出后先 drain channel，再对所有未处理项 `TrySetCanceled()` 并补一条 `Canceled` 结果。`EnqueueAsync` 捕获该取消并返回结果而不是抛出，因此 CLI/GUI 的 `Task.WhenAll` 不会挂死。
+- `JobCompleted` 在 `TrySetResult` **之后**调用，并用 try/catch 吞订阅者异常（写 `queue.job-completed-failed` 警告）；worker 不会因一次回调异常退出。单项异常也收敛为 `FatalError` 结果并继续处理后续 job。
 - 日志：`IExportLog`（构造注入）+ 每个输出目录共享一个 `JsonlExportLog`（`append: true`，避免 GUI 多次导出互相截断）；`ExportQueue.DisposeAsync` 负责关闭共享句柄
 
 ### 2.4 JSONL 日志（`JsonlExportLog`）
@@ -104,7 +107,10 @@ Skipped! - Failed: 0, Passed: 0, Skipped: 2, Total: 2   - RePKG.Tests.BigFiles.d
 | 取消在条目边界生效且不留临时文件 | `ExportQueueTests.Cancel_MidEntry_Leaves_No_Partial_File_And_No_Temp`：64 MiB 条目在首个 16 MiB 进度回调处取消 → `Canceled ≥ 1`、目标文件不存在、输出目录无 `*.tmp` |
 | 暂停不产生副作用 | `Paused_Queue_Does_Not_Start_Work_Until_Resumed`：暂停 400 ms 内不写任何文件，`Resume` 后正常完成 |
 | 单条目/单包失败隔离 | `Corrupt_Package_Fails_Without_Affecting_Other_Jobs`、`Summary_Accumulates_Failures_Across_Packages`：坏包 `FatalError`、好包照常导出、`ExportSummary.IsSuccess == false`（供 CLI 退出码使用） |
-| 批量内存不失控 | 队列有界 + 每 worker 单句柄 + 1 MiB 块复制；`Concurrency_Two_Processes_All_Jobs`（`Concurrency=2`、`QueueCapacity=2`、4 包）全部完成 |
+| 批量内存不失控 | 队列有界 + 每 worker 单句柄 + 1 MiB 块复制；`Concurrency_Two_Processes_All_Jobs`（`Concurrency=2`、`QueueCapacity=2`、4 包）全部完成；条目并行另受 `EntryConcurrencyByteLimit`（默认 512 MiB）约束 |
+| 取消不留下未结算任务 | `Cancel_SettlesEveryQueuedJob_WithoutHanging`：暂停后入队 5 个 job，`CancelAsync` 后 `Task.WhenAll` 在 10 s 内返回，5 个结果全部 `Canceled ≥ 1`，无 `*.tmp` |
+| 订阅者异常不打死 worker | `JobCompleted_SubscriberThrows_WorkerStillProcessesNextJob`：订阅者抛异常后第二个包仍然完成 |
+| 条目并行与在途字节预算 | `EntryConcurrency_UsesRequestedParallelismOnlyOnFourCoreMachines`（4 核以上峰值 2，少核自动 1）、`EntryConcurrencyByteLimit_SerializesEntriesThatDoNotFitTogether`（预算 1 KiB 时两条 4 KiB 条目峰值 1） |
 | 路径穿越在导出链路真正生效 | `Entry_With_Traversal_Path_Is_Skipped_And_Nothing_Escapes`：pkg 内含 `../escape.bin` → 计 `Skipped`、`_out\safe.bin` 正常写出、包目录外无 `escape.bin` |
 | 日志可解析 | `JsonlExportLogTests` 4 项（逐行 `JsonDocument.Parse`、`bytes` 仅非零、8 线程 × 50 条并发不撕行、append 追加）+ `Writes_Jsonl_Log_With_Entry_And_Summary_Events` |
 

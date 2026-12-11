@@ -32,6 +32,9 @@ public sealed class AppSettings
     /// <summary>导出并发度（GUI 默认 2，上限取核数一半）。</summary>
     public int Concurrency { get; set; } = 2;
 
+    /// <summary>单个包内的条目并发（1 = 关闭）；不足 4 核时队列自动降为 1。</summary>
+    public int EntryConcurrency { get; set; } = 1;
+
     /// <summary>流式复制分块大小（MB），只能取 1 / 4 / 8。</summary>
     public int CopyBufferMegabytes { get; set; } = 1;
 
@@ -67,6 +70,7 @@ public sealed class AppSettings
             TexMaxEntryMegabytes = TexMaxEntryMegabytes,
             PreviewMaxMegabytes = PreviewMaxMegabytes,
             Concurrency = Concurrency,
+            EntryConcurrency = EntryConcurrency,
             CopyBufferMegabytes = CopyBufferMegabytes,
             PngCompressionLevel = PngCompressionLevel,
             FastMode = FastMode,
@@ -88,6 +92,7 @@ public sealed class AppSettings
         TexMaxEntryMegabytes = TexLimits.NormalizeMegabytes(TexMaxEntryMegabytes);
         PreviewMaxMegabytes = TexLimits.NormalizeMegabytes(PreviewMaxMegabytes, TexLimits.GuiMaximumMegabytes);
         Concurrency = Math.Clamp(Concurrency, 1, Math.Max(1, Environment.ProcessorCount));
+        EntryConcurrency = Math.Clamp(EntryConcurrency, 1, 4);
         CopyBufferMegabytes = CopyBufferMegabytes is 1 or 4 or 8 ? CopyBufferMegabytes : 1;
         PngCompressionLevel = PngCompressionLevel is 1 or 6 or 9 ? PngCompressionLevel : 1;
         PackagePaneWidth = Math.Clamp(PackagePaneWidth, 160, 2000);
@@ -114,7 +119,7 @@ public sealed class SettingsStore
     public const string FileName = "settings.json";
 
     /// <summary>当前写出的设置版本（读取兼容更早的版本）。</summary>
-    public const int CurrentVersion = 3;
+    public const int CurrentVersion = 4;
 
     /// <summary>默认设置目录（<c>%APPDATA%RePKG-Enhanced</c>）。</summary>
     public static string DefaultDirectory
@@ -179,6 +184,7 @@ public sealed class SettingsStore
             settings.TexMaxEntryMegabytes = ReadInt(root, "texMaxEntryMegabytes", settings.TexMaxEntryMegabytes);
             settings.PreviewMaxMegabytes = ReadInt(root, "previewMaxMegabytes", settings.PreviewMaxMegabytes);
             settings.Concurrency = ReadInt(root, "concurrency", settings.Concurrency);
+            settings.EntryConcurrency = ReadInt(root, "entryConcurrency", settings.EntryConcurrency);
             settings.CopyBufferMegabytes = ReadInt(root, "copyBufferMegabytes", settings.CopyBufferMegabytes);
             settings.PngCompressionLevel = ReadInt(root, "pngCompressionLevel", settings.PngCompressionLevel);
             settings.FastMode = ReadBool(root, "fastMode", settings.FastMode);
@@ -245,6 +251,7 @@ public sealed class SettingsStore
                 writer.WriteNumber("texMaxEntryMegabytes", normalized.TexMaxEntryMegabytes);
                 writer.WriteNumber("previewMaxMegabytes", normalized.PreviewMaxMegabytes);
                 writer.WriteNumber("concurrency", normalized.Concurrency);
+                writer.WriteNumber("entryConcurrency", normalized.EntryConcurrency);
                 writer.WriteNumber("copyBufferMegabytes", normalized.CopyBufferMegabytes);
                 writer.WriteNumber("pngCompressionLevel", normalized.PngCompressionLevel);
                 writer.WriteBoolean("fastMode", normalized.FastMode);

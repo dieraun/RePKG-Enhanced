@@ -57,6 +57,7 @@ namespace RePKG.Gui.ViewModels
             PngCompressionLevel = saved.PngCompressionLevel;
             FastMode = saved.FastMode;
             Concurrency = Math.Clamp(saved.Concurrency, 1, ConcurrencyMax);
+            EntryConcurrency = Math.Clamp(saved.EntryConcurrency, 1, EntryConcurrencyMax);
 
             OutputDirectory = saved.RecentDirectories.Count > 0
                 ? saved.RecentDirectories[0]
@@ -69,6 +70,9 @@ namespace RePKG.Gui.ViewModels
             RefreshTexMaxWarning();
             RenderStatus();
         }
+
+        /// <summary>单包内条目并行的硬上限。</summary>
+        public const int EntryConcurrencyMax = 4;
 
         public int ConcurrencyMax { get; }
 
@@ -96,6 +100,9 @@ namespace RePKG.Gui.ViewModels
 
         [ObservableProperty]
         private int _concurrency = 1;
+
+        [ObservableProperty]
+        private int _entryConcurrency = 1;
 
         [ObservableProperty]
         private bool _includeMaterialJson;
@@ -193,6 +200,7 @@ namespace RePKG.Gui.ViewModels
             settings.IncludeMaterialJson = IncludeMaterialJson;
             settings.TexMaxEntryMegabytes = TexLimits.NormalizeMegabytes(TexMaxMegabytes, TexLimits.GuiMaximumMegabytes);
             settings.Concurrency = Math.Clamp(Concurrency, 1, ConcurrencyMax);
+            settings.EntryConcurrency = Math.Clamp(EntryConcurrency, 1, EntryConcurrencyMax);
             settings.PngCompressionLevel = PngCompressionLevel is 1 or 6 or 9 ? PngCompressionLevel : 1;
             settings.FastMode = FastMode;
 
@@ -241,6 +249,14 @@ namespace RePKG.Gui.ViewModels
         partial void OnPngCompressionLevelChanged(int value) => PersistSettings();
 
         partial void OnConcurrencyChanged(int value)
+        {
+            if (_suspendSettingsSave)
+                return;
+
+            PersistSettings();
+        }
+
+        partial void OnEntryConcurrencyChanged(int value)
         {
             if (_suspendSettingsSave)
                 return;
@@ -352,6 +368,7 @@ namespace RePKG.Gui.ViewModels
                 OutputDirectory = OutputDirectory,
                 Overwrite = Overwrite,
                 Concurrency = Math.Clamp(Concurrency, 1, ConcurrencyMax),
+                EntryConcurrency = Math.Clamp(EntryConcurrency, 1, EntryConcurrencyMax),
                 QueueCapacity = 16,
                 WriteLog = true,
                 WriteTexInfo = WriteTexInfo,
@@ -376,6 +393,9 @@ namespace RePKG.Gui.ViewModels
 
                 ExportCommand.NotifyCanExecuteChanged();
 
+                // 先把所有包都塞进队列，再统一等待：逐个 await 会让 GUI 实际串行导出。
+                var jobs = new List<Task<ExportJobResult>>(targets.Count);
+
                 foreach (var package in targets)
                 {
                     var selected = new HashSet<string>(
@@ -385,13 +405,15 @@ namespace RePKG.Gui.ViewModels
                     var directoryName = SafeDirectoryName(package);
                     var packageOutput = Path.Combine(OutputDirectory, directoryName);
 
-                    await queue.EnqueueAsync(
+                    jobs.Add(queue.EnqueueAsync(
                         package.Path,
                         packageOutput,
                         jobLogPath: null,
                         entrySelector: entry => selected.Contains(entry.FullPath),
-                        cancellationToken: _exportCancellation.Token);
+                        cancellationToken: _exportCancellation.Token));
                 }
+
+                await Task.WhenAll(jobs);
 
                 var summary = await queue.CompleteAsync();
 

@@ -29,6 +29,18 @@ namespace RePKG.Shared.Export
         /// <summary>同时处理的 pkg 数量。默认 1：任一时刻只保留一个流式读句柄。</summary>
         public int Concurrency { get; set; } = 1;
 
+        /// <summary>
+        /// 单个 pkg 内同时处理的条目数。默认 1（关闭）；大于 1 且机器不足 4 核时队列自动降为 1。
+        /// 上限由队列夹到 4，避免小文件把磁盘/CPU 抖动放大。
+        /// </summary>
+        public int EntryConcurrency { get; set; } = 1;
+
+        /// <summary>
+        /// 条目并发的在途字节预算（按条目原始长度预占）。0 表示不限制；
+        /// 默认 512 MiB，防止并发解码多个大 TEX 时内存峰值失控。
+        /// </summary>
+        public long EntryConcurrencyByteLimit { get; set; } = 512L * 1024 * 1024;
+
         /// <summary>排队中的 pkg 数量上限，超过则拒绝入队（背压，防止批量本身变成 OOM 源）。</summary>
         public int QueueCapacity { get; set; } = 64;
 
@@ -95,6 +107,9 @@ namespace RePKG.Shared.Export
 
             if (Concurrency < 1)
                 throw new ArgumentOutOfRangeException(nameof(Concurrency), Concurrency, "并发数必须 ≥ 1");
+
+            if (EntryConcurrency < 1)
+                throw new ArgumentOutOfRangeException(nameof(EntryConcurrency), EntryConcurrency, "条目并发数必须 ≥ 1");
 
             if (QueueCapacity < 1)
                 throw new ArgumentOutOfRangeException(nameof(QueueCapacity), QueueCapacity, "队列上限必须 ≥ 1");

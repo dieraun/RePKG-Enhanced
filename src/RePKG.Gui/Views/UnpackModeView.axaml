@@ -55,6 +55,10 @@
                          Maximum="{CompiledBinding ConcurrencyMax}"
                          Increment="1" FormatString="0" Width="96" Margin="0,0,16,4" />
 
+          <TextBlock Text="{DynamicResource gui.entryConcurrency}" VerticalAlignment="Center" Margin="0,0,4,4" />
+          <NumericUpDown Value="{CompiledBinding EntryConcurrency}" Minimum="1" Maximum="4"
+                         Increment="1" FormatString="0" Width="96" Margin="0,0,16,4" />
+
           <TextBlock Text="{DynamicResource gui.texLimit}" VerticalAlignment="Center" Margin="0,0,4,4" />
           <NumericUpDown Value="{CompiledBinding TexMaxMegabytes}" Minimum="32" Maximum="2048"
                          Increment="8" FormatString="0" Width="116" Margin="0,0,4,4"

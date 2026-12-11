@@ -5,6 +5,8 @@ using System.Linq;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
+using RePKG.Application.Package;
+using RePKG.Core.Package;
 using RePKG.Core.Texture;
 using RePKG.Shared.Catalog;
 using RePKG.Shared.Export;
@@ -695,12 +697,163 @@ namespace RePKG.Tests.Shared.Export
         }
 
         [Fact]
+        public async Task JobCompleted_SubscriberThrows_WorkerStillProcessesNextJob()
+        {
+            var first = Pkg("first.pkg");
+            var second = Pkg("second.pkg");
+            SyntheticPkgFactory.Create(first, new[] { new SyntheticPkgFactory.EntrySpec("a.bin", 64) });
+            SyntheticPkgFactory.Create(second, new[] { new SyntheticPkgFactory.EntrySpec("b.bin", 64) });
+
+            await using var queue = new ExportQueue(Options(o => o.Concurrency = 1));
+            queue.JobCompleted += _ => throw new InvalidOperationException("subscriber boom");
+
+            var one = await queue.EnqueueAsync(first, _out);
+            var two = await queue.EnqueueAsync(second, _out);
+
+            Assert.Equal(1, one.Succeeded);
+            Assert.Equal(1, two.Succeeded);
+            Assert.True(File.Exists(Path.Combine(_out, "a.bin")));
+            Assert.True(File.Exists(Path.Combine(_out, "b.bin")));
+        }
+
+        [Fact]
+        public async Task Cancel_SettlesEveryQueuedJob_WithoutHanging()
+        {
+            var pkgs = new List<string>();
+
+            for (var i = 0; i < 5; i++)
+            {
+                var path = Pkg($"queued-{i}.pkg");
+                SyntheticPkgFactory.Create(path, new[] { new SyntheticPkgFactory.EntrySpec($"e{i}.bin", 64) });
+                pkgs.Add(path);
+            }
+
+            await using var queue = new ExportQueue(Options(o => o.Concurrency = 1));
+            queue.Control.Pause();
+
+            var jobs = new List<Task<ExportJobResult>>();
+
+            foreach (var path in pkgs)
+                jobs.Add(queue.EnqueueAsync(path, _out));
+
+            await Task.Delay(150);
+            await queue.CancelAsync().WaitAsync(TimeSpan.FromSeconds(10));
+
+            var results = await Task.WhenAll(jobs).WaitAsync(TimeSpan.FromSeconds(10));
+            var summary = await queue.CompleteAsync();
+
+            Assert.Equal(pkgs.Count, results.Length);
+            Assert.All(results, result => Assert.True(result.Canceled >= 1, "每个排队任务都必须被显式结算"));
+            Assert.Equal(pkgs.Count, summary.Canceled);
+            Assert.Empty(Directory.GetFiles(_out, "*.tmp", SearchOption.AllDirectories));
+        }
+
+        [Fact]
+        public async Task EntryConcurrency_UsesRequestedParallelismOnlyOnFourCoreMachines()
+        {
+            var pkg = Pkg("parallel.pkg");
+            SyntheticPkgFactory.Create(pkg, new[]
+            {
+                new SyntheticPkgFactory.EntrySpec("one.bin", 4096),
+                new SyntheticPkgFactory.EntrySpec("two.bin", 4096)
+            });
+
+            var converter = new SleepingConverter(TimeSpan.FromMilliseconds(300));
+
+            await using var queue = new ExportQueue(
+                Options(o =>
+                {
+                    o.EntryConcurrency = 2;
+                    o.EntryConcurrencyByteLimit = 0;
+                }),
+                converter: converter);
+
+            var result = await queue.EnqueueAsync(pkg, _out);
+
+            // 4 核及以上才真的并行；本机这类少核环境必须自动退回 1。
+            var expected = Environment.ProcessorCount >= 4 ? 2 : 1;
+
+            Assert.Equal(2, result.Succeeded);
+            Assert.Equal(expected, converter.Peak);
+        }
+
+        [Fact]
+        public async Task EntryConcurrencyByteLimit_SerializesEntriesThatDoNotFitTogether()
+        {
+            var pkg = Pkg("bytes.pkg");
+            SyntheticPkgFactory.Create(pkg, new[]
+            {
+                new SyntheticPkgFactory.EntrySpec("one.bin", 4096),
+                new SyntheticPkgFactory.EntrySpec("two.bin", 4096)
+            });
+
+            var converter = new SleepingConverter(TimeSpan.FromMilliseconds(200));
+
+            await using var queue = new ExportQueue(
+                Options(o =>
+                {
+                    o.EntryConcurrency = 2;
+                    o.EntryConcurrencyByteLimit = 1024;
+                }),
+                converter: converter);
+
+            var result = await queue.EnqueueAsync(pkg, _out);
+
+            // 两条各 4 KiB，预算只有 1 KiB，任何一条都不能和另一条同时在途。
+            Assert.Equal(2, result.Succeeded);
+            Assert.Equal(1, converter.Peak);
+        }
+
+        [Fact]
         public void Options_Validate_Rejects_Invalid_Values()
         {
             Assert.Throws<ArgumentOutOfRangeException>(() => Options(o => o.Concurrency = 0).Validate());
+            Assert.Throws<ArgumentOutOfRangeException>(() => Options(o => o.EntryConcurrency = 0).Validate());
             Assert.Throws<ArgumentOutOfRangeException>(() => Options(o => o.QueueCapacity = 0).Validate());
             Assert.Throws<ArgumentOutOfRangeException>(() => Options(o => o.CopyBufferSize = 16).Validate());
             Assert.Throws<ArgumentException>(() => Options(o => o.OutputDirectory = "  ").Validate());
+        }
+
+        private sealed class SleepingConverter : IEntryConverter
+        {
+            private readonly TimeSpan _delay;
+            private int _current;
+            private int _peak;
+
+            public SleepingConverter(TimeSpan delay) => _delay = delay;
+
+            public int Peak => Volatile.Read(ref _peak);
+
+            public bool CanConvert(PackageEntry entry) => true;
+
+            public ConversionResult Convert(
+                PackageFileSource source,
+                PackageEntry entry,
+                string targetPath,
+                ExportOptions options,
+                CancellationToken cancellationToken)
+            {
+                var now = Interlocked.Increment(ref _current);
+
+                while (true)
+                {
+                    var peak = Volatile.Read(ref _peak);
+
+                    if (now <= peak || Interlocked.CompareExchange(ref _peak, now, peak) == peak)
+                        break;
+                }
+
+                try
+                {
+                    Thread.Sleep(_delay);
+                }
+                finally
+                {
+                    Interlocked.Decrement(ref _current);
+                }
+
+                return new ConversionResult(targetPath, entry.Length);
+            }
         }
 
         public void Dispose()

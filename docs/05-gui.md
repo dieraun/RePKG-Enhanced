@@ -151,7 +151,7 @@ dotnet run --project src\RePKG.Gui -c Release
 1. **视频预览只解首帧**（不内嵌播放器）：MP4 显示首帧、时长、分辨率与编码；不播放、不拖动、不读整段码流。需要播放请用系统播放器。
 2. **大包清单加载是全量元数据**：`PackageFileSource.Open` 会读完整条目表（只读元数据，不碰数据区）。10 万条目级别的包会占用可观内存（每条 ≈ 100 B 级）；阶段 0 已确认这是可接受口径，未做分页。
 3. **预览是 fire-and-forget**：快速连点条目时只保留最后一次结果（VM 用 token 丢弃过期结果），预览无进度条。
-4. **导出并发默认 2，上限 `max(1, ProcessorCount/2)`**：GUI 的并发 NumericUpDown 由 `ConcurrencyMax` 封顶，`settings.json` 载入时取值被夹到 `[1, ProcessorCount]`；CLI 的 `--concurrency` 不受此限。默认 2 而非 CPU 数，是因为并发写同一块磁盘时收益很快变负。
+4. **导出并发默认 2，上限 `max(1, ProcessorCount/2)`**：GUI 的并发 NumericUpDown 由 `ConcurrencyMax` 封顶，`settings.json` 载入时取值被夹到 `[1, ProcessorCount]`；CLI 的 `--concurrency` 不受此限。默认 2 而非 CPU 数，是因为并发写同一块磁盘时收益很快变负。**条目并行**是包内并发，默认 1（关闭）、上限 4，不足 4 核时队列自动按 1 运行；在途字节预算 512 MiB，避免同时解多个大 TEX。
 5. **`manifest.json` 写失败只记警告**：不把 job 判失败（清单是「包内容快照」，不是导出产物），因此失败时用户只会在日志里看到 `manifest.failed`。
 6. **无头测试不能替代真机**：Linux/macOS 的字体、窗口装饰、文件管理器「显示」行为未在本机验证（阶段 6 由 CI 覆盖构建，交互仍需人工）。
 7. **AOT 与 GUI**：`IsAotCompatible=true` 且阶段 0 的探针已证明 Avalonia 12 + SkiaSharp 可 AOT 发布，但**完整 GUI 的 AOT 发布要到阶段 6 才实跑**（本阶段只保证 `dotnet build` 与无头测试）。
@@ -169,7 +169,8 @@ v3.0.0 在导出面板与条目列表上新增：
 | 导出选项 | **随贴图导出材质 JSON** 勾选 | 写入 `includeMaterialJson`；打开后 `materials/**/*.json` 也默认勾选 |
 | 导出选项 | **快速模式** 勾选（提示文案 `gui.fastMode.hint`） | `FastMode`：不注入 `TexEntryConverter`，只报包级进度；与「TEX 转 PNG·GIF」互斥 |
 | 解包 · 错误区 | **失败条目**（路径 + 原因） | `ExportJobResult.FailedEntries` 累积到 `UnpackModeViewModel.FailedEntries`；有失败时写 `errors/yyyyMMdd-HHmmss-gui-unpack.log` 并显示实际路径，错误区不自动消失 |
-| 性能分组 | **并发度** NumericUpDown | 1 .. `ConcurrencyMax = max(1, ProcessorCount/2)`，默认 2 |
+| 性能分组 | **并发度** NumericUpDown | 1 .. `ConcurrencyMax = max(1, ProcessorCount/2)`，默认 2；写回 `concurrency` |
+| 性能分组 | **条目并行** NumericUpDown | 1–4，默认 1（关闭）；写回 `entryConcurrency`；不足 4 核时队列强制 1，在途字节预算 512 MiB |
 | 预览 · 底栏 | **预览上限（MB）** NumericUpDown | 32–2048，默认 300，写回 `previewMaxMegabytes`；与解包上限独立；对**所有条目**生效（非 TEX 先比 `entry.Length`，TEX 按所选 mipmap 存储字节 + 512 MB 解码预算） |
 | 预览 · 文件树 | 包列表右侧的目录树 | 只由真实条目前缀生成；`materials/`、`sounds/` 存在时置顶并展开，不存在不伪造；选中节点过滤条目 |
 | 预览 · 信息栏 | 条目/包信息 | 条目=大小、包内偏移、类型；包=大小、作者、包文件修改时间；不显示原始字节数 |

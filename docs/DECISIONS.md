@@ -227,3 +227,15 @@
 - **理由**：真实导出目录并不总是 `materials/` + `sounds/`；写死「顶层唯一 mp4」会让合法包整包跳过。把视频/音频查找收敛到内核，才能保证 GUI 与 CLI 不会各长一套。H.264 直通保画质、零转码；MPEG-4 兼容老素材；其它编码转码比静默跳过更符合用户预期，但必须有损标注。mp3 与无声都是实际存在的包形态，跳过它们没有收益。
 - **影响**：旧「顶层唯一 mp4 + ogg」判定与其测试全部改写；新增 `Mp4Encoder`/`Mp4Transcoder`，T8 的 PNG→MP4 / MP4→有声直接复用；`Mp4CompositionResult` 增来源与 `Note`；音频扩展名扩到 `.ogg`/`.mp3`；转码是 CPU 密集操作，失败收敛为 `Failed`，不影响导出退出码；缺 `av*.dll` 仍整批 `Skipped`。HEVC 样本加入 `tests/RePKG.TestSupport/Fixtures/sample-hevc.mp4`。
 - **状态**：已定（v3.1.0 / T5）。验证：Muxing 14/14（H.264 直通、AAC、无声、HEVC 转码、MPEG4 编码/转码、媒体预览），Shared 合成判定 8/8，CLI 合成集成 3/3。
+
+## ADR-034 队列取消结算、订阅者隔离与条目级并行
+
+- **决策**：
+  1. 每个被队列接受的 job 在入队时登记进 `_pending`；`CancelAsync`/`CompleteAsync`/`DisposeAsync` 先等 worker 退出，再 drain channel 并对所有未处理项 `TrySetCanceled()`，同时补一条 `Canceled` 结果进入汇总。`EnqueueAsync` 捕获 `OperationCanceledException` 后返回取消结果而不是抛出，保证调用方的 `Task.WhenAll` 不会永久挂起。
+  2. `JobCompleted` 改为在 `item.Completion.TrySetResult(result)` **之后**触发，并 try/catch 订阅者异常（写 `queue.job-completed-failed` 警告）。worker 的单项异常也收敛为带 `FatalError` 的结果，不再让 worker 提前退出并把排队项留在半空。
+  3. 新增 `ExportOptions.EntryConcurrency`（默认 1，队列夹到 1–4；`ProcessorCount < 4` 时强制 1）与 `EntryConcurrencyByteLimit`（默认 512 MiB，0 = 不限）。同一 pkg 内用 `Parallel.ForEachAsync` 并行处理条目，字节预算按条目原始长度预占；条目结果、进度与失败列表在锁内汇总，取消/回滚语义与串行路径一致。
+  4. GUI 的导出入口改为先把所有 `EnqueueAsync` 的 Task 收进列表，再统一 `Task.WhenAll`，否则 `await` 每个入队调用会让 GUI 实际串行导出。
+  5. 条目并行默认关闭：小包和机械盘上并行只会增加寻道与内存峰值；不足 4 核的机器自动退回 1，避免在弱机上把线程池打满。
+- **理由**：取消是用户最需要「立刻有确定结果」的路径，靠 worker 排空 channel 在订阅者或 worker 异常时必然留下永远不完成的 `TaskCompletionSource`；显式登记与结算把「谁负责完成这个 job」变成队列的硬契约。订阅者是外部代码（GUI/CLI/测试），它抛异常不应该能杀死 worker。条目并行只在单包内提升 CPU 利用率，必须同时限制在途字节，否则并发解多个大 TEX 会把内存打爆。
+- **影响**：`ExportQueue` 增加 `_pending` 注册表、`SettleUnprocessed`/`CompleteItem` 与条目并行路径；`ExportOptions` 新增两个字段并在 `Validate` 中拒绝 `EntryConcurrency < 1`；`AppSettings` 新增 `entryConcurrency`（`settings.json` 版本升到 4，读取兼容旧版）；GUI 新增「条目并行」控件并先批量入队。取消后排队项现在一定出现在结果与 `summary.Canceled` 中。
+- **状态**：已定（v3.1.0 / T6）。验证：Shared 255/255（含 2 核自适应条目并发与 1 KiB 在途字节预算用例）；全解决方案 379 项通过（Tests 43 / Shared 255 / Cli 32 / Gui 35 / Muxing 14），Release Rebuild 0 error / 5 个既有 xUnit1051 警告。
