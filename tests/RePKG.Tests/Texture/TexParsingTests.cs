@@ -107,6 +107,53 @@ namespace RePKG.Tests.Texture
         }
 
         [Fact]
+        public void MalformedLz4Payload_ThrowsUnsafeTex()
+        {
+            // 声明解压后 16 字节，但只给 4 个无效压缩字节：必须报错，不能返回未初始化的全零缓冲。
+            var bytes = SyntheticTexFactory.CreateLz4Raw(2, 2, 16, new byte[] {0xFF, 0xFF, 0xFF, 0xFF});
+
+            using (var stream = new MemoryStream(bytes))
+            {
+                Assert.ThrowsAny<UnsafeTexException>(() => TexReader.Default.ReadFrom(stream));
+            }
+        }
+
+        [Fact]
+        public void DecodeBudgetExceeded_ThrowsTexDecodeBudgetException()
+        {
+            // 单级 16384x16384 的估算解码量为 1 GB，预算只给 1 KB。
+            var bytes = SyntheticTexFactory.CreateRaw(16384, 16384, new byte[4]);
+
+            using (var stream = new MemoryStream(bytes))
+            {
+                var ex = Assert.Throws<TexDecodeBudgetException>(
+                    () => TexReader.Create(Constants.MaximumMipmapByteCount, true, maxDecodeBytes: 1024)
+                        .ReadFrom(stream));
+
+                Assert.Equal(1024, ex.BudgetBytes);
+                Assert.True(ex.EstimatedBytes > ex.BudgetBytes);
+            }
+        }
+
+        [Fact]
+        public void DecodeBudget_AccumulatesAcrossMipmaps()
+        {
+            var mipmaps = new[] {new byte[4], new byte[4]};
+            var bytes = SyntheticTexFactory.CreateMultiMipmapRaw(1024, 1024, mipmaps);
+            var budget = 5L * 1024 * 1024;
+
+            using (var stream = new MemoryStream(bytes))
+            {
+                var ex = Assert.Throws<TexDecodeBudgetException>(
+                    () => TexReader.Create(Constants.MaximumMipmapByteCount, true, maxDecodeBytes: budget)
+                        .ReadFrom(stream));
+
+                // 每级估算 4 MB，第二级累计 8 MB 超过 5 MB 预算。
+                Assert.Equal(8L * 1024 * 1024, ex.EstimatedBytes);
+            }
+        }
+
+        [Fact]
         public void GifTex_ParsesFrameInfoContainer()
         {
             var bytes = SyntheticTexFactory.CreateGif(

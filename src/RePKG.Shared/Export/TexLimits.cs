@@ -12,29 +12,38 @@ namespace RePKG.Shared.Export
     public static class TexLimits
     {
         /// <summary>默认上限（MB）。</summary>
-        public const int DefaultMegabytes = 250;
+        public const int DefaultMegabytes = 300;
 
         /// <summary>允许的最小值（MB）。</summary>
         public const int MinimumMegabytes = 32;
 
-        /// <summary>允许的最大值（MB）。</summary>
+        /// <summary>CLI 允许的最大值（MB）；GUI 另有更低的硬顶。</summary>
         public const int MaximumMegabytes = 8192;
+
+        /// <summary>GUI 允许的最大值（MB）：超过此值的旧设置载入时夹到 2048 并写回。</summary>
+        public const int GuiMaximumMegabytes = 2048;
 
         /// <summary>环境变量名：优先级低于命令行、高于 settings.json。</summary>
         public const string EnvironmentVariable = "REPKG_TEX_MAX_ENTRY_MB";
 
-        /// <summary>把用户输入归一化到 [32, 8192]；0/负数/无法解析回退 250。</summary>
-        public static int NormalizeMegabytes(int megabytes)
+        /// <summary>
+        /// 把用户输入归一化到 [32, maximum]；0/负数/无法解析回退默认。
+        /// <paramref name="maximum"/> 会先夹到 [32, 8192]，GUI 传 <see cref="GuiMaximumMegabytes"/>，
+        /// CLI 传 <see cref="MaximumMegabytes"/>。
+        /// </summary>
+        public static int NormalizeMegabytes(int megabytes, int maximum = MaximumMegabytes)
         {
             if (megabytes <= 0) return DefaultMegabytes;
 
-            return Math.Clamp(megabytes, MinimumMegabytes, MaximumMegabytes);
+            var effectiveMaximum = Math.Clamp(maximum, MinimumMegabytes, MaximumMegabytes);
+
+            return Math.Clamp(megabytes, MinimumMegabytes, effectiveMaximum);
         }
 
         /// <summary>MB → 字节（1 MB = 1024 * 1024 字节，与界面单位一致）。</summary>
-        public static long BytesFromMegabytes(int megabytes)
+        public static long BytesFromMegabytes(int megabytes, int maximum = MaximumMegabytes)
         {
-            return (long) NormalizeMegabytes(megabytes) * 1024L * 1024L;
+            return (long) NormalizeMegabytes(megabytes, maximum) * 1024L * 1024L;
         }
 
         /// <summary>字节 → MB（向上取整，界面上不会显示 0 MB）。</summary>

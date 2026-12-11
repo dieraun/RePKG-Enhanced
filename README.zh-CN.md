@@ -87,7 +87,7 @@ Assert.True(allocated < 32 * 1024 * 1024);   // 实测 1.0 MiB
 | 任意图片容器格式（`FIF_PNG` 等） | 原样 | 直接透传字节 |
 | 每个 TEX | `.json` | Wallpaper Engine 的纹理元信息（`format`、flags、GIF 序列信息） |
 
-`--no-tex-convert` 可关掉转换、导出原始 `.tex`——**超大条目请用它**：TEX 转换必须把该条目读进内存（单条上限**默认 250 MB、可配置**：CLI 的 `--tex-max-entry-mb` 或 GUI 的上限控件；超过上限的条目会原样导出 `.tex` 并计入「超限」，不再算失败），纯流式导出没有这个限制。
+`--no-tex-convert` 可关掉转换、导出原始 `.tex`——**超大条目请用它**：TEX 转换必须把该条目读进内存（每条上限**默认 300 MB、可配置**：CLI 的 `--tex-max-entry-mb` 可到 8192 MB，GUI 上限控件 32–2048 MB；超过上限的条目会原样导出 `.tex` 并计入「超限」，不再算失败；多 mipmap 总和大、单级不超的条目也按同一路径降级），纯流式导出没有这个限制。
 
 ### 4. GUI（Avalonia 12）
 - 单/批量加载 pkg，拖拽导入；包列表 + 条目列表 + 预览三栏。
@@ -179,7 +179,7 @@ repkg tex quad.tex -o out
 | `--overwrite` / `--no-log` / `--manifest` | 覆盖已有文件 / 不写日志 / 写资源清单 |
 | `--concurrency <n>` / `--queue-capacity <n>` | 同时处理的包数（默认 1）/ 排队上限（默认 64） |
 | `--lang <zh\|en>` | 本次运行的语言（优先于 `REPKG_LANG` 与 `settings.json`） |
-| `--tex-max-entry-mb <n>` | 单条 `.tex` 上限（MB，32–8192，默认 250；`0` 表示回退默认） |
+| `--tex-max-entry-mb <n>` | 每条 `.tex` 的字节上限（MB，32–8192，默认 300；`0` 表示回退默认；超过 GUI 硬顶 2048 会打印警告后继续） |
 | `--png-level <1\|6\|9>` | PNG 压缩等级（默认取 `settings.json`，即 `1`） |
 | `--stats` | 导出结束后打印分段计时表 |
 | `--json` | 机器可读输出：`info`；`extract` 时向 stdout 输出一份汇总对象 |
@@ -188,7 +188,7 @@ repkg tex quad.tex -o out
 
 **退出码**：`0` 全部成功 · `1` 有失败项 · `2` 参数错误 · `130` 被用户中断。
 
-> **3.0 的优先级与写回**：TEX 上限的解析顺序是 `--tex-max-entry-mb` → 环境变量 `REPKG_TEX_MAX_ENTRY_MB` → `settings.json` → 250 MB。显式传入的 `--default-select`、`--tex-max-entry-mb`、`--png-level` 会写回 `settings.json` 供下次沿用。`extract` 配 `--json` 时 stdout 只有一个对象（`packages`、`succeeded`、`skipped`、`failed`、`canceled`、`skippedTexLimit`、`bytesWritten`、`durationSeconds`、`isSuccess`、`stageTimings[]`、`errors[]`），并同时开启分段计时。
+> **3.0 的优先级与写回**：TEX 上限的解析顺序是 `--tex-max-entry-mb` → 环境变量 `REPKG_TEX_MAX_ENTRY_MB` → `settings.json` → 300 MB。显式传入的 `--default-select`、`--tex-max-entry-mb`、`--png-level` 会写回 `settings.json` 供下次沿用。`extract` 配 `--json` 时 stdout 只有一个对象（`packages`、`succeeded`、`skipped`、`failed`、`canceled`、`skippedTexLimit`、`bytesWritten`、`durationSeconds`、`isSuccess`、`stageTimings[]`、`errors[]`），并同时开启分段计时。
 
 > **MP4 合成（3.0）**：`--compose-mp4`（GUI 的「导出后合成 MP4」）在**进程内**经 libav 完成，不拉起 `ffmpeg.exe`。H.264 视频轨零转码直通（`avcodec_parameters_copy` + `av_interleaved_write_frame`），`sounds/*.ogg` 逐条解码后以 AAC 编码（48 kHz / 2 声道 / 192 kbps）。仅当包的输出目录顶层恰好 1 个 `.mp4` 且至少有 1 个 `.ogg` 时触发；结果分「成功 / 跳过 / 失败」计数，失败不改变导出结论，也不影响退出码。原生库为 LGPL-3.0-or-later 动态链接（约 124 MB，5 个 `av*.dll`）；缺失时合成降级为「跳过」。
 
@@ -295,7 +295,7 @@ DXT1/3/5 解码是原版 RePKG 自带的托管实现，没有引入额外原生�
 2. **首次启动会自解压原生库。**
    SkiaSharp / HarfBuzz / ANGLE 以资源形式内嵌在 exe 里，首次运行会解压到 `%LOCALAPPDATA%\RePKG-Enhanced\native\<版本>\`（CLI 约 11.6 MB，GUI 约 19 MB）。之后启动直接复用，没有额外开销。**升级版本会解压到新的版本目录，旧目录不会自动清理**，可手动删除。
 3. **只提供 Windows x64 预编译产物。** 代码本身保持跨平台（`Core/Application/Shared` 与 GUI 都能在 Linux/macOS 上构建运行），但当前发布流水线只覆盖 Windows x64。
-4. **TEX 转换需要整条读入内存，但上限可配。** 单条 mipmap **默认上限 250 MB**，可用 `--tex-max-entry-mb`（或 GUI 的「单条 TEX 上限」，32–8192 MB）修改。超过上限**不再算失败**：改为原样导出 `.tex` 并计入「超限」（CLI 汇总行 `tex-limit=N`、JSON 的 `skippedTexLimit`、GUI 单独的超限 chip）。超大条目仍可用 `--no-tex-convert` 走纯流式导出——那条路径内存恒定。
+4. **TEX 转换需要整条读入内存，但上限可配。** 每条 TEX **默认上限 300 MB**，可用 `--tex-max-entry-mb`（CLI，32–8192 MB）或 GUI 的「单条 TEX 上限」（32–2048 MB）修改；判定在解压前按整条 TEX 的原始字节进行。超过上限**不再算失败**：改为原样导出 `.tex` 并计入「超限」（CLI 汇总行 `tex-limit=N`、JSON 的 `skippedTexLimit`、GUI 单独的超限 chip）。多 mipmap 累计超限、LZ4 数据畸形、解码内存预算（`min(1 GB, 可用物理内存/2)`）不足的条目也走同一条降级路径。超大条目仍可用 `--no-tex-convert` 走纯流式导出——那条路径内存恒定。
 5. **动画 GIF 是有损的**：≤255 色 + 1 个透明索引（自研量化器的取舍）；只支持 raw mipmap 格式的 TEX，与上游行为一致。
 6. **包内路径上限从 255 字节放宽到 1024 字节**（原版超长路径会被静默截断）。若你依赖「截断后仍能导出」的旧行为，会有差异。
 7. **产物里会有 `.pdb`**：AOT 编译产生，不随 Release 分发（Release 只挂两个 exe、两个 zip 与校验和）。

@@ -91,7 +91,7 @@ namespace RePKG.Gui.ViewModels
             BuildDefaultSelectionOptions(saved.DefaultSelection);
 
             IncludeMaterialJson = saved.IncludeMaterialJson;
-            TexMaxMegabytes = TexLimits.NormalizeMegabytes(saved.TexMaxEntryMegabytes);
+            TexMaxMegabytes = TexLimits.NormalizeMegabytes(saved.TexMaxEntryMegabytes, TexLimits.GuiMaximumMegabytes);
             PngCompressionLevel = saved.PngCompressionLevel;
             FastMode = saved.FastMode;
             ComposeMp4 = saved.ComposeMp4;
@@ -339,7 +339,7 @@ namespace RePKG.Gui.ViewModels
             settings.Language = _localizer.Setting;
             settings.DefaultSelection = SelectedDefaultSelection?.Mode ?? DefaultSelectionMode.All;
             settings.IncludeMaterialJson = IncludeMaterialJson;
-            settings.TexMaxEntryMegabytes = TexLimits.NormalizeMegabytes(TexMaxMegabytes);
+            settings.TexMaxEntryMegabytes = TexLimits.NormalizeMegabytes(TexMaxMegabytes, TexLimits.GuiMaximumMegabytes);
             settings.Concurrency = Math.Clamp(Concurrency, 1, ConcurrencyMax);
             settings.PngCompressionLevel = PngCompressionLevel is 1 or 6 or 9 ? PngCompressionLevel : 1;
             settings.FastMode = FastMode;
@@ -449,9 +449,9 @@ namespace RePKG.Gui.ViewModels
             var available = GC.GetGCMemoryInfo().TotalAvailableMemoryBytes;
 
             if (available <= 0)
-                return TexLimits.MaximumMegabytes;
+                return TexLimits.GuiMaximumMegabytes;
 
-            return (int) Math.Clamp(available / 4 / (1024L * 1024L), 1, TexLimits.MaximumMegabytes);
+            return (int) Math.Clamp(available / 4 / (1024L * 1024L), 1, TexLimits.GuiMaximumMegabytes);
         }
 
         // ───────────────────────────── 轻提示 ─────────────────────────────
@@ -911,7 +911,7 @@ namespace RePKG.Gui.ViewModels
                 FastMode = FastMode
             };
 
-            options.SetTexMaxMegabytes(TexMaxMegabytes);
+            options.SetTexMaxMegabytes(TexMaxMegabytes, TexLimits.GuiMaximumMegabytes);
 
             // 快速模式一定不转换 TEX（否则「快速」名不副实，也与「不逐条汇报」冲突）
             IEntryConverter? converter = ConvertTex && !FastMode ? new TexEntryConverter() : null;

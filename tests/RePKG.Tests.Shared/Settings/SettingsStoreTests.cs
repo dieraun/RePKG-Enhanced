@@ -4,6 +4,8 @@
 using System;
 using System.Globalization;
 using System.IO;
+using System.Text.Json;
+using RePKG.Shared.Export;
 using RePKG.Shared.Localization;
 using RePKG.Shared.Settings;
 using RePKG.TestSupport;
@@ -96,6 +98,55 @@ namespace RePKG.Tests.Shared.Settings
 
             var fromSystem = LanguageResolver.Resolve(null, null, null, invariant);
             Assert.Equal(AppLanguage.English, fromSystem);
+        }
+
+        [Fact]
+        public void Save_WritesVersionThreeAndPreviewDefault()
+        {
+            var store = new SettingsStore(SettingsPath);
+
+            Assert.True(store.Save(new AppSettings()));
+
+            using (var document = JsonDocument.Parse(File.ReadAllText(SettingsPath)))
+            {
+                var root = document.RootElement;
+
+                Assert.Equal(3, root.GetProperty("version").GetInt32());
+                Assert.Equal(TexLimits.DefaultMegabytes, root.GetProperty("previewMaxMegabytes").GetInt32());
+            }
+
+            Assert.Equal(TexLimits.DefaultMegabytes, store.Load().PreviewMaxMegabytes);
+        }
+
+        [Fact]
+        public void Load_LegacyVersionTwoWithoutPreviewKey_FallsBackToDefault()
+        {
+            File.WriteAllText(
+                SettingsPath,
+                """{"version":2,"language":"en","texMaxEntryMegabytes":8192}""");
+
+            var loaded = new SettingsStore(SettingsPath).Load();
+
+            Assert.Equal(TexLimits.DefaultMegabytes, loaded.PreviewMaxMegabytes);
+            // CLI 仍允许 8192：设置文件层不按 GUI 硬顶裁剪。
+            Assert.Equal(TexLimits.MaximumMegabytes, loaded.TexMaxEntryMegabytes);
+        }
+
+        [Fact]
+        public void Save_ClampsPreviewToGuiMaximum_ButKeepsCliTexLimit()
+        {
+            var store = new SettingsStore(SettingsPath);
+
+            store.Save(new AppSettings
+            {
+                PreviewMaxMegabytes = 4096,
+                TexMaxEntryMegabytes = TexLimits.MaximumMegabytes
+            });
+
+            var loaded = new SettingsStore(SettingsPath).Load();
+
+            Assert.Equal(TexLimits.GuiMaximumMegabytes, loaded.PreviewMaxMegabytes);
+            Assert.Equal(TexLimits.MaximumMegabytes, loaded.TexMaxEntryMegabytes);
         }
     }
 }

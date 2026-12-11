@@ -23,8 +23,11 @@ public sealed class AppSettings
     /// <summary>"随贴图导出材质 JSON"：开启后 materials/**/*.json 跟随同目录贴图一起默认勾选。</summary>
     public bool IncludeMaterialJson { get; set; }
 
-    /// <summary>单条 TEX 转换上限（MB）；0 回退 250，不表示无限制。</summary>
+    /// <summary>单条 TEX 转换上限（MB）；0 回退默认 300，不表示无限制。</summary>
     public int TexMaxEntryMegabytes { get; set; } = TexLimits.DefaultMegabytes;
+
+    /// <summary>预览单条 TEX 原始数据上限（MB）；0 回退默认 300，硬顶 2048。</summary>
+    public int PreviewMaxMegabytes { get; set; } = TexLimits.DefaultMegabytes;
 
     /// <summary>导出并发度（GUI 默认 2，上限取核数一半）。</summary>
     public int Concurrency { get; set; } = 2;
@@ -62,6 +65,7 @@ public sealed class AppSettings
             DefaultSelection = DefaultSelection,
             IncludeMaterialJson = IncludeMaterialJson,
             TexMaxEntryMegabytes = TexMaxEntryMegabytes,
+            PreviewMaxMegabytes = PreviewMaxMegabytes,
             Concurrency = Concurrency,
             CopyBufferMegabytes = CopyBufferMegabytes,
             PngCompressionLevel = PngCompressionLevel,
@@ -80,7 +84,9 @@ public sealed class AppSettings
     /// <summary>把所有取值归一化到合法范围（读文件后调用，防止手改坏值）。</summary>
     public AppSettings Normalize()
     {
+        // 设置文件层保留 CLI 的 8192 上限；GUI 载入时再按 TexLimits.GuiMaximumMegabytes 夹到 2048 并写回。
         TexMaxEntryMegabytes = TexLimits.NormalizeMegabytes(TexMaxEntryMegabytes);
+        PreviewMaxMegabytes = TexLimits.NormalizeMegabytes(PreviewMaxMegabytes, TexLimits.GuiMaximumMegabytes);
         Concurrency = Math.Clamp(Concurrency, 1, Math.Max(1, Environment.ProcessorCount));
         CopyBufferMegabytes = CopyBufferMegabytes is 1 or 4 or 8 ? CopyBufferMegabytes : 1;
         PngCompressionLevel = PngCompressionLevel is 1 or 6 or 9 ? PngCompressionLevel : 1;
@@ -108,7 +114,7 @@ public sealed class SettingsStore
     public const string FileName = "settings.json";
 
     /// <summary>当前写出的设置版本（读取兼容更早的版本）。</summary>
-    public const int CurrentVersion = 2;
+    public const int CurrentVersion = 3;
 
     /// <summary>默认设置目录（<c>%APPDATA%RePKG-Enhanced</c>）。</summary>
     public static string DefaultDirectory
@@ -171,6 +177,7 @@ public sealed class SettingsStore
 
             settings.IncludeMaterialJson = ReadBool(root, "includeMaterialJson", settings.IncludeMaterialJson);
             settings.TexMaxEntryMegabytes = ReadInt(root, "texMaxEntryMegabytes", settings.TexMaxEntryMegabytes);
+            settings.PreviewMaxMegabytes = ReadInt(root, "previewMaxMegabytes", settings.PreviewMaxMegabytes);
             settings.Concurrency = ReadInt(root, "concurrency", settings.Concurrency);
             settings.CopyBufferMegabytes = ReadInt(root, "copyBufferMegabytes", settings.CopyBufferMegabytes);
             settings.PngCompressionLevel = ReadInt(root, "pngCompressionLevel", settings.PngCompressionLevel);
@@ -236,6 +243,7 @@ public sealed class SettingsStore
                 writer.WriteString("defaultSelection", EntrySelectionRules.ToSettingValue(normalized.DefaultSelection));
                 writer.WriteBoolean("includeMaterialJson", normalized.IncludeMaterialJson);
                 writer.WriteNumber("texMaxEntryMegabytes", normalized.TexMaxEntryMegabytes);
+                writer.WriteNumber("previewMaxMegabytes", normalized.PreviewMaxMegabytes);
                 writer.WriteNumber("concurrency", normalized.Concurrency);
                 writer.WriteNumber("copyBufferMegabytes", normalized.CopyBufferMegabytes);
                 writer.WriteNumber("pngCompressionLevel", normalized.PngCompressionLevel);

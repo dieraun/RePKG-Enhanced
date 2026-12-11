@@ -87,7 +87,7 @@ Working set is printed but never asserted — on a 7.9 GB machine it is perturbe
 | Any image container format (`FIF_PNG` etc.) | as-is | Bytes are passed straight through |
 | Every TEX | `.json` | Wallpaper Engine texture metadata (`format`, flags, GIF sequence info) |
 
-`--no-tex-convert` disables conversion and exports the raw `.tex` — **use it for very large entries**: TEX conversion has to buffer that entry in memory (a per-entry cap of **250 MB by default, configurable** via `--tex-max-entry-mb` or the GUI; an entry over the cap is written out as the original `.tex` and counted as over-limit instead of failing), while the pure streaming path has no such limit.
+`--no-tex-convert` disables conversion and exports the raw `.tex` — **use it for very large entries**: TEX conversion has to buffer that entry in memory (a per-entry cap of **300 MB by default, configurable** via `--tex-max-entry-mb` — up to 8192 MB on the CLI, 2048 MB in the GUI; an entry over the cap is written out as the original `.tex` and counted as over-limit instead of failing; a multi-mipmap entry whose total exceeds the cap is downgraded the same way), while the pure streaming path has no such limit.
 
 ### 4. GUI (Avalonia 12)
 - Load one or many packages, or drag and drop them; three panes: packages, entries, preview.
@@ -179,7 +179,7 @@ Common options:
 | `--overwrite` / `--no-log` / `--manifest` | Overwrite existing files / skip the log / write a resource manifest |
 | `--concurrency <n>` / `--queue-capacity <n>` | Packages processed at once (default 1) / queue limit (default 64) |
 | `--lang <zh\|en>` | Output language for this run (overrides `REPKG_LANG` and `settings.json`) |
-| `--tex-max-entry-mb <n>` | Per-entry `.tex` ceiling in MB, 32–8192 (default 250); `0` falls back to the default |
+| `--tex-max-entry-mb <n>` | Per-TEX entry ceiling in MB, 32–8192 (default 300); `0` falls back to the default; values above the GUI cap (2048) print a warning and continue |
 | `--png-level <1\|6\|9>` | PNG compression level (default from `settings.json`, i.e. `1`) |
 | `--stats` | Print a per-stage timing table after the export |
 | `--json` | Machine-readable output: `info`, and for `extract` one summary object on stdout |
@@ -188,7 +188,7 @@ Common options:
 
 **Exit codes**: `0` all succeeded · `1` some items failed · `2` usage error · `130` interrupted by the user.
 
-> **3.0 precedence and persistence**: the TEX ceiling resolves as `--tex-max-entry-mb` → `REPKG_TEX_MAX_ENTRY_MB` → `settings.json` → 250 MB. An explicitly passed `--default-select`, `--tex-max-entry-mb` or `--png-level` is written back to `settings.json` for the next run. `--json` on `extract` prints a single object (`packages`, `succeeded`, `skipped`, `failed`, `canceled`, `skippedTexLimit`, `bytesWritten`, `durationSeconds`, `isSuccess`, `stageTimings[]`, `errors[]`) and turns stage timing on.
+> **3.0 precedence and persistence**: the TEX ceiling resolves as `--tex-max-entry-mb` → `REPKG_TEX_MAX_ENTRY_MB` → `settings.json` → 300 MB. An explicitly passed `--default-select`, `--tex-max-entry-mb` or `--png-level` is written back to `settings.json` for the next run. `--json` on `extract` prints a single object (`packages`, `succeeded`, `skipped`, `failed`, `canceled`, `skippedTexLimit`, `bytesWritten`, `durationSeconds`, `isSuccess`, `stageTimings[]`, `errors[]`) and turns stage timing on.
 
 > **MP4 composition (3.0)**: `--compose-mp4` (GUI: "Compose MP4 after export") runs in-process through libav — no `ffmpeg.exe` is spawned. The H.264 video track is copied without re-encoding (`avcodec_parameters_copy` + `av_interleaved_write_frame`); every `sounds/*.ogg` is decoded and AAC-encoded at 48 kHz / 2 ch / 192 kbps. It fires only when the package's output directory has exactly one top-level `.mp4` and at least one `.ogg`; results are reported as composed / skipped / failed, and a failure never changes the export result or the exit code. The native libraries are LGPL-3.0-or-later, dynamically linked (~124 MB, 5 `av*.dll`); when they are missing, composition degrades to "skipped".
 
@@ -295,7 +295,7 @@ DXT1/3/5 decoding is the managed implementation that shipped with upstream RePKG
 2. **The first start self-extracts the native libraries.**
    SkiaSharp / HarfBuzz / ANGLE are embedded as resources and extracted to `%LOCALAPPDATA%\RePKG-Enhanced\native\<version>\` on first run (about 11.6 MB for the CLI, 19 MB for the GUI). Subsequent starts reuse them with no extra cost. **Upgrading extracts into a new version directory and the old one is not cleaned up automatically** — delete it by hand if you like.
 3. **Only Windows x64 binaries are published.** The code itself stays cross-platform (the `Core/Application/Shared` layers and the GUI all build and run on Linux/macOS), but the current release pipeline covers Windows x64 only.
-4. **TEX conversion needs the whole entry in memory, but the ceiling is configurable.** A single mipmap is capped at **250 MB by default**; `--tex-max-entry-mb` (or the GUI per-entry TEX limit, 32–8192 MB) changes it. An entry over the ceiling is **no longer a failure**: it is written out as the original `.tex` and reported as over-limit (CLI summary `tex-limit=N`, JSON `skippedTexLimit`, a separate GUI chip). For very large entries `--no-tex-convert` still gives the pure streaming path, where memory stays flat.
+4. **TEX conversion needs the whole entry in memory, but the ceiling is configurable.** A single TEX entry is capped at **300 MB by default**; `--tex-max-entry-mb` (CLI, 32–8192 MB) or the GUI per-entry TEX limit (32–2048 MB) changes it, and the check runs on each entry's raw byte size before decompression. An entry over the ceiling is **no longer a failure**: it is written out as the original `.tex` and reported as over-limit (CLI summary `tex-limit=N`, JSON `skippedTexLimit`, a separate GUI chip). Multi-mipmap entries whose total exceeds the cap, malformed LZ4 payloads and entries that would exceed the decode memory budget (`min(1 GB, half the available RAM)`) take the same downgrade path. For very large entries `--no-tex-convert` still gives the pure streaming path, where memory stays flat.
 5. **Animated GIF output is lossy**: at most 255 colours plus one transparent index (the trade-off of the self-written quantiser), and only raw mipmap formats are supported — same as upstream.
 6. **The in-package path limit was raised from 255 to 1024 bytes** (the original silently truncated longer paths). If you depended on the old "truncate but still export" behaviour, you will see a difference.
 7. **A `.pdb` is produced** by AOT compilation; it is not distributed with releases (only the two executables, the two zips and the checksum file are attached).

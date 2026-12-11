@@ -163,14 +163,14 @@ v3.0.0 在导出面板与条目列表上新增：
 | 导出选项 | **快速模式** 勾选（提示文案 `gui.fastMode.hint`） | `FastMode`：不注入 `TexEntryConverter`，只报包级进度；与「TEX 转 PNG·GIF」互斥 |
 | 导出选项 | **导出后合成 MP4** 勾选 | 写入 `settings.json` 的 `composeMp4`（默认 `false`）；导出成功且未取消时逐包调用 `Mp4Composition.TryCompose`，成功/跳过/失败计数进状态栏（`gui.status.composeDone`），有失败时弹 `gui.toast.composeFailed` toast，但**不改导出结论与退出码** |
 | 性能分组 | **并发度** NumericUpDown | 1 .. `ConcurrencyMax = max(1, ProcessorCount/2)`，默认 2 |
-| 性能分组 | **单条 TEX 上限（MB）** NumericUpDown | 32–8192，默认 250；大值时有内存提示文案（`gui.texLimit.memoryWarning`） |
+| 性能分组 | **单条 TEX 上限（MB）** NumericUpDown | 32–2048，默认 300；大值时有内存提示文案（`gui.texLimit.memoryWarning`） |
 | 性能分组 | **PNG 等级** ComboBox | 1 / 6 / 9，默认 1 |
 | 状态区 | **「超限 N」chip** | `HasSkippedTexLimit`，琥珀色（#C9A227），**不计入失败** |
 | 状态区 | **失败 toast** | 导出失败改为非模态 toast，不再弹模态对话框 |
 | 条目列表 | **全选 / 全不选 / 反选** | 只作用于**当前筛选下可见**的条目；包级三态框 = 全选 / 全不选 |
 | 布局 | 左右栏宽度持久化 | `PackagePaneWidth`（默认 280）/ `PreviewPaneWidth`（默认 340）随窗口关闭写回 `settings.json`；中栏（条目栏）宽度的键已存在但**尚未接线** |
 
-- 导出选项构造：`SetTexMaxMegabytes(TexMaxMegabytes)` 归一化上限；`converter = ConvertTex && !FastMode ? new TexEntryConverter() : null`；汇总后 `SkippedTexLimit = summary.SkippedTexLimit`。
+- 导出选项构造：`SetTexMaxMegabytes(TexMaxMegabytes, TexLimits.GuiMaximumMegabytes)` 归一化上限；`converter = ConvertTex && !FastMode ? new TexEntryConverter() : null`；汇总后 `SkippedTexLimit = summary.SkippedTexLimit`。
 - 新增本地化键：`gui.export.skippedTexLimit`（「超限 {0}」/「{0} over limit」）、`gui.texLimit.memoryWarning`、`gui.fastMode.hint`、`gui.defaultSelection.{media,all,none}`；中英两本字典的键集合与占位符必须一致（见 ADR-022）。
 
 ## 8. 决策记录（本阶段新增 ADR，详见 `docs\DECISIONS.md`）

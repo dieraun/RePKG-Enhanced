@@ -407,8 +407,12 @@ namespace RePKG.Shared.Export
                                 bytesWritten += entryBytes;
                                 writtenFiles.Add(conversion.PrimaryPath!);
 
-                                _log.Warn("entry.skipped-tex-limit", item.PackagePath, entry.FullPath, "超过单条 TEX 转换上限，已导出原始 .tex");
-                                jobLog?.Warn("entry.skipped-tex-limit", item.PackagePath, entry.FullPath, "超过单条 TEX 转换上限，已导出原始 .tex");
+                                var reason = string.IsNullOrWhiteSpace(conversion.Reason)
+                                    ? "超过单条 TEX 转换上限，已导出原始 .tex"
+                                    : conversion.Reason!;
+
+                                _log.Warn("entry.skipped-tex-limit", item.PackagePath, entry.FullPath, reason);
+                                jobLog?.Warn("entry.skipped-tex-limit", item.PackagePath, entry.FullPath, reason);
                             }
                             else if (conversion.Skipped)
                             {

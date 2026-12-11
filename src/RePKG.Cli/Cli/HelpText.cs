@@ -26,7 +26,7 @@ namespace RePKG.Cli
                 return
                     "\n附加选项：\n" +
                     "      --default-select <media|all|none>  默认条目筛选（media 只选贴图/音频/成品媒体）\n" +
-                    "      --tex-max-entry-mb <n>            单个 .tex 条目上限（MB，0 表示回退默认）\n" +
+                    "      --tex-max-entry-mb <n>            每条 TEX 条目的字节上限（MB，0 表示回退默认）\n" +
                     "      --png-level <1|6|9>               PNG 压缩等级（默认跟随设置）\n" +
                     "      --stats                          结束后打印分段计时表\n" +
                     "      --fast                           快速模式：不转 TEX、不逐条进度\n" +
@@ -36,7 +36,7 @@ namespace RePKG.Cli
             return
                 "\nAdditional options:\n" +
                 "      --default-select <media|all|none>  Default entry selection (media = textures/audio/finished media)\n" +
-                "      --tex-max-entry-mb <n>            Per-.tex entry size limit in MB (0 = use default)\n" +
+                "      --tex-max-entry-mb <n>            Per-TEX entry byte limit in MB (0 = use default)\n" +
                 "      --png-level <1|6|9>              PNG compression level (defaults to settings)\n" +
                 "      --stats                          Print the stage timing table after export\n" +
                 "      --fast                           Fast mode: no TEX conversion, no per-entry progress\n" +

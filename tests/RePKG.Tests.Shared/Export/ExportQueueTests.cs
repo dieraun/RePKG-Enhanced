@@ -541,6 +541,93 @@ namespace RePKG.Tests.Shared.Export
         }
 
         [Fact]
+        public async Task TexEntry_MultiMipmapTotalOverLimit_DegradesToRawTex()
+        {
+            // 两级各 1 KB，单级都不超 2 KB，但整条 TEX 原始数据 + 头部超过上限。
+            var texBytes = SyntheticTexFactory.CreateMultiMipmapRaw(
+                64, 64, new[] {new byte[1024], new byte[1024]});
+            Assert.True(texBytes.Length > 2048);
+
+            var pkg = Pkg("multi-mip.pkg");
+            SyntheticPkgFactory.CreateFromFiles(pkg, new Dictionary<string, byte[]>
+            {
+                ["materials/multi.tex"] = texBytes
+            });
+
+            var queue = new ExportQueue(
+                Options(o =>
+                {
+                    o.MaxTexEntryBytes = 2048;
+                    o.WriteLog = true;
+                }),
+                converter: new TexEntryConverter());
+
+            var result = await queue.EnqueueAsync(pkg, _out);
+            var summary = await queue.CompleteAsync();
+            var logPath = result.LogPath;
+
+            await queue.DisposeAsync();
+
+            Assert.Null(result.FatalError);
+            Assert.Equal(0, result.Failed);
+            Assert.Equal(1, result.SkippedTexLimit);
+            Assert.Equal(1, summary.SkippedTexLimit);
+
+            var rawTex = Path.Combine(_out, "materials", "multi.tex");
+            Assert.True(File.Exists(rawTex));
+            Assert.Equal(texBytes, File.ReadAllBytes(rawTex));
+            Assert.False(File.Exists(Path.Combine(_out, "materials", "multi.png")));
+            Assert.False(File.Exists(Path.Combine(_out, "materials", "multi.json")));
+
+            Assert.NotNull(logPath);
+            Assert.Contains(
+                File.ReadAllLines(logPath!),
+                line => line.Contains("超过单条 TEX 上限", StringComparison.Ordinal));
+        }
+
+        [Fact]
+        public async Task TexEntry_DecodeBudgetExceeded_DegradesToRawTex()
+        {
+            // 65535x65535 的估算解码量远超默认 1 GB 预算；像素数据只有 4 字节，不会真的占内存。
+            var texBytes = SyntheticTexFactory.CreateRaw(65535, 65535, new byte[4]);
+
+            var pkg = Pkg("budget.pkg");
+            SyntheticPkgFactory.CreateFromFiles(pkg, new Dictionary<string, byte[]>
+            {
+                ["materials/huge.tex"] = texBytes
+            });
+
+            var queue = new ExportQueue(
+                Options(o =>
+                {
+                    o.MaxTexEntryBytes = 1024 * 1024;
+                    o.WriteLog = true;
+                }),
+                converter: new TexEntryConverter());
+
+            var result = await queue.EnqueueAsync(pkg, _out);
+            var summary = await queue.CompleteAsync();
+            var logPath = result.LogPath;
+
+            await queue.DisposeAsync();
+
+            Assert.Null(result.FatalError);
+            Assert.Equal(0, result.Failed);
+            Assert.Equal(1, result.SkippedTexLimit);
+            Assert.Equal(1, summary.SkippedTexLimit);
+
+            var rawTex = Path.Combine(_out, "materials", "huge.tex");
+            Assert.True(File.Exists(rawTex));
+            Assert.Equal(texBytes, File.ReadAllBytes(rawTex));
+            Assert.False(File.Exists(Path.Combine(_out, "materials", "huge.png")));
+
+            Assert.NotNull(logPath);
+            Assert.Contains(
+                File.ReadAllLines(logPath!),
+                line => line.Contains("解码后超出内存预算", StringComparison.Ordinal));
+        }
+
+        [Fact]
         public async Task CollectStats_False_LeavesMetricsUnused_AndExportSucceeds()
         {
             var pkg = Pkg("nostats.pkg");

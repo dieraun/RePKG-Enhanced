@@ -53,6 +53,72 @@ namespace RePKG.TestSupport
         }
 
         /// <summary>
+        /// 合成一张单图、多 mipmap 的原始格式 TEX（TEXB0001）。
+        /// 用于验证"多级总和超过单条上限、但每级单独都不超限"的场景。
+        /// </summary>
+        public static byte[] CreateMultiMipmapRaw(int width, int height, IReadOnlyList<byte[]> mipmaps)
+        {
+            if (mipmaps == null) throw new ArgumentNullException(nameof(mipmaps));
+            if (mipmaps.Count == 0) throw new ArgumentException("至少需要一个 mipmap", nameof(mipmaps));
+
+            using (var stream = new MemoryStream())
+            using (var writer = new BinaryWriter(stream, Encoding.UTF8, leaveOpen: true))
+            {
+                WriteHeader(writer, TexFormat.RGBA8888, TexFlags.None, width, height, width, height);
+                WriteNString(writer, "TEXB0001");
+
+                writer.Write(1); // image count
+                writer.Write(mipmaps.Count);
+
+                foreach (var mipmap in mipmaps)
+                {
+                    if (mipmap == null) throw new ArgumentException("mipmap 不得为 null", nameof(mipmaps));
+
+                    writer.Write(width);
+                    writer.Write(height);
+                    writer.Write(mipmap.Length);
+                    writer.Write(mipmap);
+                }
+
+                writer.Flush();
+
+                return stream.ToArray();
+            }
+        }
+
+        /// <summary>
+        /// 合成一张声明为 LZ4 压缩的 TEX（TEXB0002）。
+        /// 调用方可以传入伪造/截断的压缩字节，用于验证解码失败必须抛异常而不是返回全零缓冲。
+        /// </summary>
+        public static byte[] CreateLz4Raw(
+            int width,
+            int height,
+            int decompressedBytesCount,
+            byte[] compressedBytes)
+        {
+            if (compressedBytes == null) throw new ArgumentNullException(nameof(compressedBytes));
+
+            using (var stream = new MemoryStream())
+            using (var writer = new BinaryWriter(stream, Encoding.UTF8, leaveOpen: true))
+            {
+                WriteHeader(writer, TexFormat.RGBA8888, TexFlags.None, width, height, width, height);
+                WriteNString(writer, "TEXB0002");
+
+                writer.Write(1); // image count
+                writer.Write(1); // mipmap count
+                writer.Write(width);
+                writer.Write(height);
+                writer.Write(1); // is LZ4 compressed
+                writer.Write(decompressedBytesCount);
+                writer.Write(compressedBytes.Length);
+                writer.Write(compressedBytes);
+                writer.Flush();
+
+                return stream.ToArray();
+            }
+        }
+
+        /// <summary>
         /// 合成一张动画 TEX：一个 spritesheet 图 + TEXS0003 帧信息。
         /// </summary>
         public static byte[] CreateGif(

@@ -49,10 +49,19 @@ namespace RePKG.Cli
                 ? EntrySelectionRules.ParseMode(options.DefaultSelection)
                 : hasSettings ? settings.DefaultSelection : DefaultSelectionMode.All;
 
-            // 优先级：--tex-max-entry-mb（0 视为未指定）> 环境变量 > settings > 250 MB。
+            // 优先级：--tex-max-entry-mb（0 视为未指定）> 环境变量 > settings > 300 MB。
             var cliTexMaxMegabytes = options.TexMaxEntryMb is int cliMb && cliMb > 0 ? cliMb : (int?) null;
             var texMaxMegabytes = TexLimits.NormalizeMegabytes(
                 cliTexMaxMegabytes ?? TexLimits.FromEnvironment() ?? settings.TexMaxEntryMegabytes);
+
+            // CLI 仍允许到 8192 MB；超过 GUI 硬顶只提示，不改变本次执行。
+            if (texMaxMegabytes > TexLimits.GuiMaximumMegabytes)
+            {
+                reporter.Info(localizer.Format(
+                    "cli.texMax.aboveGuiLimit",
+                    texMaxMegabytes,
+                    TexLimits.GuiMaximumMegabytes));
+            }
 
             var exportOptions = new ExportOptions
             {

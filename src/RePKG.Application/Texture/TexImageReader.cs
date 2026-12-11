@@ -17,6 +17,14 @@ namespace RePKG.Application.Texture
         /// </summary>
         public long MaxMipmapByteCount { get; set; } = Constants.MaximumMipmapByteCount;
 
+        /// <summary>
+        /// 单张 TEX 解码后的累计内存预算（字节）。按 width * height * 4 估算；
+        /// 超过预算时抛 <see cref="TexDecodeBudgetException"/>，由调用方降级为原始 .tex。
+        /// </summary>
+        public long MaxDecodeBytes { get; set; } = TexDecodeBudget.DefaultBytes;
+
+        private long _decodedBytes;
+
         public TexImageReader(ITexMipmapDecompressor texMipmapDecompressor)
         {
             _texMipmapDecompressor = texMipmapDecompressor;
@@ -49,12 +57,46 @@ namespace RePKG.Application.Texture
                 mipmap.Format = format;
 
                 if (DecompressMipmapBytes)
-                    _texMipmapDecompressor.DecompressMipmap(mipmap);
+                {
+                    ReserveDecodeBudget(mipmap);
+                    _texMipmapDecompressor.DecompressMipmap(mipmap, MaxMipmapByteCount);
+                }
 
                 image.Mipmaps.Add(mipmap);
             }
 
             return image;
+        }
+
+        private static long EstimateDecodedBytes(ITexMipmap mipmap)
+        {
+            if (mipmap.Width <= 0 || mipmap.Height <= 0)
+                return 0;
+
+            var pixels = (long) mipmap.Width * mipmap.Height;
+
+            return pixels > long.MaxValue / 4 ? long.MaxValue : pixels * 4;
+        }
+
+        private void ReserveDecodeBudget(ITexMipmap mipmap)
+        {
+            var estimated = EstimateDecodedBytes(mipmap);
+
+            if (estimated <= 0)
+                return;
+
+            if (MaxDecodeBytes > 0 && estimated > MaxDecodeBytes - _decodedBytes)
+            {
+                var total = estimated > long.MaxValue - _decodedBytes
+                    ? long.MaxValue
+                    : _decodedBytes + estimated;
+
+                throw new TexDecodeBudgetException(total, MaxDecodeBytes);
+            }
+
+            _decodedBytes = estimated > long.MaxValue - _decodedBytes
+                ? long.MaxValue
+                : _decodedBytes + estimated;
         }
 
         private TexMipmap ReadMipmapV1(BinaryReader reader)

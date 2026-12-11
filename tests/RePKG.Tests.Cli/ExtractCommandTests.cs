@@ -427,6 +427,24 @@ namespace RePKG.Tests.Cli
             }
         }
 
+        [Fact]
+        public void TexLimitAboveGuiCap_WarnsAndStillSucceeds()
+        {
+            var pkg = Path.Combine(_root, "tex-cap.pkg");
+            SyntheticPkgFactory.CreateFromFiles(pkg, new Dictionary<string, byte[]>
+            {
+                ["a.txt"] = Encoding.UTF8.GetBytes("x")
+            });
+
+            var result = Run(
+                "extract", pkg, "-o", Path.Combine(_root, "out-tex-cap"), "--no-log",
+                "--tex-max-entry-mb", "4096");
+
+            Assert.Equal(0, result.ExitCode);
+            Assert.Contains("警告", result.Output);
+            Assert.Contains("2048", result.Output);
+        }
+
         [Theory]
         [InlineData("--default-select", "weird")]
         [InlineData("--tex-max-entry-mb", "-1")]

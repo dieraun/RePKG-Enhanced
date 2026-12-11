@@ -132,6 +132,9 @@ internal static class CatalogCli
                 "成功 {0} / 跳过 {1} / 失败 {2} / 取消 {3}，{4}，{5}",
                 "{0} ok / {1} skipped / {2} failed / {3} canceled, {4} in {5}")
             .Add("cli.report.reason", "       原因：{0}", "       reason: {0}")
+            .Add("cli.texMax.aboveGuiLimit",
+                "警告：TEX 上限 {0} MB 超过 GUI 硬顶 {1} MB，CLI 继续按 {0} MB 执行。",
+                "Warning: TEX limit {0} MB exceeds the GUI cap {1} MB; the CLI continues with {0} MB.")
             .Add("cli.report.log", "       日志：{0}", "       log: {0}")
             .Add("cli.report.summary",
                 "汇总：{0} 个包，成功 {1} / 跳过 {2} / 失败 {3} / 取消 {4}，共 {5}，用时 {6}",

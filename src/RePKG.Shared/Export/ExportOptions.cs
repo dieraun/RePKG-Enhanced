@@ -76,10 +76,13 @@ namespace RePKG.Shared.Export
         /// <summary>分段计时器；<see cref="CollectStats"/> 为 true 且为 null 时由队列创建。</summary>
         public ExportMetrics? Metrics { get; set; }
 
-        /// <summary>把 MB 输入写进 <see cref="MaxTexEntryBytes"/>（自动归一化到 32~8192，0 回退默认）。</summary>
-        public void SetTexMaxMegabytes(int megabytes)
+        /// <summary>
+        /// 把 MB 输入写进 <see cref="MaxTexEntryBytes"/>。
+        /// <paramref name="maximum"/> 由调用方决定：GUI 传 <see cref="TexLimits.GuiMaximumMegabytes"/>，CLI 传 <see cref="TexLimits.MaximumMegabytes"/>。
+        /// </summary>
+        public void SetTexMaxMegabytes(int megabytes, int maximum = TexLimits.MaximumMegabytes)
         {
-            MaxTexEntryBytes = TexLimits.BytesFromMegabytes(megabytes);
+            MaxTexEntryBytes = TexLimits.BytesFromMegabytes(megabytes, maximum);
         }
 
         /// <summary>当前上限换算回 MB（界面显示用）。</summary>

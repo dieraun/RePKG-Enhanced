@@ -1,5 +1,5 @@
 // 依据 src/RePKG.Shared/Export/TexLimits.cs 的实际语义：
-// 0/负数/无法解析回退 250 MB；正数先钳制到 [32, 8192]；字节换算按 1 MB = 1024*1024。
+// 0/负数回退 300 MB；正数先钳制到 [32, 上限]（默认 8192，GUI 硬顶 2048）；字节换算按 1 MB = 1024*1024。
 
 using System;
 using RePKG.Shared.Export;
@@ -12,13 +12,14 @@ namespace RePKG.Tests.Shared.Export
         private const long Megabyte = 1024L * 1024L;
 
         [Theory]
-        [InlineData(0, 250)]
-        [InlineData(-1, 250)]
-        [InlineData(int.MinValue, 250)]
+        [InlineData(0, 300)]
+        [InlineData(-1, 300)]
+        [InlineData(int.MinValue, 300)]
         [InlineData(1, 32)]
         [InlineData(31, 32)]
         [InlineData(32, 32)]
         [InlineData(250, 250)]
+        [InlineData(300, 300)]
         [InlineData(8192, 8192)]
         [InlineData(8193, 8192)]
         [InlineData(int.MaxValue, 8192)]
@@ -28,8 +29,19 @@ namespace RePKG.Tests.Shared.Export
         }
 
         [Theory]
-        [InlineData(0, 250L)]
-        [InlineData(-3, 250L)]
+        [InlineData(0, 300)]
+        [InlineData(1, 32)]
+        [InlineData(2048, 2048)]
+        [InlineData(4096, 2048)]
+        [InlineData(9000, 2048)]
+        public void NormalizeMegabytes_WithGuiMaximum_ClampsTo2048(int input, int expected)
+        {
+            Assert.Equal(expected, TexLimits.NormalizeMegabytes(input, TexLimits.GuiMaximumMegabytes));
+        }
+
+        [Theory]
+        [InlineData(0, 300L)]
+        [InlineData(-3, 300L)]
         [InlineData(1, 32L)]
         [InlineData(250, 250L)]
         [InlineData(8192, 8192L)]
@@ -37,6 +49,13 @@ namespace RePKG.Tests.Shared.Export
         public void BytesFromMegabytes_UsesNormalizedMegabytes(int megabytes, long expectedMegabytes)
         {
             Assert.Equal(expectedMegabytes * Megabyte, TexLimits.BytesFromMegabytes(megabytes));
+        }
+
+        [Fact]
+        public void BytesFromMegabytes_WithGuiMaximum_ClampsTo2048()
+        {
+            Assert.Equal(2048L * Megabyte,
+                TexLimits.BytesFromMegabytes(4096, TexLimits.GuiMaximumMegabytes));
         }
 
         [Theory]
@@ -52,9 +71,9 @@ namespace RePKG.Tests.Shared.Export
         }
 
         [Theory]
-        [InlineData(0L, 250)]
-        [InlineData(-1L, 250)]
-        [InlineData(long.MinValue, 250)]
+        [InlineData(0L, 300)]
+        [InlineData(-1L, 300)]
+        [InlineData(long.MinValue, 300)]
         public void MegabytesFromBytes_FallsBackToDefault_ForNonPositive(long bytes, int expected)
         {
             Assert.Equal(expected, TexLimits.MegabytesFromBytes(bytes));
@@ -70,9 +89,10 @@ namespace RePKG.Tests.Shared.Export
         [Fact]
         public void Constants_MatchDocumentedRange()
         {
-            Assert.Equal(250, TexLimits.DefaultMegabytes);
+            Assert.Equal(300, TexLimits.DefaultMegabytes);
             Assert.Equal(32, TexLimits.MinimumMegabytes);
             Assert.Equal(8192, TexLimits.MaximumMegabytes);
+            Assert.Equal(2048, TexLimits.GuiMaximumMegabytes);
             Assert.Equal("REPKG_TEX_MAX_ENTRY_MB", TexLimits.EnvironmentVariable);
         }
 
@@ -86,12 +106,23 @@ namespace RePKG.Tests.Shared.Export
             Assert.Equal(32, options.TexMaxMegabytes);
 
             options.SetTexMaxMegabytes(0);
-            Assert.Equal(250 * Megabyte, options.MaxTexEntryBytes);
-            Assert.Equal(250, options.TexMaxMegabytes);
+            Assert.Equal(300 * Megabyte, options.MaxTexEntryBytes);
+            Assert.Equal(300, options.TexMaxMegabytes);
 
             options.SetTexMaxMegabytes(9000);
             Assert.Equal(8192 * Megabyte, options.MaxTexEntryBytes);
             Assert.Equal(8192, options.TexMaxMegabytes);
+        }
+
+        [Fact]
+        public void ExportOptions_SetTexMaxMegabytes_WithGuiMaximum_ClampsTo2048()
+        {
+            var options = new ExportOptions();
+
+            options.SetTexMaxMegabytes(4096, TexLimits.GuiMaximumMegabytes);
+
+            Assert.Equal(2048 * Megabyte, options.MaxTexEntryBytes);
+            Assert.Equal(2048, options.TexMaxMegabytes);
         }
 
         [Fact]
