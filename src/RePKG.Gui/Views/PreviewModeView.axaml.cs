@@ -82,11 +82,33 @@ namespace RePKG.Gui.Views
                 IsHitTestVisible = false
             };
 
+            // A4：放大窗口的上一张 / 下一张，只在图片类条目之间移动。
+            var prevButton = new Button
+            {
+                Content = vm.Localizer.Get("gui.preview.zoomPrev"),
+                FontSize = 12,
+                Margin = new Thickness(0, 0, 6, 0)
+            };
+            var nextButton = new Button
+            {
+                Content = vm.Localizer.Get("gui.preview.zoomNext"),
+                FontSize = 12
+            };
+            var nav = new StackPanel
+            {
+                Orientation = Orientation.Horizontal,
+                HorizontalAlignment = HorizontalAlignment.Right,
+                VerticalAlignment = VerticalAlignment.Top,
+                Margin = new Thickness(0, 12, 12, 0)
+            };
+            nav.Children.Add(prevButton);
+            nav.Children.Add(nextButton);
+
             // 遮罩用半透明底色，图片留白不再是一块突兀纯黑（G2 黑边观感）。
             var root = new Grid
             {
                 Background = new SolidColorBrush(Color.FromArgb(0xE6, 0x1E, 0x1E, 0x1E)),
-                Children = { image, hint }
+                Children = { image, hint, nav }
             };
 
             var window = new Window
@@ -169,15 +191,70 @@ namespace RePKG.Gui.Views
                     window.Close();
             };
 
-            window.KeyDown += (_, args) =>
+            void SyncNavigation()
             {
-                if (args.Key != Key.Escape)
+                prevButton.IsEnabled = vm.FindNeighbourImage(-1) != null;
+                nextButton.IsEnabled = vm.FindNeighbourImage(1) != null;
+            }
+
+            // 切换条目后 PreviewImageBytes 会异步变化，窗口内同步换图并复位缩放。
+            void OnViewModelPropertyChanged(object? _, System.ComponentModel.PropertyChangedEventArgs args)
+            {
+                if (args.PropertyName != nameof(PreviewModeViewModel.PreviewImageBytes) ||
+                    vm.PreviewImageBytes is not { Length: > 0 } next)
                     return;
 
-                args.Handled = true;
-                window.Close();
+                using var nextStream = new MemoryStream(next);
+                var fresh = new Bitmap(nextStream);
+                var previous = image.Source as Bitmap;
+
+                image.Source = fresh;
+                previous?.Dispose();
+
+                scale.ScaleX = 1;
+                scale.ScaleY = 1;
+                translate.X = 0;
+                translate.Y = 0;
+                window.Title = vm.ZoomTitle;
+
+                SyncNavigation();
+            }
+
+            prevButton.Click += (_, _) => vm.GoToNeighbourImage(-1);
+            nextButton.Click += (_, _) => vm.GoToNeighbourImage(1);
+
+            SyncNavigation();
+            vm.PropertyChanged += OnViewModelPropertyChanged;
+
+            window.KeyDown += (_, args) =>
+            {
+                switch (args.Key)
+                {
+                    case Key.Escape:
+                        args.Handled = true;
+                        window.Close();
+
+                        return;
+                    // A4：左右方向键在图片之间翻页。
+                    case Key.Left:
+                        args.Handled = true;
+                        vm.GoToNeighbourImage(-1);
+
+                        return;
+                    case Key.Right:
+                        args.Handled = true;
+                        vm.GoToNeighbourImage(1);
+
+                        return;
+                }
             };
-            window.Closed += (_, _) => bitmap.Dispose();
+
+            window.Closed += (_, _) =>
+            {
+                vm.PropertyChanged -= OnViewModelPropertyChanged;
+
+                (image.Source as Bitmap)?.Dispose();
+            };
 
             window.Show(owner);
             window.Focus();

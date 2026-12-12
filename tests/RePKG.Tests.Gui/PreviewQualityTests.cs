@@ -16,17 +16,18 @@ public sealed class PreviewQualityTests
     };
 
     [Fact]
-    public void Auto_PicksLargestLevelWithinOneAndHalfTimesViewport()
+    public void Auto_PicksLargestFittingLevelButNeverBlurrierThanMedium()
     {
-        // 800x600 的 1.5 倍是 1200x900：1376x688 超宽被排除，应选 688x344。
-        Assert.Equal(3, PreviewMipmapPlanner.ChooseIndex(Levels, PreviewQualityMode.Auto, 800, 600));
+        // A3：800x600 能装下的最大级别是 688x344（下标 3），但自适应不得比中质量更糊，
+        // 中质量是下标 2（1376x688），所以最终选 2。
+        Assert.Equal(2, PreviewMipmapPlanner.ChooseIndex(Levels, PreviewQualityMode.Auto, 800, 600));
     }
 
     [Fact]
-    public void Auto_FallsBackToSmallestLevelWhenNoneFits()
+    public void Auto_NeverGoesBlurrierThanMediumWhenNothingFits()
     {
-        Assert.Equal(Levels.Length - 1,
-            PreviewMipmapPlanner.ChooseIndex(Levels, PreviewQualityMode.Auto, 120, 120));
+        // A3：连最小级别都装不下时也不能退成「超快速」，最多退到中质量。
+        Assert.Equal(2, PreviewMipmapPlanner.ChooseIndex(Levels, PreviewQualityMode.Auto, 120, 120));
     }
 
     [Fact]
@@ -49,8 +50,9 @@ public sealed class PreviewQualityTests
     [InlineData("HIGH", PreviewQualityMode.High)]
     [InlineData(" medium ", PreviewQualityMode.Medium)]
     [InlineData("fast", PreviewQualityMode.Fast)]
-    [InlineData("bogus", PreviewQualityMode.Auto)]
-    [InlineData(null, PreviewQualityMode.Auto)]
+    // A3：缺失或非法值兜底为高质量（默认档位）。
+    [InlineData("bogus", PreviewQualityMode.High)]
+    [InlineData(null, PreviewQualityMode.High)]
     public void Parse_NormalizesSettingValue(string? value, PreviewQualityMode expected)
     {
         Assert.Equal(expected, PreviewMipmapPlanner.Parse(value));

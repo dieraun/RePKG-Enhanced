@@ -61,6 +61,18 @@ namespace RePKG.Cli
                 return (int) ExitCode.UsageError;
             }
 
+            // A6：转换参数（--compat-mode / --video-codec / --image-hold-ms / --loops）
+            // 在当前版本没有消费者——以前只写进 --json 摘要，脚本读到会误以为生效。
+            // 宁可当用法错误拒掉，也不要输出一个假的 compatMode。
+            if (options.CompatibilityMode
+                || !string.IsNullOrEmpty(options.VideoCodec)
+                || options.ImageHoldMilliseconds != 1000
+                || options.LoopCount != 1)
+            {
+                WriteUsageError(error, localizer, localizer.Get("cli.error.convertNotSupported"));
+                return (int) ExitCode.UsageError;
+            }
+
             using (var cancellation = new CancellationTokenSource())
             {
                 ConsoleCancelEventHandler handler = (sender, eventArgs) =>

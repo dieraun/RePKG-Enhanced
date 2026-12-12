@@ -23,13 +23,13 @@ namespace RePKG.Gui.Services
 
     public static class PreviewMipmapPlanner
     {
-        /// <summary>把设置里的字符串归一化为枚举；非法值按 Auto。</summary>
+        /// <summary>把设置里的字符串归一化为枚举；缺失或非法值按 High（默认高质量）。</summary>
         public static PreviewQualityMode Parse(string? value) => (value ?? string.Empty).Trim().ToLowerInvariant() switch
         {
-            "high" => PreviewQualityMode.High,
+            "auto" => PreviewQualityMode.Auto,
             "medium" => PreviewQualityMode.Medium,
             "fast" => PreviewQualityMode.Fast,
-            _ => PreviewQualityMode.Auto
+            _ => PreviewQualityMode.High
         };
 
         /// <summary>写回 settings.json 的字符串值。</summary>
@@ -65,31 +65,31 @@ namespace RePKG.Gui.Services
                     return levels.Count - 1;
             }
 
+            // A3：Auto 只做「显示适配」——挑装得下预览区的最大级别，
+            // 但绝不允许比中质量更糊（否则小窗口下 Auto 与 Fast 会挑到同一级，
+            // 用户反馈的「自适应和超快速画面一样」就是这条）。
             if (viewportWidth <= 0 || viewportHeight <= 0)
                 return 0;
 
-            var limitWidth = viewportWidth * 1.5d;
-            var limitHeight = viewportHeight * 1.5d;
-            var best = -1;
-            var bestPixels = -1L;
+            var fit = -1;
 
             for (var i = 0; i < levels.Count; i++)
             {
                 var level = levels[i];
 
-                if (level.Width > limitWidth || level.Height > limitHeight)
-                    continue;
-
-                var pixels = (long) level.Width * level.Height;
-
-                if (pixels <= bestPixels)
-                    continue;
-
-                best = i;
-                bestPixels = pixels;
+                if (level.Width <= viewportWidth && level.Height <= viewportHeight)
+                {
+                    fit = i;
+                    break;
+                }
             }
 
-            return best >= 0 ? best : levels.Count - 1;
+            if (fit < 0)
+                fit = levels.Count - 1;
+
+            var floorIndex = levels.Count / 2;
+
+            return Math.Min(fit, floorIndex);
         }
 
         /// <summary>非 TEX 图片（PNG/JPG/视频首帧）在低档位下的最长边上限；Auto/High 不缩放。</summary>

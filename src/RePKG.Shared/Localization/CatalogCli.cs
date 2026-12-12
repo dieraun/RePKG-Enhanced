@@ -125,6 +125,9 @@ internal static class CatalogCli
             .Add("cli.error.missingInput", "缺少输入路径。", "Missing input path.")
             .Add("cli.error.unknownOption", "未知参数：{0}", "Unknown option: {0}")
             .Add("cli.error.optionNeedsValue", "参数 {0} 需要一个值。", "Option {0} requires a value.")
+            .Add("cli.error.convertNotSupported",
+                "当前版本 CLI 没有转换入口，--compat-mode / --video-codec / --image-hold-ms / --loops 不会被任何产物使用；请改用 GUI 转换页。",
+                "This CLI build has no conversion entry point, so --compat-mode / --video-codec / --image-hold-ms / --loops are not applied to any output. Use the GUI convert page instead.")
             .Add("cli.error.optionPositiveInt", "参数 {0} 需要一个正整数。", "Option {0} requires a positive integer.")
             .Add("cli.error.extListEmpty", "{0} 的扩展名列表不能为空。", "The extension list for {0} cannot be empty.")
             .Add("cli.error.pathNotFound", "路径不存在：{0}", "Path does not exist: {0}")

@@ -33,10 +33,10 @@ namespace RePKG.Cli
                     "      --fast                           快速模式：不转 TEX、不逐条进度\n" +
                     "      --compose-mp4                    导出后用包内视频（materials 优先，递归兜底）与 ogg/mp3 合成 MP4\n" +
                     "      --package-dir <auto|suffix>      " + localizer.Get("cli.opt.packageDir") + "\n" +
-                    "      --image-hold-ms <20-10000>       " + localizer.Get("cli.opt.imageHoldMs") + "\n" +
-                    "      --loops <1-10>                   " + localizer.Get("cli.opt.loops") + "\n" +
-                    "      --video-codec <name>             " + localizer.Get("cli.opt.videoCodec") + "\n" +
-                    "      --compat-mode                    " + localizer.Get("cli.opt.compatMode") + "\n";
+                    "      --image-hold-ms <20-10000>       " + localizer.Get("cli.opt.imageHoldMs") + "（本版本不支持）\n" +
+                    "      --loops <1-10>                   " + localizer.Get("cli.opt.loops") + "（本版本不支持）\n" +
+                    "      --video-codec <name>             " + localizer.Get("cli.opt.videoCodec") + "（本版本不支持）\n" +
+                    "      --compat-mode                    " + localizer.Get("cli.opt.compatMode") + "（本版本不支持）\n";
             }
 
             return
@@ -49,10 +49,10 @@ namespace RePKG.Cli
                 "      --fast                           Fast mode: no TEX conversion, no per-entry progress\n" +
                 "      --compose-mp4                    Compose MP4 from package videos (materials first, recursive fallback) and ogg/mp3\n" +
                 "      --package-dir <auto|suffix>      " + localizer.Get("cli.opt.packageDir") + "\n" +
-                "      --image-hold-ms <20-10000>      " + localizer.Get("cli.opt.imageHoldMs") + "\n" +
-                "      --loops <1-10>                  " + localizer.Get("cli.opt.loops") + "\n" +
-                "      --video-codec <name>            " + localizer.Get("cli.opt.videoCodec") + "\n" +
-                "      --compat-mode                   " + localizer.Get("cli.opt.compatMode") + "\n";
+                "      --image-hold-ms <20-10000>      " + localizer.Get("cli.opt.imageHoldMs") + " (not supported in this build)\n" +
+                "      --loops <1-10>                  " + localizer.Get("cli.opt.loops") + " (not supported in this build)\n" +
+                "      --video-codec <name>            " + localizer.Get("cli.opt.videoCodec") + " (not supported in this build)\n" +
+                "      --compat-mode                   " + localizer.Get("cli.opt.compatMode") + " (not supported in this build)\n";
         }
     }
 }

@@ -128,14 +128,10 @@ namespace RePKG.Application.Texture
         {
             var mipmap = tex.FirstImage.FirstMipmap;
 
-            if (mipmap.Bytes == null || mipmap.Bytes.Length < 12)
-                throw new InvalidOperationException("Expected mp4 magic header");
-
-            var magic = Encoding.ASCII.GetString(mipmap.Bytes, 4, 8);
-
-            if (!magic.Equals("ftypisom", StringComparison.OrdinalIgnoreCase)
-                && !magic.Equals("ftypmsnv", StringComparison.OrdinalIgnoreCase)
-                && !magic.Equals("ftypmp42", StringComparison.OrdinalIgnoreCase))
+            // A5：导出是「搬运」，不是「校验」。Wallpaper Engine 里 ftyp 品牌可能是
+            // isom/msnv/mp42，也可能是 mp41/iso5/iso6/avc1/qt 等；枚举白名单只会漏，
+            // 一律以 ftyp 盒存在为准原样写出，能否解码交给预览与播放器判断。
+            if (mipmap.Bytes == null || !HasFtypBox(mipmap.Bytes))
                 throw new InvalidOperationException("Expected mp4 magic header");
 
             var writeStart = Stopwatch.GetTimestamp();
@@ -149,6 +145,14 @@ namespace RePKG.Application.Texture
                 Measure(options.Timer, "write", writeStart);
             }
         }
+
+        /// <summary>MP4 文件第 4–7 字节必须是 ftyp 盒类型（大小字段之后的 box type）。</summary>
+        private static bool HasFtypBox(byte[] bytes)
+            => bytes.Length >= 8
+               && bytes[4] == (byte) 'f'
+               && bytes[5] == (byte) 't'
+               && bytes[6] == (byte) 'y'
+               && bytes[7] == (byte) 'p';
 
         private static void WritePng(ITex tex, ITexMipmap mipmap, Stream destination, TexImageWriteOptions options)
         {

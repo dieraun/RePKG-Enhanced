@@ -179,6 +179,43 @@ namespace RePKG.Gui.ViewModels
             }
         }
 
+        /// <summary>
+        /// A4：放大窗口的「上一张 / 下一张」。只在同筛选内的图片条目之间移动，
+        /// 视频贴图、音频、文本一律跳过；到边界返回 null 表示没有可去的那一张。
+        /// </summary>
+        public EntryViewModel? FindNeighbourImage(int direction)
+        {
+            if (direction == 0 || SelectedEntry == null)
+                return null;
+
+            var step = Math.Sign(direction);
+            var index = VisibleEntries.IndexOf(SelectedEntry);
+
+            if (index < 0)
+                return null;
+
+            for (var i = index + step; i >= 0 && i < VisibleEntries.Count; i += step)
+            {
+                if (VisibleEntries[i].Kind == EntryKind.Image)
+                    return VisibleEntries[i];
+            }
+
+            return null;
+        }
+
+        /// <summary>A4：切换到上一张 / 下一张图片；没有目标时什么都不做。</summary>
+        public bool GoToNeighbourImage(int direction)
+        {
+            var target = FindNeighbourImage(direction);
+
+            if (target == null)
+                return false;
+
+            SelectedEntry = target;
+
+            return true;
+        }
+
         protected override void OnPackageSelectionChanged(PackageViewModel? package) => BuildTree();
 
         protected override bool IsEntryVisible(EntryViewModel entry)
@@ -236,6 +273,7 @@ namespace RePKG.Gui.ViewModels
             PreviewDetails = null;
             _framePng = null;
             _previewBytes = null;
+            OnPropertyChanged(nameof(PreviewImageBytes));
             _standalonePath = null;
             HasVideoCover = false;
             CanExportFirstFrame = false;
@@ -289,6 +327,7 @@ namespace RePKG.Gui.ViewModels
                 if (data.ImageBytes is {Length: > 0})
                 {
                     _previewBytes = data.ImageBytes;
+                    OnPropertyChanged(nameof(PreviewImageBytes));
 
                     using var stream = new MemoryStream(data.ImageBytes);
                     PreviewImage = new Bitmap(stream);

@@ -179,7 +179,7 @@ v3.0.0 在导出面板与条目列表上新增：
 | 转换 · 输出 | 输出目录、质量三档、帧率、GIF 延时 | 质量默认中（High/Medium/Low），帧率 1–120（默认 30，只用于从动画解出的连续帧），GIF 延时 20–500 ms（默认 100），每帧停留 20–10000 ms（默认 1000，图片序列按它会话时长），循环次数 1–10（默认 1）；连同输出目录共六项写入 `settings.json`。产物按批次落在独立子目录：`<首图名去尾部序号>-frames/`、`<视频名>-audio/`、`<目录名>-compose/`，重名追加 ` (2)` |
 | 转换 · MP4 色彩 | 图片序列合成 MP4 的着色 | 图片帧是 RGBA，编码前换序成 BGRA 再交给编码器；容器写 BT.709 色彩标记（`color_primaries`/`color_trc`/`colorspace`=bt709、`color_range`=tv），缩放矩阵与标记一致（sRGB 全范围→BT.709 limited），避免导出视频色偏 |
 | 转换 · 动作 | PNG→JPG / PNG→GIF / PNG→MP4 / MP4→有声 / 目录合成 | JPG 从 `<批次>-frames/0001.jpg` 起；GIF 为 `<批次>-frames/source.gif`；MP4 为 `<批次>-frames/source.mp4`；有声为 `<原文件名>-audio.mp4` 且绝不覆盖输入；目录合成输出 `<目录名>.mp4`。GIF/MP4 每批只产一个文件 |
-| 转换 · 兼容模式 | Windows 播放器兼容开关（默认关） | 打开前弹确认框（默认焦点「否」，Esc=否；选否开关回弹且不写 `settings.json`）；开启后强制 H.264（不支持时回退 Baseline 并在结果区提示）、`yuv420p`、BT.709 色彩标记、AAC-LC 48 kHz、moov 前置（faststart），结果区顶部显示「已启用兼容模式 · Windows 播放器优先」；关闭立即持久化，默认关闭路径与旧版完全一致。关于页信息卡显示当前开关状态 |
+| 转换 · 兼容模式 | Windows 播放器兼容开关（默认关） | 打开前弹确认框（默认焦点「否」，Esc=否；选否开关回弹且不写 `settings.json`）；开启后强制 H.264（不支持时回退 Baseline 并在结果区提示）、`yuv420p`、BT.709 色彩标记、AAC-LC 48 kHz、moov 前置（faststart），结果区顶部显示「已启用兼容模式 · Windows 播放器优先」；关闭立即持久化，默认关闭路径与旧版完全一致。关于页信息卡显示当前开关状态。**已知问题（保留不修）**：开关渲染不带 On/Off 文案但旧版本会显示 `Off` 前缀；Windows 自带 Media Player 仍可能拒绝播放，验收只认 VLC / MPC-BE 等通用播放器（作者已决定封存该功能，不再迭代） |
 | 转换 · 错误区 | 具体到文件的失败原因 | 尺寸不一致指出两个文件及尺寸、0 帧、非图片、文件名重复、缺音频、输出会覆盖输入分别报错；不静默缩放 |
 | 解包 · 导出选项 | **默认选中**下拉 | `DefaultSelectionOptions`：全部 / 成品媒体（MP4/图片/TEX）/ 推荐（媒体 + 音频）/ 文本 / 音频 / 其它 / 不选，对应 `DefaultSelectionMode`。只有用户操作该控件才写回 `settings.json` 的 `defaultSelection`；`settings.json` 不存在的新用户首启显示「推荐」但不写回；旧值 `media` 解析为「推荐」，新「成品媒体」写 `media-only` |
 | 导出选项 | **随贴图导出材质 JSON** 勾选 | 写入 `includeMaterialJson`；打开后 `materials/**/*.json` 也默认勾选 |
@@ -188,10 +188,11 @@ v3.0.0 在导出面板与条目列表上新增：
 | 解包 · 错误区 | **失败条目**（路径 + 原因） | `ExportJobResult.FailedEntries` 累积到 `UnpackModeViewModel.FailedEntries`；有失败时写 `errors/yyyyMMdd-HHmmss-gui-unpack.log` 并显示实际路径，错误区不自动消失 |
 | 性能分组 | **并发度** NumericUpDown | 1 .. `ConcurrencyMax = max(1, ProcessorCount/2)`，默认 2；写回 `concurrency` |
 | 性能分组 | **条目并行** NumericUpDown | 1–4，默认 1（关闭）；写回 `entryConcurrency`；不足 4 核时队列强制 1，在途字节预算 512 MiB |
-| 预览 · 底栏 | **预览上限（MB）** NumericUpDown + **预览画质** ComboBox | 上限 32–2048，默认 300，写回 `previewMaxMegabytes`；与解包上限独立；对**所有条目**生效（非 TEX 先比 `entry.Length`，TEX 按所选 mipmap 存储字节 + 512 MB 解码预算）。画质三档：原图（不缩放）/ 高清最长边 4096 / 均衡最长边 2048，写回 `previewQuality`（0/1/2），切换后重载当前预览 |
+| 预览 · 底栏 | **预览上限（MB）** NumericUpDown + **预览画质** ComboBox | 上限 32–2048，默认 300，写回 `previewMaxMegabytes`；与解包上限独立；对**所有条目**生效（非 TEX 先比 `entry.Length`，TEX 按所选 mipmap 存储字节 + 512 MB 解码预算）。画质四档（下拉顺序）：自适应（按预览区挑装得下的最大级别，且不比中质量更糊；显示上按窗口等比适配）/ 高质量（默认，选最大可用 mipmap）/ 中质量（中间级别，非 TEX 最长边按预览区 2 倍）/ 超快速（最小级别，非 TEX 最长边按预览区），写回 `previewQualityMode`（`high`/`auto`/`medium`/`fast`，非法值兜底 `high`），切换后重载当前预览 |
+| 预览 · 视频贴图 | `.tex` 里嵌 MP4 的贴图 | 条目类型判为「视频」，但预览仍走 TEX 分支：从容器取内嵌 MP4 字节解首帧做封面；直接喂整个 TEX 给 libav 会得到 `AVERROR_INVALIDDATA`（-1094995529）|
 | 预览 · 文件树 | 包列表右侧的目录树 | 只由真实条目前缀生成；`materials/`、`sounds/` 存在时置顶并展开，不存在不伪造；选中节点过滤条目 |
 | 预览 · 信息栏 | 条目/包信息 | 条目=大小、包内偏移、类型；包=大小、作者、包文件修改时间；不显示原始字节数 |
-| 预览 · 媒体 | MP4 首帧 / OGG·MP3 波形 | 进程内 libav 读头部与必要帧；首帧 BGRA→PNG，波形 200 bin；原生库缺失显示「原生库未加载」而非抛栈；点击图片/首帧弹出可滚动放大窗口（Esc 关闭），不改动预览数据 |
+| 预览 · 媒体 | MP4 首帧 / OGG·MP3 波形 | 进程内 libav 读头部与必要帧；首帧 BGRA→PNG，波形 200 bin；原生库缺失显示「原生库未加载」而非抛栈；点击图片/首帧弹出可滚动放大窗口（Esc 关闭），左下角提示拖动/滚轮/双击，右上角「上一张 / 下一张」只在同筛选的图片条目间切换（←/→ 同效，边界禁用），不改动预览数据 |
 | 关于 · 第三方组件 | 许可证清单 + FFmpeg 源码入口 | Avalonia / CommunityToolkit.Mvvm / SkiaSharp / K4os.Compression.LZ4 / FFmpeg.AutoGen / FFmpeg 共享库；共享库标注 LGPL-3.0-or-later，按钮打开 `AppInfo.FfmpegSourceUrl` |
 | 关于 · 更新检查 | 「启动时自动检查更新」勾选 | 默认开；首启（或标记未写入时）只检查一次，先写 `autoCheckUpdateDone` 再请求；关闭后启动不联网；手动按钮始终可用 |
 | 全局样式 | 卡片 / 标题 / 间距 / 细进度条 / 禁用态 | `App.axaml` 的 `GapSmall/Medium/Large`、`Border.card`、`TextBlock.sectionTitle`、4 px 进度条、0.45 禁用透明度；全部使用主题动态资源 |

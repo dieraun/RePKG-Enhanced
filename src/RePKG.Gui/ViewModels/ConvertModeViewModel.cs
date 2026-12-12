@@ -600,8 +600,10 @@ namespace RePKG.Gui.ViewModels
                 return;
             }
 
-            // 打开是危险动作：先把开关回弹到关，用户确认后才真正生效并落盘。
-            _ = ConfirmCompatibilityModeAsync();
+            // 打开是危险动作：先确认，用户选「是」才真正生效并落盘。
+            // A2：不能在 ToggleSwitch 自身的点击回调栈里同步回弹——控件收尾时会把 IsChecked
+            // 写回 true，表现为「选否后开关仍显示为开」。延后到切换完成之后再跑确认流程。
+            _post(() => _ = ConfirmCompatibilityModeAsync());
         }
 
         private async Task ConfirmCompatibilityModeAsync()

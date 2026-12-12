@@ -30,9 +30,9 @@ public sealed class AppSettings
     /// <summary>预览单条 TEX 原始数据上限（MB）；0 回退默认 300，硬顶 2048。</summary>
     public int PreviewMaxMegabytes { get; set; } = TexLimits.DefaultMegabytes;
 
-    /// <summary>预览画质档位：auto（自适应，默认）/ high / medium / fast。</summary>
+    /// <summary>预览画质档位：high（高质量，默认）/ auto / medium / fast。</summary>
     // 新增键不升 CurrentVersion（ADR-038）：缺键走默认值。旧键 previewQuality（int 三档）已在 4.1.0 被本键取代，读取时忽略。
-    public string PreviewQualityMode { get; set; } = "auto";
+    public string PreviewQualityMode { get; set; } = "high";
 
     /// <summary>导出并发度（GUI 默认 2，上限取核数一半）。</summary>
     public int Concurrency { get; set; } = 2;
@@ -107,13 +107,14 @@ public sealed class AppSettings
             };
         }
 
-    /// <summary>预览画质档位归一化：只接受 auto/high/medium/fast，其它一律 auto（旧 int 三档键按缺失处理）。</summary>
+    /// <summary>预览画质档位归一化：只接受 auto/high/medium/fast，缺失或非法一律 high（默认高质量）。</summary>
     public static string NormalizePreviewQualityMode(string? value) => (value ?? string.Empty).Trim().ToLowerInvariant() switch
     {
         "high" => "high",
         "medium" => "medium",
         "fast" => "fast",
-        _ => "auto"
+        "auto" => "auto",
+        _ => "high"
     };
 
     /// <summary>克隆一份，避免外部改到已保存的实例。</summary>

@@ -86,6 +86,37 @@ namespace RePKG.Tests.Muxing
             Assert.Equal(before, File.ReadAllBytes(path));
         }
 
+        [Fact]
+        public void TryRelocate_RejectsFragmentedMp4WithoutTouchingFile()
+        {
+            var path = Path.Combine(_root, "fragmented.mp4");
+            var ftyp = Box("ftyp", new byte[] { 0x6D, 0x70, 0x34, 0x32, 0, 0, 0, 0 });
+            var moof = Box("moof", new byte[8]);
+            var mdat = Box("mdat", new byte[8]);
+            var moov = MoovWithStco(0, wide: false, out _);
+            File.WriteAllBytes(path, Concat(ftyp, mdat, moof, moov));
+            var before = File.ReadAllBytes(path);
+
+            Assert.False(Mp4FastStart.TryRelocate(path, out var error));
+            Assert.Contains("moof", error);
+            Assert.Equal(before, File.ReadAllBytes(path));
+        }
+
+        [Fact]
+        public void TryRelocate_RejectsTrailingGarbageWithoutTouchingFile()
+        {
+            var path = Path.Combine(_root, "garbage.mp4");
+            var ftyp = Box("ftyp", new byte[] { 0x6D, 0x70, 0x34, 0x32, 0, 0, 0, 0 });
+            var mdat = Box("mdat", new byte[16]);
+            var moov = MoovWithStco((uint)(ftyp.Length + 8), wide: false, out _);
+            File.WriteAllBytes(path, Concat(ftyp, mdat, moov, new byte[] { 0, 1, 2 }));
+            var before = File.ReadAllBytes(path);
+
+            Assert.False(Mp4FastStart.TryRelocate(path, out var error));
+            Assert.Contains("字节", error);
+            Assert.Equal(before, File.ReadAllBytes(path));
+        }
+
         private static byte[] MoovWithStco(uint offset, bool wide, out long moovSize)
         {
             // stco/co64 payload：version+flags(4) + entry_count(4) + 1 个条目。

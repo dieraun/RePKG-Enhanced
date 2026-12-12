@@ -102,11 +102,20 @@
                            Increment="1" FormatString="0" HorizontalAlignment="Stretch" />
 
             <StackPanel Orientation="Horizontal" Spacing="6" Margin="0,8,0,0" VerticalAlignment="Center">
+              <!-- A2：OnContent/OffContent 留空，否则 Fluent 主题会渲染默认的 On/Off 文本，
+                   用户看到的是「Off Windows 播放器兼容？」。 -->
               <ToggleSwitch IsChecked="{CompiledBinding CompatibilityMode, Mode=TwoWay}" MinHeight="0"
-                            Height="28" VerticalAlignment="Center" />
+                            Height="28" VerticalAlignment="Center" OnContent="" OffContent="" />
               <TextBlock Text="{DynamicResource gui.convert.compatMode}" VerticalAlignment="Center" />
-              <TextBlock Text="?" FontWeight="SemiBold" Opacity="0.7" VerticalAlignment="Center"
-                         ToolTip.Tip="{DynamicResource gui.convert.compatMode.tooltip}" />
+              <!-- A2：问号不能是裸 TextBlock——单字符命中区太小，悬停经常不触发。
+                   用 18×18 透明底板扩大命中区并设 Cursor=Help。 -->
+              <Border Width="18" Height="18" CornerRadius="9" Background="Transparent" Cursor="Help"
+                      VerticalAlignment="Center" ToolTip.ShowDelay="200"
+                      ToolTip.Tip="{DynamicResource gui.convert.compatMode.tooltip}"
+                      AutomationProperties.HelpText="{DynamicResource gui.convert.compatMode.tooltip}">
+                <TextBlock Text="?" FontWeight="SemiBold" Opacity="0.7"
+                           HorizontalAlignment="Center" VerticalAlignment="Center" />
+              </Border>
             </StackPanel>
 
             <Separator Margin="0,8" />

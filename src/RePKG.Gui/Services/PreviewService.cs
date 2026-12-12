@@ -174,6 +174,12 @@ namespace RePKG.Gui.Services
                     return LoadImage(open, fullPath, length, maxBytes, maxDecodeBytes, localizer, cancellationToken,
                         qualityMode, viewportWidth, viewportHeight);
 
+                // A1：视频贴图仍装在 .tex 容器里，不能把整个 TEX 当 MP4 喂 avformat；
+                // 必须回到 LoadImage 的 .tex 分支，由 TryLoadVideoTextureCover 取出内嵌字节。
+                case EntryKind.Video when EntryKinds.IsTexExtension(fullPath):
+                    return LoadImage(open, fullPath, length, maxBytes, maxDecodeBytes, localizer, cancellationToken,
+                        qualityMode, viewportWidth, viewportHeight);
+
                 case EntryKind.Video:
                 case EntryKind.Audio:
                     return LoadMedia(open, fullPath, length, localizer, cancellationToken);

@@ -50,6 +50,14 @@ namespace RePKG.Muxing
                     mdat = box;
             }
 
+            // A7：分片 MP4（moof）的样本偏移基准在 tfhd/base_data_offset 里，
+            // 单纯把 moov 前置会打断这些基准，必须明确拒绝而不是产出坏文件。
+            foreach (var box in boxes)
+            {
+                if (box.Type == "moof")
+                    throw new InvalidDataException("分片 MP4（moof）不支持 faststart，已保持原样。");
+            }
+
             if (moov == null || mdat == null || moov.Value.Offset < mdat.Value.Offset)
                 return;
 
@@ -94,6 +102,10 @@ namespace RePKG.Muxing
 
                         CopyBox(source, target, box);
                     }
+
+                    // A7：Muxing 不能反向引用 Shared（会成环），无法直接用 AtomicFileWriter，
+                    // 这里复刻它的关键语义：先 flushToDisk 再原子改名，避免掉电留下半截文件。
+                    target.Flush(flushToDisk: true);
                 }
 
                 source.Dispose();
@@ -154,6 +166,11 @@ namespace RePKG.Muxing
                 boxes.Add(new Box(type, position, size));
                 position += size;
             }
+
+            // A7：尾部不足 8 字节的残片以前被静默丢弃，重排后文件会莫名变短；
+            // 宁可报错，也不要交出一个比原文件少几个字节的产物。
+            if (position != length)
+                throw new InvalidDataException($"MP4 尾部有 {length - position} 字节无法识别为盒子，已保持原样。");
 
             return boxes;
         }
@@ -250,8 +267,15 @@ namespace RePKG.Muxing
             {
                 var offset = start + 8 + i * 4;
                 var value = BinaryPrimitives.ReadUInt32BigEndian(data.AsSpan(offset, 4));
-                BinaryPrimitives.WriteUInt32BigEndian(data.AsSpan(offset, 4),
-                    checked((uint) (value + delta)));
+                try
+                {
+                    BinaryPrimitives.WriteUInt32BigEndian(data.AsSpan(offset, 4),
+                        checked((uint) (value + delta)));
+                }
+                catch (OverflowException)
+                {
+                    throw new InvalidDataException("stco 偏移超过 4 GB 上限，未做 faststart。");
+                }
             }
         }
 
