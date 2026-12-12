@@ -5,6 +5,7 @@ using System.Buffers;
 using System.Collections.Generic;
 using System.IO;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using RePKG.Shared.Catalog;
 using RePKG.Shared.Export;
 using RePKG.Shared.Localization;
@@ -175,7 +176,7 @@ public sealed class SettingsStore
 
     /// <summary>当前写出的设置版本（读取兼容更早的版本）。</summary>
     // 待确认：P0-2 §1 要求本次升版本并写迁移，13.3 明确「新增键不升 CurrentVersion（缺键走默认值）」；
-    // 两者冲突时按 13.3 执行，因此 T2 只追加键、不改版本号。
+    // 两者冲突时按 13.3 执行，因此只追加键、不改版本号；该策略已固化为 docs/DECISIONS.md 的 ADR-038。
     public const int CurrentVersion = 6;
 
     /// <summary>默认设置目录（<c>%APPDATA%RePKG-Enhanced</c>）。</summary>
@@ -222,8 +223,21 @@ public sealed class SettingsStore
                 return new AppSettings();
             }
 
-            using var stream = new FileStream(_filePath, FileMode.Open, FileAccess.Read, FileShare.Read);
-            using var document = JsonDocument.Parse(stream);
+            var json = File.ReadAllText(_filePath);
+
+            // 旧文件缺 version 时按 0 处理；只有低于当前版本才走迁移链，更高版本（用户降级）原样读取。
+            if (JsonNode.Parse(json) is JsonObject rootNode)
+            {
+                var savedVersion = ReadVersion(rootNode);
+
+                if (savedVersion < CurrentVersion)
+                {
+                    Migrate(rootNode, savedVersion, CurrentVersion);
+                    json = rootNode.ToJsonString();
+                }
+            }
+
+            using var document = JsonDocument.Parse(json);
             var root = document.RootElement;
             var settings = new AppSettings();
 
@@ -284,6 +298,38 @@ public sealed class SettingsStore
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or NotSupportedException)
         {
             return new AppSettings();
+        }
+    }
+
+    /// <summary>读取配置里保存的版本；缺失或不是非负整数时按 0（最早）处理。</summary>
+    private static int ReadVersion(JsonObject root)
+    {
+        return root.TryGetPropertyValue("version", out var node) &&
+               node is JsonValue value &&
+               value.TryGetValue<int>(out var version) &&
+               version >= 0
+            ? version
+            : 0;
+    }
+
+    /// <summary>把旧版本设置就地升级到 <paramref name="toVersion"/>；当前各版本差异都是新增键，迁移分支为空。</summary>
+    /// <remarks>
+    /// 只改写 JSON，不补默认值：缺键在读取时落默认值，越界值由 <see cref="AppSettings.Normalize"/> 夹紧。
+    /// 未来出现键改名、枚举重定义或路径格式变化时，在对应 version 的 case 里就地改写 <paramref name="root"/>，
+    /// 并同步提高 <see cref="CurrentVersion"/>（见 docs/DECISIONS.md 的 ADR-038）。
+    /// </remarks>
+    private static void Migrate(JsonObject root, int fromVersion, int toVersion)
+    {
+        ArgumentNullException.ThrowIfNull(root);
+
+        for (var version = fromVersion; version < toVersion; version++)
+        {
+            switch (version)
+            {
+                // 占位：case N 负责 vN → vN+1 的改写。v1..v5 → v6 全部是新增键，缺键走默认值，无需改写。
+                default:
+                    break;
+            }
         }
     }
 

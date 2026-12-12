@@ -54,7 +54,7 @@
 | `src\RePKG.Shared\Export\ExportOptions.cs` | 新增 `WriteManifest`（默认 false） |
 | `src\RePKG.Shared\Export\ConversionEngine.cs` | 新增：PNG 序列→JPG/GIF/MP4、MP4→有声、目录合成；复用 `Mp4Encoder`/`Mp4Composer`/`Mp4Composition` |
 | `src\RePKG.Application\Texture\Gif\ImageFrameCodec.cs` | 新增：PNG/JPG 探测与解码、JPEG 写出、GIF 序列写出 |
-| `src\RePKG.Shared\Settings\SettingsStore.cs` | `settings.json` 版本升到 5，新增转换质量/帧率/GIF 延时/输出目录 |
+| `src\RePKG.Shared\Settings\SettingsStore.cs` | `settings.json` 版本升到 6（新增键不升版本、缺键走默认值；`Load()` 读 `version` 后走 `Migrate` 占位链），新增转换质量/帧率/GIF 延时/输出目录/每帧停留/循环次数/视频编码器 |
 | `src\RePKG.Shared\Catalog\PackageManifest.cs` | 新增：清单 JSON 唯一实现，`info --json` 与 `extract --manifest` 共用 |
 | `src\RePKG.Cli\Cli\{CliOptions,CliParser,HelpText}.cs`、`Commands\{ExtractCommand,InfoCommand}.cs` | `--manifest`；`InfoCommand` 改为调用 `PackageManifest.ToJson` |
 | `Directory.Packages.props` | `Avalonia 12.1.4`、`Avalonia.Desktop`、`Avalonia.Themes.Fluent`、`CommunityToolkit.Mvvm 8.4.2`、`Avalonia.Headless.XUnit 12.1.4` |

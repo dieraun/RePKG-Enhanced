@@ -278,5 +278,38 @@ namespace RePKG.Tests.Shared.Settings
             Assert.Equal(TexLimits.GuiMaximumMegabytes, loaded.PreviewMaxMegabytes);
             Assert.Equal(TexLimits.MaximumMegabytes, loaded.TexMaxEntryMegabytes);
         }
+
+        [Fact]
+        public void Load_LegacyVersionThreeWithoutNewKeys_UsesDefaultsAndSavesCurrentVersion()
+        {
+            // 模拟 v3 时代的 settings.json：没有 4.1 新增的转换键，还带一个已废弃的键。
+            File.WriteAllText(
+                SettingsPath,
+                """
+                {
+                  "version": 3,
+                  "language": "en",
+                  "defaultSelection": "media",
+                  "concurrency": 3,
+                  "removedOption": true
+                }
+                """);
+
+            var store = new SettingsStore(SettingsPath);
+            var loaded = store.Load();
+
+            Assert.Equal(AppLanguage.English, loaded.Language);
+            Assert.Equal(DefaultSelectionMode.Recommended, loaded.DefaultSelection);
+            Assert.Equal(1000, loaded.ConversionImageHoldMilliseconds);
+            Assert.Equal(1, loaded.ConversionLoopCount);
+            Assert.Equal(string.Empty, loaded.ConversionVideoEncoder);
+            Assert.Equal(1, loaded.ConversionQuality);
+
+            Assert.True(store.Save(loaded));
+
+            using var document = JsonDocument.Parse(File.ReadAllText(SettingsPath));
+            Assert.Equal(SettingsStore.CurrentVersion, document.RootElement.GetProperty("version").GetInt32());
+            Assert.Equal(AppLanguage.English, new SettingsStore(SettingsPath).Load().Language);
+        }
     }
 }

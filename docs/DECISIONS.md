@@ -273,3 +273,11 @@
 - **理由**：用户机器缺字体时，中文会整片回退到不可控的系统族，导致同一界面在不同机器上字重/行高不一致；随包分发把渲染结果固定下来。Inter 管西文（字形干净、字间距稳定），思源黑体 SC 管中文（与 Noto Sans CJK 同源）。必须写文件 URI 而不是裸族名，是因为同名族在系统与资源里可能同时存在，裸名会让 Avalonia 静默选中系统版本，导致字重对不上。
 - **影响**：发布产物增大约 33 MB（未压缩）；`RePKG.Gui` 的 AOT/裁剪仍需保留 `Assets/Fonts/**` 资源；等宽日志区若系统没有 Maple Mono CN / Sarasa Mono SC，会按 `Cascadia Mono → Consolas → Menlo → monospace` 逐级回退。
 - **状态**：已定（v4.1.0 / T3）。验证：`grep -rn "FontFamily" src/RePKG.Gui` 命中 `App.axaml`（两条样式）、`Program.cs`（回退族）与 `TextBlock.mono` 三处；GUI 测试全绿；手工切换系统主题后中英文均为无衬线、无豆腐块。
+
+## ADR-038 新增设置键不升版本，迁移链只保留结构
+
+- **决策**：`SettingsStore.CurrentVersion` 只在设置**语义**变化（键改名、枚举重定义、路径格式变更）时提高；单纯新增设置键不升版本——缺键在 `Load()` 时落默认值，越界值由 `AppSettings.Normalize()` 夹紧。`Load()` 先读 `version`（缺失或非法按 0），低于当前版本时调用 `Migrate(JsonObject, int, int)` 就地升级 JSON；该链当前逐版本分支为空（v1..v5 → v6 全是新增键），但结构就位，未来在对应版本的 `case` 里改写即可，不必重构读取通路。
+- **理由**：全字段默认值 + Normalize 已能兼容旧文件；每次加开关都升版本会逼出一次假迁移，反而掩盖真正需要迁移的语义变更。空迁移链保证将来真需要改写时数据通路已经在跑（`JsonObject` 就地改写 → `JsonDocument` 读取）。
+- **影响**：`docs/05-gui.md` 的版本号与实际一致为 6；`settings.json` 手改删掉新键、或 version 为 2/3/5 的旧文件，加载都不抛异常、值回默认，保存后统一写成 6。
+- **状态**：已定（v4.1.0 / T8，对应 P1-4）。
+
