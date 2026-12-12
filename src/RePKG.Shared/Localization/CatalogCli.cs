@@ -131,6 +131,8 @@ internal static class CatalogCli
             .Add("cli.extract.skipped", "[跳过] {0}：{1}", "[skipped] {0}: {1}")
             .Add("cli.tex.done", "[完成] {0} → {1}，{2}", "[done] {0} → {1}, {2}")
             .Add("cli.tex.skipped", "[跳过] {0}（目标已存在）", "[skipped] {0} (target exists)")
+            // 待确认：13.3 命名表未列此键；P1-1 要求超限跳过有明确原因，故按同前缀新增。
+            .Add("cli.tex.skippedByLimit", "[跳过] {0}（超过单条上限 {1} MB，保留原始 .tex）", "[skipped] {0} (over the {1} MB limit; kept raw .tex)")
             .Add("cli.tex.failed", "[失败] {0}：{1}", "[failed] {0}: {1}")
             .Add("cli.texSummary", "汇总：成功 {0} / 跳过 {1} / 失败 {2}", "Summary: {0} succeeded / {1} skipped / {2} failed")
 

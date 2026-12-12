@@ -80,7 +80,7 @@ namespace RePKG.Cli
                             return (int) InfoCommand.Run(options, output, localizer);
 
                         case CliCommand.Tex:
-                            return (int) TexCommand.Run(options, output, cancellation.Token, localizer);
+                            return (int) TexCommand.Run(options, output, cancellation.Token, localizer, store);
 
                         case CliCommand.Update:
                             return (int) UpdateCommand.RunAsync(output, error, localizer, cancellation.Token)

@@ -587,6 +587,67 @@ namespace RePKG.Tests.Cli
                 Directory.GetFiles(Path.Combine(output, "scene")).Select(Path.GetFileName));
         }
 
+        [Fact]
+        public void TexOverLimitReturnsNonZeroAndExplainsSkip()
+        {
+            var tex = WriteLargeTex("big.tex");
+            var output = Path.Combine(_root, "tex-out-limit");
+
+            var result = Run("tex", tex, "-o", output, "--tex-max-entry-mb", "1");
+
+            Assert.Equal(1, result.ExitCode);
+            Assert.Contains("超过单条上限", result.Output);
+            // 单文件模式超限只跳过，不复制原始 .tex；源文件保持原位。
+            Assert.True(File.Exists(tex));
+            Assert.False(File.Exists(Path.Combine(output, "big.png")));
+        }
+
+        [Fact]
+        public void TexUsesSettingsLimitWhenNoCliFlag()
+        {
+            _settings.Save(new AppSettings { DefaultSelection = DefaultSelectionMode.All, TexMaxEntryMegabytes = 1 });
+
+            // settings.json 生效值被 TexLimits 夹到最低 32 MB，所以造一张 4096×2048（32 MiB）的图超过它。
+            var tex = WriteLargeTex("settings.tex", 4096, 2048);
+            var output = Path.Combine(_root, "tex-out-settings");
+
+            var result = Run("tex", tex, "-o", output);
+
+            Assert.Equal(1, result.ExitCode);
+            Assert.False(File.Exists(Path.Combine(output, "settings.png")));
+        }
+
+        [Fact]
+        public void TexPngLevelAndJsonSummaryStayGreen()
+        {
+            var tex = Path.Combine(_root, "small.tex");
+            File.WriteAllBytes(tex, SyntheticTexFactory.CreateRaw(2, 2, new byte[]
+            {
+                255, 0, 0, 255, 0, 255, 0, 255,
+                0, 0, 255, 255, 255, 255, 255, 255
+            }));
+
+            var output = Path.Combine(_root, "tex-out-json");
+            var result = Run("tex", tex, "-o", output, "--png-level", "9", "--json");
+
+            Assert.Equal(0, result.ExitCode);
+
+            using var document = JsonDocument.Parse(result.Output);
+            Assert.Equal(1, document.RootElement.GetProperty("succeeded").GetInt32());
+            Assert.Equal(0, document.RootElement.GetProperty("skipped").GetInt32());
+            Assert.True(document.RootElement.GetProperty("isSuccess").GetBoolean());
+        }
+
+        private string WriteLargeTex(string name, int width = 512, int height = 512)
+        {
+            // 512×512 RGBA = 1 MiB 像素，加 TEX 头后一定超过 1 MB 上限。
+            var pixels = new byte[width * height * 4];
+            new Random(11).NextBytes(pixels);
+            var path = Path.Combine(_root, name);
+            File.WriteAllBytes(path, SyntheticTexFactory.CreateRaw(width, height, pixels));
+            return path;
+        }
+
         private static string Fixture(string name)
             => Path.Combine(AppContext.BaseDirectory, "Fixtures", name);
 

@@ -43,16 +43,8 @@ namespace RePKG.Cli
             var hasSettings = settingsStore.Exists;
             var settings = settingsStore.Load();
 
-            // --default-select 未给出时：有 settings.json 就用里面的值；没有则不过滤（All），
-            // 保持 1.x 的旧行为。
-            var selection = options.DefaultSelection != null
-                ? EntrySelectionRules.ParseMode(options.DefaultSelection)
-                : hasSettings ? settings.DefaultSelection : DefaultSelectionMode.All;
-
-            // 优先级：--tex-max-entry-mb（0 视为未指定）> 环境变量 > settings > 300 MB。
-            var cliTexMaxMegabytes = options.TexMaxEntryMb is int cliMb && cliMb > 0 ? cliMb : (int?) null;
-            var texMaxMegabytes = TexLimits.NormalizeMegabytes(
-                cliTexMaxMegabytes ?? TexLimits.FromEnvironment() ?? settings.TexMaxEntryMegabytes);
+            // 上限 / PNG 等级 / 并发 / 选择模式的优先级链由工厂统一实现，tex 子命令共用同一份。
+            var texMaxMegabytes = CliExportOptionsFactory.ResolveTexMaxMegabytes(options, hasSettings ? settings : null);
 
             // CLI 仍允许到 8192 MB；超过 GUI 硬顶只提示，不改变本次执行。
             if (texMaxMegabytes > TexLimits.GuiMaximumMegabytes)
@@ -63,26 +55,7 @@ namespace RePKG.Cli
                     TexLimits.GuiMaximumMegabytes));
             }
 
-            var exportOptions = new ExportOptions
-            {
-                OutputDirectory = outputRoot,
-                OnlyExtensions = options.OnlyExtensions,
-                IgnoreExtensions = options.IgnoreExtensions,
-                SingleDirectory = options.SingleDirectory,
-                Overwrite = options.Overwrite,
-                // 没有 settings.json 时保留旧的并发默认值 1。
-                Concurrency = options.Concurrency ?? (hasSettings ? Math.Max(1, settings.Concurrency) : 1),
-                QueueCapacity = options.QueueCapacity ?? 64,
-                WriteLog = !options.NoLog,
-                WriteManifest = options.Manifest,
-                PngCompressionLevel = options.PngLevel ?? (hasSettings ? settings.PngCompressionLevel : 1),
-                MaxTexEntryBytes = TexLimits.BytesFromMegabytes(texMaxMegabytes),
-                FastMode = options.Fast,
-                // JSON 汇总里要带分段计时，所以 --json 隐式开启统计。
-                CollectStats = options.Stats || jsonMode,
-                DefaultSelection = selection,
-                IncludeMaterialJson = settings.IncludeMaterialJson
-            };
+            var exportOptions = CliExportOptionsFactory.Build(options, hasSettings ? settings : null, jsonMode);
 
             PersistOverrides(settingsStore, settings, options);
 
