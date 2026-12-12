@@ -263,3 +263,13 @@
 - **理由**：用户明确要求「启动时自动检查一次是否更新」，但不需要后台轮询；用一次性标记既满足首启提示，又避免每次启动都联网。标记必须在请求**之前**写入，否则断网/崩溃会变成每次启动都重试。LGPL 动态链接要求发布产物可提供对应源码，关于页把许可证与源码入口放在用户能找到的地方，比只塞一个文本文件更可核验。视觉规范解决关于页与主窗口间距/卡片/进度条各写一套的问题。
 - **影响**：`IDialogService` 新增 `OpenExternalAsync`；`StorageDialogService` 接收 `SettingsStore` 并把设置传给 `AboutWindowViewModel`；`MainWindowViewModel.Initialize()` 触发一次后台自检（不阻塞窗口、异常吞掉）；`AppSettings` 增加两个布尔键并升到版本 6，旧版缺键回默认；ADR-024 的「绝不启动时调用」被本 ADR 取代，手动检查的契约不变。
 - **状态**：已定（v3.1.0 / T9）。验证：Gui 43/43（新增第三方许可/源码链接、首启一次、关闭后不联网、离线失败、开关持久化）、Shared 271/271（含 v2→v6 迁移与标记往返）；全解决方案 403 项通过（Tests 43 / Shared 271 / Cli 32 / Gui 43 / Muxing 14），Release Rebuild 0 error / 5 个既有 xUnit1051 警告。
+## ADR-037 界面字体随包分发（Inter + 思源黑体 SC，全量 OTF 未子集化）
+
+- **决策**：
+  1. `src/RePKG.Gui/Assets/Fonts/` 随包分发四个字重文件：`Inter-Regular.ttf`（411,640 B）、`Inter-Medium.ttf`（417,300 B）、`SourceHanSansSC-Regular.otf`（16,529,832 B）、`SourceHanSansSC-Medium.otf`（16,546,328 B），另附 `OFL.txt`（SIL OFL 1.1 全文 + 两份版权行）。csproj 用 `<AvaloniaResource Include="Assets\Fonts\**" />` 打进程序集，不新增 NuGet 依赖。
+  2. 默认族由 `Program.BuildAvaloniaApp()` 的 `FontManagerOptions` 指定：`DefaultFamilyName = "avares://RePKG.Gui/Assets/Fonts/Inter-Regular.ttf#Inter"`，`FontFallbacks` 放 `#Source Han Sans SC`。URI 必须写到**具体字体文件**，因为 Avalonia 按 name 表 `nameID1` 解析族名：Inter-Regular 的 `nameID1` 是 `Inter`，Inter-Medium 是 `Inter Medium`，思源黑体是 `Source Han Sans SC`（Medium 字重为 `Source Han Sans SC Medium`，`nameID16` 才是去掉字重的族名）。
+  3. `App.axaml` 加 `Window` 级 `TextElement.FontFamily` / `FontSize=14` 样式（族名列表末尾保留 `Microsoft YaHei UI, Segoe UI` 系统兜底），并把原 `Consolas,Menlo,monospace` 的等宽区收敛成 `TextBlock.mono` 样式；关于页第三方组件补三行（Inter / Source Han Sans·Noto Sans CJK / Maple Mono CN，均 OFL-1.1）。
+  4. 体积取舍：思源黑体 SC 全量 OTF 每字重约 16.5 MB，两字重合计 33 MB，未做子集化——本机没有可用的 `fonttools`（pip 无版本、无法安装），手工裁剪 CJK 字形风险高于收益。作为交换，界面在无系统中文字体的机器上也不会出豆腐块，且不需要用户预装字体。
+- **理由**：用户机器缺字体时，中文会整片回退到不可控的系统族，导致同一界面在不同机器上字重/行高不一致；随包分发把渲染结果固定下来。Inter 管西文（字形干净、字间距稳定），思源黑体 SC 管中文（与 Noto Sans CJK 同源）。必须写文件 URI 而不是裸族名，是因为同名族在系统与资源里可能同时存在，裸名会让 Avalonia 静默选中系统版本，导致字重对不上。
+- **影响**：发布产物增大约 33 MB（未压缩）；`RePKG.Gui` 的 AOT/裁剪仍需保留 `Assets/Fonts/**` 资源；等宽日志区若系统没有 Maple Mono CN / Sarasa Mono SC，会按 `Cascadia Mono → Consolas → Menlo → monospace` 逐级回退。
+- **状态**：已定（v4.1.0 / T3）。验证：`grep -rn "FontFamily" src/RePKG.Gui` 命中 `App.axaml`（两条样式）、`Program.cs`（回退族）与 `TextBlock.mono` 三处；GUI 测试全绿；手工切换系统主题后中英文均为无衬线、无豆腐块。
