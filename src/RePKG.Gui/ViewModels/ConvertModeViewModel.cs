@@ -45,6 +45,9 @@ namespace RePKG.Gui.ViewModels
             _qualityIndex = Math.Clamp(saved.ConversionQuality, 0, 2);
             _frameRate = Math.Clamp(saved.ConversionFrameRate, 1, 120);
             _gifDelay = Math.Clamp(saved.ConversionGifDelayMilliseconds, 20, 500);
+            _imageHoldMilliseconds = Math.Clamp(saved.ConversionImageHoldMilliseconds, 20, 10000);
+            _loopCount = Math.Clamp(saved.ConversionLoopCount, 1, 10);
+            _videoEncoder = saved.ConversionVideoEncoder ?? string.Empty;
             _suspendPersist = false;
 
             Items.CollectionChanged += OnItemsChanged;
@@ -72,6 +75,16 @@ namespace RePKG.Gui.ViewModels
 
         [ObservableProperty]
         private int _gifDelay = 100;
+
+        /// <summary>MP4 每帧停留（毫秒，20-10000）。</summary>
+        [ObservableProperty]
+        private int _imageHoldMilliseconds = 1000;
+
+        /// <summary>MP4 循环次数（1-10）。</summary>
+        [ObservableProperty]
+        private int _loopCount = 1;
+
+        private string _videoEncoder = string.Empty;
 
         [ObservableProperty]
         private bool _isBusy;
@@ -312,6 +325,9 @@ namespace RePKG.Gui.ViewModels
                     OutputDirectory,
                     FrameRate,
                     Quality,
+                    ImageHoldMilliseconds,
+                    LoopCount,
+                    _videoEncoder,
                     ct));
         }
 
@@ -532,6 +548,10 @@ namespace RePKG.Gui.ViewModels
 
         partial void OnGifDelayChanged(int value) => PersistSettings();
 
+        partial void OnImageHoldMillisecondsChanged(int value) => PersistSettings();
+
+        partial void OnLoopCountChanged(int value) => PersistSettings();
+
         partial void OnOutputDirectoryChanged(string value) => PersistSettings();
 
         private void PersistSettings()
@@ -544,6 +564,9 @@ namespace RePKG.Gui.ViewModels
             settings.ConversionQuality = Math.Clamp(QualityIndex, 0, 2);
             settings.ConversionFrameRate = Math.Clamp(FrameRate, 1, 120);
             settings.ConversionGifDelayMilliseconds = Math.Clamp(GifDelay, 20, 500);
+            settings.ConversionImageHoldMilliseconds = Math.Clamp(ImageHoldMilliseconds, 20, 10000);
+            settings.ConversionLoopCount = Math.Clamp(LoopCount, 1, 10);
+            settings.ConversionVideoEncoder = _videoEncoder;
             settings.ConversionOutputDirectory = OutputDirectory;
             _settings.Save(settings);
         }

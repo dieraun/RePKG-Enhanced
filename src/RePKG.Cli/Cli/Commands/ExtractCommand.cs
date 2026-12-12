@@ -88,6 +88,7 @@ namespace RePKG.Cli
 
             var converter = options.NoTexConvert ? null : new TexEntryConverter();
             var problems = new List<string>();
+            var packageDirectories = new List<string>();
 
             await using (var queue = new ExportQueue(exportOptions, NullExportLog.Instance, converter))
             {
@@ -146,6 +147,7 @@ namespace RePKG.Cli
                             continue;
                         }
 
+                        packageDirectories.Add(packageDirectory);
                         jobs.Add(queue.EnqueueAsync(package, packageDirectory));
                     }
 
@@ -164,7 +166,7 @@ namespace RePKG.Cli
 
                     if (jsonMode)
                     {
-                        WriteJsonSummary(output, summary, problems);
+                        WriteJsonSummary(output, summary, problems, packageDirectories, options.VideoCodec);
                     }
                     else
                     {
@@ -216,7 +218,12 @@ namespace RePKG.Cli
         /// --json：stdout 上只写这一个汇总对象（含 tex 超限数与分段计时）。
         /// 用 Utf8JsonWriter 而不是反射序列化，保持 AOT 友好。
         /// </summary>
-        private static void WriteJsonSummary(TextWriter output, ExportSummary summary, List<string> problems)
+        private static void WriteJsonSummary(
+            TextWriter output,
+            ExportSummary summary,
+            List<string> problems,
+            List<string> packageDirectories,
+            string videoCodec)
         {
             var buffer = new ArrayBufferWriter<byte>(512);
 
@@ -232,6 +239,19 @@ namespace RePKG.Cli
                 writer.WriteNumber("bytesWritten", summary.BytesWritten);
                 writer.WriteNumber("durationSeconds", Math.Round(summary.Duration.TotalSeconds, 3));
                 writer.WriteBoolean("isSuccess", summary.IsSuccess);
+
+                // 每个来源包的输出目录（与 packages 同序，便于脚本定位产物）。
+                writer.WriteStartArray("packageDir");
+
+                foreach (var packageDirectory in packageDirectories)
+                    writer.WriteStringValue(packageDirectory);
+
+                writer.WriteEndArray();
+
+                // 空字符串表示自动优选编码器；durationMs 目前没有 CLI 视频编码入口，恒为 0。
+                // 待确认：待 CLI 具备图片序列转 MP4 命令后再填真实值。
+                writer.WriteString("videoCodec", videoCodec);
+                writer.WriteNumber("durationMs", 0);
 
                 writer.WriteStartArray("stageTimings");
 

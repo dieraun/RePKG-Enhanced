@@ -100,6 +100,16 @@ internal static class CatalogCli
             // 选项说明（HelpText 的附加选项段落按语言引用）
             .Add("cli.opt.packageDir", "同名输出目录已存在时的处理（auto=可复用则复用，suffix=始终新建带序号目录）", "How to treat an existing output directory (auto = reuse when identical, suffix = always a numbered directory)")
 
+            .Add("cli.opt.imageHoldMs",
+                "MP4 每帧停留毫秒（20-10000，默认 1000，仅图片序列与 --video-codec 搭配时生效）",
+                "Milliseconds each MP4 frame is held (20-10000, default 1000; image sequences only)")
+            .Add("cli.opt.loops",
+                "MP4 循环次数（1-10，默认 1）",
+                "MP4 loop count (1-10, default 1)")
+            .Add("cli.opt.videoCodec",
+                "首选视频编码器（h264_mf|libopenh264|h264_qsv|h264_nvenc|h264_amf|mpeg4，默认自动优选）",
+                "Preferred video encoder (h264_mf|libopenh264|h264_qsv|h264_nvenc|h264_amf|mpeg4; default auto)")
+
             // 用法与错误
             .Add("cli.error.prefix", "参数错误：{0}", "Invalid arguments: {0}")
             .Add("cli.error.hint", "使用 repkg --help 查看用法。", "Run repkg --help for usage.")

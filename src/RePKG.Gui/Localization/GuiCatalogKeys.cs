@@ -165,6 +165,11 @@ namespace RePKG.Gui.Localization
             ("gui.convert.note.audioAttached", "已加入音频轨。", "Audio track attached."),
             ("gui.convert.note.cropped", "奇数尺寸已裁到偶数：{0} → {1}", "Odd dimensions cropped to even: {0} → {1}"),
             ("gui.convert.note.compose", "合成说明：{0}", "Composition note: {0}"),
+            ("gui.convert.holdMs", "每帧停留（ms）", "Hold per frame (ms)"),
+            ("gui.convert.loops", "循环次数", "Loop count"),
+            ("gui.convert.note.codecFallback",
+                "当前视频编码器回退为 MPEG-4 Part 2（{0}），Windows 自带播放器可能无法播放",
+                "Video encoder fell back to MPEG-4 Part 2 ({0}); the built-in Windows player may not play it."),
             ("gui.notice.ok", "确定", "OK")
         };
 

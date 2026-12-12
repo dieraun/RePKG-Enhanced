@@ -79,6 +79,14 @@ namespace RePKG.Cli
         /// <summary>同名输出目录已存在时的处理方式（auto|suffix，<c>--package-dir</c>）。</summary>
         public string PackageDirectory { get; set; } = "auto";
 
+    // 待确认：T2 任务卡要求 CLI 提供这三个参数，但当前 CLI 没有图片序列转 MP4 的命令入口
+    // （转换只在 GUI 的 ConversionEngine 路径上）；此处先按 13.3 解析并保留默认值，等有消费者时接线。
+    public int ImageHoldMilliseconds { get; set; } = 1000;
+
+    public int LoopCount { get; set; } = 1;
+
+    public string VideoCodec { get; set; } = string.Empty;
+
         public bool Verbose { get; set; }
 
         /// <summary>只检查更新，不做任何导出（<c>--check-update</c>）。</summary>

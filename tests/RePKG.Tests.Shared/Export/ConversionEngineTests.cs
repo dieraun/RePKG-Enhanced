@@ -182,7 +182,7 @@ namespace RePKG.Tests.Shared.Export
             Assert.Null(preview.Error);
             Assert.NotNull(preview.FrameBgra);
             Assert.Null(preview.AudioCodec);
-            Assert.Contains("mpeg4", preview.VideoCodec);
+            Assert.False(string.IsNullOrEmpty(preview.VideoCodec));
             Assert.InRange(preview.Duration.TotalSeconds, 0.05, 2.0);
         }
 
@@ -224,6 +224,67 @@ namespace RePKG.Tests.Shared.Export
         }
 
         [Fact]
+        public void ImagesToMp4_FrameHoldSetsDuration()
+        {
+            Assert.SkipUnless(Mp4Composer.IsAvailable, "本机没有 av*.dll，跳过 MP4 转换用例。");
+
+            var input = Path.Combine(_root, "hold");
+            var output = Path.Combine(_root, "held");
+            Directory.CreateDirectory(input);
+            var frames = new List<string>();
+
+            for (var i = 0; i < 5; i++)
+                frames.Add(WritePng(Path.Combine(input, $"f{i}.png"), 16, 16, SKColors.Red));
+
+            var result = ConversionEngine.ImagesToMp4(
+                frames,
+                Array.Empty<string>(),
+                output,
+                30,
+                Mp4EncodeQuality.Medium,
+                1000);
+
+            Assert.True(result.Success, Describe(result));
+
+            using var stream = File.OpenRead(result.OutputPath!);
+            var preview = MediaPreview.Load(stream, ".mp4");
+
+            Assert.Null(preview.Error);
+            Assert.InRange(preview.Duration.TotalSeconds, 4.9, 5.1);
+        }
+
+        [Fact]
+        public void ImagesToMp4_LoopsRepeatFrames()
+        {
+            Assert.SkipUnless(Mp4Composer.IsAvailable, "本机没有 av*.dll，跳过 MP4 转换用例。");
+
+            var input = Path.Combine(_root, "loop");
+            var output = Path.Combine(_root, "looped");
+            Directory.CreateDirectory(input);
+            var frames = new List<string>();
+
+            for (var i = 0; i < 5; i++)
+                frames.Add(WritePng(Path.Combine(input, $"g{i}.png"), 16, 16, SKColors.Blue));
+
+            var result = ConversionEngine.ImagesToMp4(
+                frames,
+                Array.Empty<string>(),
+                output,
+                30,
+                Mp4EncodeQuality.Medium,
+                1000,
+                3);
+
+            Assert.True(result.Success, Describe(result));
+
+            using var stream = File.OpenRead(result.OutputPath!);
+            var preview = MediaPreview.Load(stream, ".mp4");
+
+            Assert.Null(preview.Error);
+            Assert.InRange(preview.Duration.TotalSeconds, 14.7, 15.3);
+        }
+
+        [Fact]
         public void ImagesToMp4_WithAudio_AttachesAudioTrack()
         {
             Assert.SkipUnless(Mp4Composer.IsAvailable, "本机没有 av*.dll，跳过 MP4 转换用例。");
@@ -251,7 +312,7 @@ namespace RePKG.Tests.Shared.Export
             Assert.Null(preview.Error);
             Assert.NotNull(preview.FrameBgra);
             Assert.NotNull(preview.AudioCodec);
-            Assert.Contains("mpeg4", preview.VideoCodec);
+            Assert.False(string.IsNullOrEmpty(preview.VideoCodec));
             Assert.Contains(result.Notes, n => n.Key == "gui.convert.note.audioAttached");
         }
 

@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Threading;
 using FFmpeg.AutoGen;
@@ -14,12 +15,26 @@ namespace RePKG.Muxing
     }
 
     /// <summary>
-    /// MPEG-4 Part 2 / YUV420P 的进程内视频编码器（不含音轨）。
+    /// H.264（High，不支持时回退 Baseline）优先、MPEG-4 Part 2 兜底的进程内视频编码器（不含音轨）。
     /// 输出先写 <c>.partial</c>，<see cref="Finish"/> 成功后才改名为目标文件。
     /// </summary>
     public sealed unsafe class Mp4Encoder : IDisposable
     {
         private const int GopSize = 60;
+
+        // FF_PROFILE_H264_HIGH / FF_PROFILE_H264_BASELINE（FFmpeg 的 profile 常量）。
+        private const int H264ProfileHigh = 100;
+        private const int H264ProfileBaseline = 66;
+
+        // 自动优选顺序：系统 Media Foundation → OpenH264 → 硬件编码器 → MPEG-4 Part 2 兜底。
+        private static readonly string[] PreferredEncoderNames =
+        {
+            "h264_mf",
+            "libopenh264",
+            "h264_qsv",
+            "h264_nvenc",
+            "h264_amf"
+        };
 
         private readonly string _outputPath;
         private readonly string _partialPath;
@@ -28,6 +43,13 @@ namespace RePKG.Muxing
         private readonly int _fps;
         private readonly int _qscale;
         private readonly int _bitRate;
+        private readonly string? _preferredEncoder;
+        private readonly int _frameHoldMilliseconds;
+
+        private string _encoderName = string.Empty;
+        private bool _isH264;
+        private bool _useQscale;
+        private bool _usedCodecFallback;
 
         private AVFormatContext* _output;
         private AVCodecContext* _encoder;
@@ -46,8 +68,19 @@ namespace RePKG.Muxing
         private readonly byte*[] _bgraSrcData = new byte*[4];
         private readonly int[] _bgraSrcLines = new int[4];
 
-        /// <summary>创建编码器并写出 MP4 头。</summary>
-        public Mp4Encoder(string outputPath, int width, int height, int fps, Mp4EncodeQuality quality = Mp4EncodeQuality.Medium)
+        /// <summary>
+        /// 创建编码器并写出 MP4 头。
+        /// <paramref name="frameHoldMilliseconds"/> 大于 0 时按"每帧停留毫秒"计时（时间基 1/1000），
+        /// 否则沿用 1/fps 的旧行为（既有调用零改动）。
+        /// </summary>
+        public Mp4Encoder(
+            string outputPath,
+            int width,
+            int height,
+            int fps,
+            Mp4EncodeQuality quality = Mp4EncodeQuality.Medium,
+            string? preferredEncoder = null,
+            int frameHoldMilliseconds = 0)
         {
             if (string.IsNullOrWhiteSpace(outputPath))
                 throw new ArgumentException("输出路径不能为空。", nameof(outputPath));
@@ -63,6 +96,8 @@ namespace RePKG.Muxing
             _width = width - (width & 1);
             _height = height - (height & 1);
             _fps = fps;
+            _preferredEncoder = string.IsNullOrWhiteSpace(preferredEncoder) ? null : preferredEncoder.Trim();
+            _frameHoldMilliseconds = frameHoldMilliseconds > 0 ? frameHoldMilliseconds : 0;
 
             if (_width < 2 || _height < 2)
                 throw new ArgumentOutOfRangeException(nameof(width), "视频宽高至少为 2 像素。");
@@ -102,6 +137,12 @@ namespace RePKG.Muxing
 
         public int Fps => _fps;
 
+        /// <summary>实际使用的编码器名（例如 <c>h264_mf</c>、<c>mpeg4</c>）。</summary>
+        public string EncoderName => _encoderName;
+
+        /// <summary>自动优选全部失败、回退到 MPEG-4 Part 2 时为 true（调用方可据此提示播放兼容性）。</summary>
+        public bool UsedCodecFallback => _usedCodecFallback;
+
         /// <summary>已送入编码器的帧数。</summary>
         public long FrameCount => _frameIndex;
 
@@ -114,29 +155,39 @@ namespace RePKG.Muxing
 
         private void Initialize()
         {
-            var codec = ffmpeg.avcodec_find_encoder(AVCodecID.AV_CODEC_ID_MPEG4);
+            var attempts = BuildEncoderAttempts();
 
-            if (codec == null)
-                throw new Mp4ComposeException("原生库没有 MPEG-4 Part 2 编码器（需要带 mpeg4 编码器的 FFmpeg 共享构建）。");
+            foreach (var attempt in attempts)
+            {
+                AVCodecContext* context = ffmpeg.avcodec_alloc_context3(attempt.Codec);
 
-            _encoder = ffmpeg.avcodec_alloc_context3(codec);
+                if (context == null)
+                    continue;
+
+                ConfigureEncoder(context, attempt);
+
+                if (ffmpeg.avcodec_open2(context, attempt.Codec, null) < 0)
+                {
+                    ffmpeg.avcodec_free_context(&context);
+                    continue;
+                }
+
+                _encoder = context;
+                _encoderName = attempt.Name;
+                _isH264 = attempt.IsH264;
+                _usedCodecFallback = attempt.IsFallback;
+                break;
+            }
 
             if (_encoder == null)
-                throw new Mp4ComposeException("创建 MPEG-4 编码器失败。");
+            {
+                throw new Mp4ComposeException(_preferredEncoder == null
+                    ? "原生库没有可用的视频编码器（H.264 与 MPEG-4 Part 2 都无法打开，需要带编码器的 FFmpeg 共享构建）。"
+                    : "打开指定的视频编码器失败：" + _preferredEncoder);
+            }
 
-            _encoder->bit_rate = _bitRate;
-            _encoder->width = _width;
-            _encoder->height = _height;
-            _encoder->time_base = new AVRational { num = 1, den = _fps };
-            _encoder->framerate = new AVRational { num = _fps, den = 1 };
-            _encoder->gop_size = GopSize;
-            _encoder->max_b_frames = 0;
-            _encoder->pix_fmt = AVPixelFormat.AV_PIX_FMT_YUV420P;
-            _encoder->flags |= ffmpeg.AV_CODEC_FLAG_QSCALE;
-            _encoder->global_quality = _qscale * ffmpeg.FF_QP2LAMBDA;
-
-            if (ffmpeg.avcodec_open2(_encoder, codec, null) < 0)
-                throw new Mp4ComposeException("打开 MPEG-4 编码器失败。");
+            // H.264 用码率控制；只有 MPEG-4 Part 2 走 QSCALE（见任务卡 T2）。
+            _useQscale = !_isH264;
 
             AVFormatContext* output = null;
 
@@ -151,7 +202,7 @@ namespace RePKG.Muxing
                 throw new Mp4ComposeException("创建视频输出流失败。");
 
             _stream->time_base = _encoder->time_base;
-            _stream->avg_frame_rate = new AVRational { num = _fps, den = 1 };
+            _stream->avg_frame_rate = _encoder->framerate;
 
             if (ffmpeg.avcodec_parameters_from_context(_stream->codecpar, _encoder) < 0)
                 throw new Mp4ComposeException("写出视频流参数失败。");
@@ -185,6 +236,94 @@ namespace RePKG.Muxing
 
             if (_packet == null)
                 throw new Mp4ComposeException("分配 AVPacket 失败。");
+        }
+
+        private List<EncoderAttempt> BuildEncoderAttempts()
+        {
+            var attempts = new List<EncoderAttempt>();
+
+            if (_preferredEncoder != null)
+            {
+                var codec = ffmpeg.avcodec_find_encoder_by_name(_preferredEncoder);
+
+                if (codec == null)
+                    throw new Mp4ComposeException("找不到指定的视频编码器：" + _preferredEncoder);
+
+                var isH264 = IsH264Name(_preferredEncoder);
+
+                attempts.Add(new EncoderAttempt { Codec = codec, Name = _preferredEncoder, IsH264 = isH264 });
+
+                // 显式指定的编码器也要支持 High → Baseline 的降级重试。
+                if (isH264)
+                    attempts.Add(new EncoderAttempt { Codec = codec, Name = _preferredEncoder, IsH264 = true, Profile = H264ProfileBaseline });
+
+                return attempts;
+            }
+
+            foreach (var name in PreferredEncoderNames)
+            {
+                var codec = ffmpeg.avcodec_find_encoder_by_name(name);
+
+                if (codec == null)
+                    continue;
+
+                attempts.Add(new EncoderAttempt { Codec = codec, Name = name, IsH264 = true });
+                attempts.Add(new EncoderAttempt { Codec = codec, Name = name, IsH264 = true, Profile = H264ProfileBaseline });
+            }
+
+            var mpeg4 = ffmpeg.avcodec_find_encoder(AVCodecID.AV_CODEC_ID_MPEG4);
+
+            if (mpeg4 != null)
+                attempts.Add(new EncoderAttempt { Codec = mpeg4, Name = "mpeg4", IsFallback = true });
+
+            return attempts;
+        }
+
+        private static bool IsH264Name(string name)
+            => name.StartsWith("h264", StringComparison.OrdinalIgnoreCase)
+               || string.Equals(name, "libopenh264", StringComparison.OrdinalIgnoreCase);
+
+        private void ConfigureEncoder(AVCodecContext* context, EncoderAttempt attempt)
+        {
+            context->bit_rate = _bitRate;
+            context->width = _width;
+            context->height = _height;
+            context->max_b_frames = 0;
+            context->pix_fmt = AVPixelFormat.AV_PIX_FMT_YUV420P;
+
+            if (_frameHoldMilliseconds > 0)
+            {
+                context->time_base = new AVRational { num = 1, den = 1000 };
+                context->framerate = new AVRational { num = 1000, den = _frameHoldMilliseconds };
+            }
+            else
+            {
+                context->time_base = new AVRational { num = 1, den = _fps };
+                context->framerate = new AVRational { num = _fps, den = 1 };
+            }
+
+            if (attempt.IsH264)
+            {
+                context->gop_size = _fps;
+
+                if (attempt.Profile != 0)
+                    context->profile = attempt.Profile;
+            }
+            else
+            {
+                context->gop_size = GopSize;
+                context->flags |= ffmpeg.AV_CODEC_FLAG_QSCALE;
+                context->global_quality = _qscale * ffmpeg.FF_QP2LAMBDA;
+            }
+        }
+
+        private sealed class EncoderAttempt
+        {
+            public AVCodec* Codec;
+            public string Name = string.Empty;
+            public bool IsH264;
+            public int Profile;
+            public bool IsFallback;
         }
 
         /// <summary>写入一帧已解码的视频帧；尺寸不同时按偶数尺寸裁切或缩放。</summary>
@@ -347,8 +486,13 @@ namespace RePKG.Muxing
 
         private void SendCurrentFrame()
         {
-            _frame->pts = _frameIndex;
-            _frame->quality = _qscale * ffmpeg.FF_QP2LAMBDA;
+            _frame->pts = _frameHoldMilliseconds > 0
+                ? _frameIndex * _frameHoldMilliseconds
+                : _frameIndex;
+
+            if (_useQscale)
+                _frame->quality = _qscale * ffmpeg.FF_QP2LAMBDA;
+
             _frameIndex++;
 
             var sent = ffmpeg.avcodec_send_frame(_encoder, _frame);
@@ -369,7 +513,7 @@ namespace RePKG.Muxing
                     return;
 
                 if (received < 0)
-                    throw new Mp4ComposeException("MPEG-4 编码失败。");
+                    throw new Mp4ComposeException("视频编码失败：" + _encoderName + "。");
 
                 ffmpeg.av_packet_rescale_ts(_packet, _encoder->time_base, _stream->time_base);
 

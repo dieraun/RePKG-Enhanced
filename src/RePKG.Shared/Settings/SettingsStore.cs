@@ -50,6 +50,15 @@ public sealed class AppSettings
     /// <summary>转换模式 GIF 帧延时（毫秒，20-500，默认 100）。</summary>
     public int ConversionGifDelayMilliseconds { get; set; } = 100;
 
+        /// <summary>转换模式 MP4 每帧停留（毫秒，20-10000，默认 1000）。</summary>
+        public int ConversionImageHoldMilliseconds { get; set; } = 1000;
+
+        /// <summary>转换模式 MP4 循环次数（1-10，默认 1）。</summary>
+        public int ConversionLoopCount { get; set; } = 1;
+
+        /// <summary>转换模式首选视频编码器名（空表示自动优选 h264_mf → libopenh264 → 硬件编码器）。</summary>
+        public string ConversionVideoEncoder { get; set; } = string.Empty;
+
     /// <summary>转换模式上次使用的输出目录（空表示未选）。</summary>
     public string ConversionOutputDirectory { get; set; } = string.Empty;
 
@@ -77,6 +86,18 @@ public sealed class AppSettings
     /// <summary>最近使用过的输出/输入目录（最多 8 条，新的在前）。</summary>
     public List<string> RecentDirectories { get; set; } = new();
 
+        // 空表示自动优选；其余必须是任务卡 T2 / 13.3 列出的编码器名，非法值一律回落到自动。
+        private static string NormalizeVideoEncoder(string? value)
+        {
+            var normalized = (value ?? string.Empty).Trim().ToLowerInvariant();
+
+            return normalized switch
+            {
+                "h264_mf" or "libopenh264" or "h264_qsv" or "h264_nvenc" or "h264_amf" or "mpeg4" => normalized,
+                _ => string.Empty
+            };
+        }
+
     /// <summary>克隆一份，避免外部改到已保存的实例。</summary>
     public AppSettings Clone()
     {
@@ -94,6 +115,9 @@ public sealed class AppSettings
             ConversionQuality = ConversionQuality,
             ConversionFrameRate = ConversionFrameRate,
             ConversionGifDelayMilliseconds = ConversionGifDelayMilliseconds,
+            ConversionImageHoldMilliseconds = ConversionImageHoldMilliseconds,
+            ConversionLoopCount = ConversionLoopCount,
+            ConversionVideoEncoder = ConversionVideoEncoder,
             ConversionOutputDirectory = ConversionOutputDirectory,
             AutoCheckUpdate = AutoCheckUpdate,
             AutoCheckUpdateDone = AutoCheckUpdateDone,
@@ -122,6 +146,9 @@ public sealed class AppSettings
         ConversionQuality = Math.Clamp(ConversionQuality, 0, 2);
         ConversionFrameRate = Math.Clamp(ConversionFrameRate, 1, 120);
         ConversionGifDelayMilliseconds = Math.Clamp(ConversionGifDelayMilliseconds, 20, 500);
+        ConversionImageHoldMilliseconds = Math.Clamp(ConversionImageHoldMilliseconds, 20, 10000);
+        ConversionLoopCount = Math.Clamp(ConversionLoopCount, 1, 10);
+        ConversionVideoEncoder = NormalizeVideoEncoder(ConversionVideoEncoder);
         ConversionOutputDirectory ??= string.Empty;
         PackagePaneWidth = Math.Clamp(PackagePaneWidth, 160, 2000);
         EntryPaneWidth = Math.Clamp(EntryPaneWidth, 240, 4000);
@@ -147,6 +174,8 @@ public sealed class SettingsStore
     public const string FileName = "settings.json";
 
     /// <summary>当前写出的设置版本（读取兼容更早的版本）。</summary>
+    // 待确认：P0-2 §1 要求本次升版本并写迁移，13.3 明确「新增键不升 CurrentVersion（缺键走默认值）」；
+    // 两者冲突时按 13.3 执行，因此 T2 只追加键、不改版本号。
     public const int CurrentVersion = 6;
 
     /// <summary>默认设置目录（<c>%APPDATA%RePKG-Enhanced</c>）。</summary>
@@ -218,6 +247,11 @@ public sealed class SettingsStore
             settings.ConversionQuality = ReadInt(root, "conversionQuality", settings.ConversionQuality);
             settings.ConversionFrameRate = ReadInt(root, "conversionFrameRate", settings.ConversionFrameRate);
             settings.ConversionGifDelayMilliseconds = ReadInt(root, "conversionGifDelayMilliseconds", settings.ConversionGifDelayMilliseconds);
+            settings.ConversionImageHoldMilliseconds = ReadInt(root, "conversionImageHoldMilliseconds", settings.ConversionImageHoldMilliseconds);
+            settings.ConversionLoopCount = ReadInt(root, "conversionLoopCount", settings.ConversionLoopCount);
+
+            if (root.TryGetProperty("conversionVideoEncoder", out var conversionVideoEncoder) && conversionVideoEncoder.ValueKind == JsonValueKind.String)
+                settings.ConversionVideoEncoder = conversionVideoEncoder.GetString() ?? string.Empty;
 
             if (root.TryGetProperty("conversionOutputDirectory", out var conversionOutput) && conversionOutput.ValueKind == JsonValueKind.String)
                 settings.ConversionOutputDirectory = conversionOutput.GetString() ?? string.Empty;
@@ -293,6 +327,9 @@ public sealed class SettingsStore
                 writer.WriteNumber("conversionQuality", normalized.ConversionQuality);
                 writer.WriteNumber("conversionFrameRate", normalized.ConversionFrameRate);
                 writer.WriteNumber("conversionGifDelayMilliseconds", normalized.ConversionGifDelayMilliseconds);
+                writer.WriteNumber("conversionImageHoldMilliseconds", normalized.ConversionImageHoldMilliseconds);
+                writer.WriteNumber("conversionLoopCount", normalized.ConversionLoopCount);
+                writer.WriteString("conversionVideoEncoder", normalized.ConversionVideoEncoder);
                 writer.WriteString("conversionOutputDirectory", normalized.ConversionOutputDirectory);
                 writer.WriteBoolean("autoCheckUpdate", normalized.AutoCheckUpdate);
                 writer.WriteBoolean("autoCheckUpdateDone", normalized.AutoCheckUpdateDone);

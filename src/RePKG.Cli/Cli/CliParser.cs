@@ -6,6 +6,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using RePKG.Shared.Catalog;
 using RePKG.Shared.Export;
 using RePKG.Shared.Localization;
@@ -200,6 +201,21 @@ namespace RePKG.Cli
                             name, RequireValue(name, inlineValue, args, ref i, localizer), localizer);
                         break;
 
+                    case "--image-hold-ms":
+                        options.ImageHoldMilliseconds = ParseImageHoldMs(
+                            name, RequireValue(name, inlineValue, args, ref i, localizer), localizer);
+                        break;
+
+                    case "--loops":
+                        options.LoopCount = ParseLoops(
+                            name, RequireValue(name, inlineValue, args, ref i, localizer), localizer);
+                        break;
+
+                    case "--video-codec":
+                        options.VideoCodec = ParseVideoCodec(
+                            name, RequireValue(name, inlineValue, args, ref i, localizer), localizer);
+                        break;
+
                     default:
                         throw new CliUsageException(localizer.Format("cli.error.unknownOption", name));
                 }
@@ -304,7 +320,37 @@ namespace RePKG.Cli
             return parsed;
         }
 
-        private static int ParsePngLevel(string name, string value, ILocalizer localizer)
+        private static int ParseImageHoldMs(string name, string value, ILocalizer localizer)
+    {
+        if (int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsed) && parsed is >= 20 and <= 10000)
+            return parsed;
+
+        throw new CliUsageException(InvalidValueMessage(name, value, "20-10000", localizer));
+    }
+
+    private static int ParseLoops(string name, string value, ILocalizer localizer)
+    {
+        if (int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsed) && parsed is >= 1 and <= 10)
+            return parsed;
+
+        throw new CliUsageException(InvalidValueMessage(name, value, "1-10", localizer));
+    }
+
+    private static string ParseVideoCodec(string name, string value, ILocalizer localizer)
+    {
+        var normalized = value.Trim().ToLowerInvariant();
+
+        if (normalized.Length == 0 || normalized == "auto")
+            return string.Empty;
+
+        if (normalized is "h264_mf" or "libopenh264" or "h264_qsv" or "h264_nvenc" or "h264_amf" or "mpeg4")
+            return normalized;
+
+        throw new CliUsageException(InvalidValueMessage(
+            name, value, "h264_mf|libopenh264|h264_qsv|h264_nvenc|h264_amf|mpeg4|auto", localizer));
+    }
+
+    private static int ParsePngLevel(string name, string value, ILocalizer localizer)
         {
             if (!int.TryParse(value, out var parsed) || parsed is not (1 or 6 or 9))
                 throw new CliUsageException(InvalidValueMessage(name, value, "1|6|9", localizer));

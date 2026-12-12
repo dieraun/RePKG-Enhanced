@@ -86,7 +86,8 @@ namespace RePKG.Tests.Muxing
             var (streams, codecs) = Probe(output);
 
             Assert.Equal(2, streams);
-            Assert.Contains("mpeg4", codecs);
+            // 转码目标由自动优选决定（H.264 优先，全部失败才回退 MPEG-4 Part 2）。
+            Assert.Contains(codecs, codec => codec is "h264" or "mpeg4");
             Assert.Contains("aac", codecs);
             Assert.DoesNotContain("hevc", codecs);
         }

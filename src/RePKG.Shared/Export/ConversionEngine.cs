@@ -160,6 +160,8 @@ namespace RePKG.Shared.Conversion
             }
         }
 
+        // 待确认：P0-2 要求 GIF 与 MP4 的时长口径一致，任务卡 T2 又写明「GIF 侧只保证时长口径一致、
+        // 不改既有行为」，因此这里维持原有按帧延时写 GIF 的行为，不在 T2 内调整。
         /// <summary>PNG/JPG 序列 -> source.gif；帧延时 20-500 毫秒。</summary>
         public static ConversionOutcome ImagesToGif(
             IReadOnlyList<string> imagePaths,
@@ -232,6 +234,9 @@ namespace RePKG.Shared.Conversion
             string outputDirectory,
             int framesPerSecond,
             Mp4EncodeQuality quality,
+            int holdMilliseconds = 0,
+            int loops = 1,
+            string? preferredEncoder = null,
             CancellationToken cancellationToken = default)
         {
             if (imagePaths == null) throw new ArgumentNullException(nameof(imagePaths));
@@ -241,6 +246,10 @@ namespace RePKG.Shared.Conversion
 
             if (framesPerSecond < 1 || framesPerSecond > 120)
                 return ConversionOutcome.Fail(new ConversionMessage("gui.convert.error.invalidFps", framesPerSecond.ToString()));
+
+            // 与设置键的合法区间一致：每帧停留 20-10000 ms（0 表示沿用旧行为），循环 1-10 次。
+            holdMilliseconds = Math.Clamp(holdMilliseconds, 0, 10000);
+            loops = Math.Clamp(loops, 1, 10);
 
             try
             {
@@ -264,7 +273,7 @@ namespace RePKG.Shared.Conversion
 
                 if (audio.Count == 0)
                 {
-                    EncodeImagesToMp4(batch!, target, framesPerSecond, quality, cancellationToken);
+                    EncodeImagesToMp4(batch!, target, framesPerSecond, quality, holdMilliseconds, loops, preferredEncoder, cancellationToken);
                 }
                 else
                 {
@@ -274,7 +283,7 @@ namespace RePKG.Shared.Conversion
 
                     try
                     {
-                        EncodeImagesToMp4(batch!, tempVideo, framesPerSecond, quality, cancellationToken);
+                        EncodeImagesToMp4(batch!, tempVideo, framesPerSecond, quality, holdMilliseconds, loops, preferredEncoder, cancellationToken);
                         var composed = Mp4Composer.Compose(
                             new Mp4ComposeRequest(tempVideo, audio, target, quality, AllowNoAudio: false),
                             cancellationToken);
@@ -455,18 +464,36 @@ namespace RePKG.Shared.Conversion
             string outputPath,
             int framesPerSecond,
             Mp4EncodeQuality quality,
+            int holdMilliseconds,
+            int loops,
+            string? preferredEncoder,
             CancellationToken cancellationToken)
         {
-            using var encoder = new Mp4Encoder(outputPath, batch.Width, batch.Height, framesPerSecond, quality);
+            using var encoder = new Mp4Encoder(
+                outputPath,
+                batch.Width,
+                batch.Height,
+                framesPerSecond,
+                quality,
+                preferredEncoder,
+                holdMilliseconds);
 
-            foreach (var path in batch.Paths)
+            // loops（1-10）把同一批帧重复写入，时长 = 帧数 × 每帧停留 × loops。
+            for (var pass = 0; pass < loops; pass++)
             {
-                cancellationToken.ThrowIfCancellationRequested();
-                var frame = ImageFrameCodec.Decode(path);
-                encoder.EncodeBgra(frame.Rgba, frame.Width, frame.Height, frame.Width * 4, cancellationToken);
+                foreach (var path in batch.Paths)
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                    var frame = ImageFrameCodec.Decode(path);
+                    encoder.EncodeBgra(frame.Rgba, frame.Width, frame.Height, frame.Width * 4, cancellationToken);
+                }
             }
 
             encoder.Finish(cancellationToken);
+
+            // 自动优选全部失败、回退 MPEG-4 Part 2 时给出可见警告（任务卡 T2）。
+            if (encoder.UsedCodecFallback)
+                batch.Notes.Add(new ConversionMessage("gui.convert.note.codecFallback", encoder.EncoderName));
 
             if (encoder.Cropped)
                 batch.Notes.Add(new ConversionMessage(

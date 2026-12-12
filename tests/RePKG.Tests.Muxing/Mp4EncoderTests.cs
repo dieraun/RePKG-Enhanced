@@ -21,12 +21,13 @@ namespace RePKG.Tests.Muxing
             var output = Path.Combine(temp.Path, "encoded.mp4");
             var frame = CreateFrame(64, 64);
 
-            using (var encoder = new Mp4Encoder(output, 64, 64, 10))
+            using (var encoder = new Mp4Encoder(output, 64, 64, 10, Mp4EncodeQuality.Medium, "mpeg4"))
             {
                 for (var i = 0; i < 3; i++)
                     encoder.EncodeBgra(frame, 64, 64, 64 * 4);
 
                 Assert.Equal(3, encoder.FrameCount);
+                Assert.Equal("mpeg4", encoder.EncoderName);
                 encoder.Finish();
             }
 
@@ -71,7 +72,7 @@ namespace RePKG.Tests.Muxing
         }
 
         [Fact]
-        public void Transcoder_ReencodesMpeg4IntoMpeg4()
+        public void Transcoder_ReencodesMpeg4IntoPreferredEncoder()
         {
             Assert.SkipUnless(Mp4Composer.IsAvailable, SkipReason);
 
@@ -80,7 +81,7 @@ namespace RePKG.Tests.Muxing
             var target = Path.Combine(temp.Path, "target.mp4");
             var frame = CreateFrame(48, 48);
 
-            using (var encoder = new Mp4Encoder(source, 48, 48, 10))
+            using (var encoder = new Mp4Encoder(source, 48, 48, 10, Mp4EncodeQuality.Medium, "mpeg4"))
             {
                 for (var i = 0; i < 2; i++)
                     encoder.EncodeBgra(frame, 48, 48, 48 * 4);
@@ -100,7 +101,8 @@ namespace RePKG.Tests.Muxing
             using var stream = File.OpenRead(target);
             var preview = MediaPreview.Load(stream, ".mp4");
 
-            Assert.Equal("mpeg4", preview.VideoCodec);
+            // 转码目标由自动优选决定（H.264 优先，全部失败才回退 MPEG-4 Part 2）。
+            Assert.Contains(preview.VideoCodec, new[] { "h264", "mpeg4" });
         }
 
         private sealed class TempDirectory : IDisposable
