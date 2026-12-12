@@ -73,7 +73,7 @@
 
         <TextBlock Grid.Row="3" Text="{CompiledBinding TexMaxWarningText}"
                    IsVisible="{CompiledBinding HasTexMaxWarning}"
-                   Foreground="#C9A227" FontSize="11" TextWrapping="Wrap" />
+                   Foreground="#C9A227" FontSize="12" TextWrapping="Wrap" />
       </Grid>
     </Border>
 
@@ -110,7 +110,7 @@
             </ListBox.ItemTemplate>
           </ListBox>
           <TextBlock Text="{CompiledBinding ErrorReportText}" IsVisible="{CompiledBinding HasErrorReport}"
-                     Foreground="#C9A227" FontSize="11" TextWrapping="Wrap" />
+                     Foreground="#C9A227" FontSize="12" TextWrapping="Wrap" />
         </StackPanel>
       </Expander>
     </Border>

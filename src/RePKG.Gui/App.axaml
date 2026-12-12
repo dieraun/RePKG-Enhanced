@@ -12,6 +12,20 @@
   <Application.Styles>
     <FluentTheme />
 
+    <!-- P0-1 字体：Inter 管西文、思源黑体 SC 管中文；URI 写具体字体文件，族名以字体 name 表实测值为准
+         （Inter / Source Han Sans SC）。资源缺失时退回系统名称 Microsoft YaHei UI / Segoe UI，避免豆腐块。 -->
+    <Style Selector="Window">
+      <Setter Property="TextElement.FontFamily"
+              Value="avares://RePKG.Gui/Assets/Fonts/Inter-Regular.ttf#Inter, avares://RePKG.Gui/Assets/Fonts/Inter-Medium.ttf#Inter Medium, avares://RePKG.Gui/Assets/Fonts/SourceHanSansSC-Regular.otf#Source Han Sans SC, Microsoft YaHei UI, Segoe UI" />
+      <Setter Property="TextElement.FontSize" Value="14" />
+    </Style>
+
+    <!-- 日志/十六进制等宽区：P0-1 指定 Maple Mono CN，但 T3 资源清单未包含该字体文件，
+         缺失时按 Sarasa Mono SC 与系统等宽族回退（待确认）。 -->
+    <Style Selector="TextBlock.mono">
+      <Setter Property="FontFamily" Value="Maple Mono CN, Sarasa Mono SC, Cascadia Mono, Consolas, Menlo, monospace" />
+    </Style>
+
     <!-- 统一间距与分组：只使用主题资源，明暗主题自动跟随。 -->
     <Style Selector="Border.card">
       <Setter Property="BorderThickness" Value="1" />

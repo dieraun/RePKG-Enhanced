@@ -58,7 +58,7 @@
                   <TextBlock Grid.Column="1" Text="{Binding License}" Opacity="0.8" />
                   <SelectableTextBlock Grid.Column="2"
                                        Text="{Binding Url}"
-                                       FontSize="11"
+                                       FontSize="12"
                                        Opacity="0.55"
                                        TextWrapping="Wrap" />
                 </Grid>

@@ -24,9 +24,9 @@
 
           <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto" Margin="0,0,0,4">
             <TextBlock Grid.Column="0" Text="{DynamicResource gui.convert.orderHint}"
-                       FontSize="11" Opacity="0.7" TextWrapping="Wrap" VerticalAlignment="Center" />
+                       FontSize="12" Opacity="0.7" TextWrapping="Wrap" VerticalAlignment="Center" />
             <TextBlock Grid.Column="1" Text="{CompiledBinding ItemCountText}"
-                       FontSize="11" Opacity="0.7" VerticalAlignment="Center" Margin="12,0,0,0" />
+                       FontSize="12" Opacity="0.7" VerticalAlignment="Center" Margin="12,0,0,0" />
           </Grid>
 
           <ListBox x:Name="ItemsList" ItemsSource="{CompiledBinding Items}"
@@ -48,7 +48,7 @@
                                VerticalAlignment="Center" />
                     <StackPanel Grid.Column="1" Spacing="1">
                       <TextBlock Text="{CompiledBinding FileName}" TextTrimming="CharacterEllipsis" />
-                      <TextBlock Text="{CompiledBinding KindText}" FontSize="11" Opacity="0.65" />
+                      <TextBlock Text="{CompiledBinding KindText}" FontSize="12" Opacity="0.65" />
                     </StackPanel>
                     <TextBlock Grid.Column="2" Text="{DynamicResource gui.convert.dragHandle}"
                                Opacity="0.45" VerticalAlignment="Center" Margin="8,0,0,0" />
@@ -114,7 +114,7 @@
             <Button Content="{DynamicResource gui.convert.action.compose}"
                     Command="{CompiledBinding ComposeDirectoryCommand}" HorizontalAlignment="Stretch" />
 
-            <TextBlock Text="{DynamicResource gui.convert.hint}" FontSize="11" Opacity="0.65"
+            <TextBlock Text="{DynamicResource gui.convert.hint}" FontSize="12" Opacity="0.65"
                        TextWrapping="Wrap" Margin="0,6,0,0" />
           </StackPanel>
         </ScrollViewer>
@@ -128,7 +128,7 @@
                      Height="6" />
         <TextBlock Text="{CompiledBinding StatusText}" TextWrapping="Wrap" />
         <TextBlock Text="{CompiledBinding ResultText}" IsVisible="{CompiledBinding HasResult}"
-                   TextWrapping="Wrap" FontSize="11" Opacity="0.75" />
+                   TextWrapping="Wrap" FontSize="12" Opacity="0.75" />
       </StackPanel>
     </Border>
 

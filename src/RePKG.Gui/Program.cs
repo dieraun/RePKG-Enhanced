@@ -7,6 +7,7 @@
 
 using System;
 using Avalonia;
+using Avalonia.Media;
 using RePKG.Shared.Native;
 
 namespace RePKG.Gui
@@ -24,6 +25,16 @@ namespace RePKG.Gui
         // Avalonia 的设计器/预览器也用它，签名不能改
         public static AppBuilder BuildAvaloniaApp() => AppBuilder.Configure<App>()
             .UsePlatformDetect()
-            .LogToTrace();
+            .LogToTrace()
+            // P0-1：默认族写具体字体文件 URI（不写目录），避免族名解析失败时静默回退；
+            // 中文交给思源黑体 SC 回退，字体资源缺失时由 App.axaml 的 Microsoft YaHei UI / Segoe UI 名称兜底。
+            .With(new FontManagerOptions
+            {
+                DefaultFamilyName = "avares://RePKG.Gui/Assets/Fonts/Inter-Regular.ttf#Inter",
+                FontFallbacks = new[]
+                {
+                    new FontFallback { FontFamily = new FontFamily("avares://RePKG.Gui/Assets/Fonts/SourceHanSansSC-Regular.otf#Source Han Sans SC") }
+                }
+            });
     }
 }

@@ -17,10 +17,10 @@
         <DockPanel>
           <StackPanel DockPanel.Dock="Top" Margin="0,0,0,6">
             <TextBlock Text="{DynamicResource gui.preview}" FontWeight="SemiBold" />
-            <TextBlock Text="{CompiledBinding EntryInfoText}" FontSize="11" Opacity="0.7"
+            <TextBlock Text="{CompiledBinding EntryInfoText}" FontSize="12" Opacity="0.7"
                        TextWrapping="Wrap" Margin="0,4,0,0"
                        IsVisible="{CompiledBinding EntryInfoText, Converter={x:Static conv:ObjectConverters.IsNotNull}}" />
-            <TextBlock Text="{CompiledBinding PackageInfoText}" FontSize="11" Opacity="0.7"
+            <TextBlock Text="{CompiledBinding PackageInfoText}" FontSize="12" Opacity="0.7"
                        TextWrapping="Wrap" Margin="0,2,0,0"
                        IsVisible="{CompiledBinding PackageInfoText, Converter={x:Static conv:ObjectConverters.IsNotNull}}" />
           </StackPanel>
@@ -28,14 +28,14 @@
           <ScrollViewer DockPanel.Dock="Bottom" MaxHeight="120" Margin="0,6,0,0"
                         IsVisible="{CompiledBinding PreviewDetails, Converter={x:Static conv:ObjectConverters.IsNotNull}}">
             <TextBlock Text="{CompiledBinding PreviewDetails}" TextWrapping="Wrap"
-                       FontSize="11" Opacity="0.7" />
+                       FontSize="12" Opacity="0.7" />
           </ScrollViewer>
 
           <Panel>
             <Image Source="{CompiledBinding PreviewImage}" Stretch="Uniform"
                    IsVisible="{CompiledBinding PreviewImage, Converter={x:Static conv:ObjectConverters.IsNotNull}}" />
             <TextBox Text="{CompiledBinding PreviewText}" IsReadOnly="True" AcceptsReturn="True"
-                     TextWrapping="NoWrap" FontFamily="Consolas,Menlo,monospace" FontSize="12"
+                     TextWrapping="NoWrap" Classes="mono" FontSize="12"
                      IsVisible="{CompiledBinding PreviewText, Converter={x:Static conv:ObjectConverters.IsNotNull}}" />
             <TextBlock Text="{CompiledBinding PreviewNote}" TextWrapping="Wrap" Opacity="0.75"
                        IsVisible="{CompiledBinding PreviewNote, Converter={x:Static conv:ObjectConverters.IsNotNull}}" />

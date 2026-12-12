@@ -41,6 +41,11 @@
     <PackageReference Include="FFmpeg.LGPL" ExcludeAssets="all" PrivateAssets="all" />
   </ItemGroup>
 
+  <!-- P0-1：Inter + 思源黑体 SC 以 Avalonia 资源随包分发（字体是资源文件，不新增 NuGet 依赖）。 -->
+  <ItemGroup>
+    <AvaloniaResource Include="Assets\Fonts\**" />
+  </ItemGroup>
+
   <Import Project="..\..\build\NativeBundle.targets" />
 
 </Project>
