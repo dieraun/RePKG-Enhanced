@@ -8,7 +8,11 @@ using System.Diagnostics;
 using System.IO;
 using System.Runtime.InteropServices;
 using System.Threading.Tasks;
+using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
+using Avalonia.Layout;
+using Avalonia.Media;
 using Avalonia.Platform.Storage;
 using RePKG.Gui.ViewModels;
 using RePKG.Gui.Views;
@@ -104,6 +108,97 @@ namespace RePKG.Gui.Services
 
             if (_owner.IsVisible)
                 await window.ShowDialog(_owner).ConfigureAwait(true);
+        }
+
+        public async Task<PackageConflictChoice> ResolvePackageConflictAsync(string proposedName, string existingDirectory)
+        {
+            var choice = PackageConflictChoice.NewFolder;
+
+            var message = new TextBlock
+            {
+                Text = existingDirectory,
+                TextWrapping = TextWrapping.Wrap,
+                Margin = new Thickness(16)
+            };
+
+            var overwrite = new Button
+            {
+                Content = _localizer.Get("gui.unpack.conflict.overwrite"),
+                MinWidth = 96,
+                Margin = new Thickness(4, 0, 4, 0)
+            };
+
+            var newFolder = new Button
+            {
+                Content = _localizer.Get("gui.unpack.conflict.newFolder"),
+                MinWidth = 96,
+                Margin = new Thickness(4, 0, 4, 0),
+                IsDefault = true
+            };
+
+            var cancel = new Button
+            {
+                Content = _localizer.Get("gui.unpack.conflict.cancel"),
+                MinWidth = 96,
+                Margin = new Thickness(4, 0, 4, 0)
+            };
+
+            var buttons = new StackPanel
+            {
+                Orientation = Orientation.Horizontal,
+                HorizontalAlignment = HorizontalAlignment.Center,
+                Margin = new Thickness(0, 4, 0, 12)
+            };
+
+            buttons.Children.Add(overwrite);
+            buttons.Children.Add(newFolder);
+            buttons.Children.Add(cancel);
+
+            var body = new ScrollViewer
+            {
+                Height = 150,
+                Content = message,
+                VerticalScrollBarVisibility = ScrollBarVisibility.Auto
+            };
+
+            var panel = new DockPanel();
+            DockPanel.SetDock(buttons, Dock.Bottom);
+            panel.Children.Add(buttons);
+            panel.Children.Add(body);
+
+            var window = new Window
+            {
+                Title = _localizer.Format("gui.unpack.conflict.title", proposedName),
+                Width = 460,
+                SizeToContent = SizeToContent.Height,
+                CanResize = false,
+                Content = panel
+            };
+
+            overwrite.Click += (_, _) =>
+            {
+                choice = PackageConflictChoice.Overwrite;
+                window.Close();
+            };
+
+            newFolder.Click += (_, _) =>
+            {
+                choice = PackageConflictChoice.NewFolder;
+                window.Close();
+            };
+
+            cancel.Click += (_, _) =>
+            {
+                choice = PackageConflictChoice.Cancel;
+                window.Close();
+            };
+
+            if (!_owner.IsVisible)
+                return PackageConflictChoice.NewFolder;
+
+            await window.ShowDialog(_owner).ConfigureAwait(true);
+
+            return choice;
         }
 
         public Task OpenExternalAsync(string url)

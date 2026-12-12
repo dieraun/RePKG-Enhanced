@@ -195,6 +195,11 @@ namespace RePKG.Cli
                         options.QueueCapacity = ParsePositiveInt(name, RequireValue(name, inlineValue, args, ref i, localizer), localizer);
                         break;
 
+                    case "--package-dir":
+                        options.PackageDirectory = ParsePackageDirectory(
+                            name, RequireValue(name, inlineValue, args, ref i, localizer), localizer);
+                        break;
+
                     default:
                         throw new CliUsageException(localizer.Format("cli.error.unknownOption", name));
                 }
@@ -277,6 +282,16 @@ namespace RePKG.Cli
 
             throw new CliUsageException(InvalidValueMessage(name, value ?? string.Empty,
                 "all|media|media-only|recommended|text|audio|other|none", localizer));
+        }
+
+        private static string ParsePackageDirectory(string name, string value, ILocalizer localizer)
+        {
+            var normalized = (value ?? string.Empty).Trim().ToLowerInvariant();
+
+            if (normalized is "auto" or "suffix")
+                return normalized;
+
+            throw new CliUsageException(InvalidValueMessage(name, value ?? string.Empty, "auto|suffix", localizer));
         }
 
         private static int ParseTexMaxEntryMb(string name, string value, ILocalizer localizer)

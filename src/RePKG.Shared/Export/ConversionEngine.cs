@@ -9,6 +9,8 @@ using System.Threading;
 using RePKG.Application.Texture.Gif;
 using RePKG.Muxing;
 using RePKG.Shared.Export;
+using RePKG.Shared.Paths;
+using System.Text.RegularExpressions;
 
 namespace RePKG.Shared.Conversion
 {
@@ -112,7 +114,9 @@ namespace RePKG.Shared.Conversion
                 if (!TryReadImageBatch(imagePaths, out var batch, out var errors))
                     return ConversionOutcome.Fail(errors.ToArray());
 
-                Directory.CreateDirectory(outputDirectory);
+                var batchDirectory = PackageOutputPlanner.ResolveBatchDirectory(outputDirectory, BuildImageBatchName(batch!));
+
+                Directory.CreateDirectory(batchDirectory);
 
                 var written = new List<string>(batch!.Paths.Count);
                 long bytes = 0;
@@ -121,7 +125,7 @@ namespace RePKG.Shared.Conversion
                 {
                     cancellationToken.ThrowIfCancellationRequested();
 
-                    var target = Path.Combine(outputDirectory, (i + 1).ToString("D4") + ".jpg");
+                    var target = Path.Combine(batchDirectory, (i + 1).ToString("D4") + ".jpg");
                     var partial = target + ".partial";
                     var overwritten = File.Exists(target);
                     var frame = ImageFrameCodec.Decode(batch.Paths[i]);
@@ -177,9 +181,11 @@ namespace RePKG.Shared.Conversion
                 if (!TryReadImageBatch(imagePaths, out var batch, out var errors))
                     return ConversionOutcome.Fail(errors.ToArray());
 
-                Directory.CreateDirectory(outputDirectory);
+                var batchDirectory = PackageOutputPlanner.ResolveBatchDirectory(outputDirectory, BuildImageBatchName(batch!));
 
-                var target = Path.Combine(outputDirectory, GifFileName);
+                Directory.CreateDirectory(batchDirectory);
+
+                var target = Path.Combine(batchDirectory, GifFileName);
                 var partial = target + ".partial";
                 var overwritten = File.Exists(target);
 
@@ -249,9 +255,11 @@ namespace RePKG.Shared.Conversion
                 if (audio!.Count == 0 && audioPaths.Count > 0)
                     return ConversionOutcome.Fail(new ConversionMessage("gui.convert.error.needAudio"));
 
-                Directory.CreateDirectory(outputDirectory);
+                var batchDirectory = PackageOutputPlanner.ResolveBatchDirectory(outputDirectory, BuildImageBatchName(batch!));
 
-                var target = Path.Combine(outputDirectory, Mp4FileName);
+                Directory.CreateDirectory(batchDirectory);
+
+                var target = Path.Combine(batchDirectory, Mp4FileName);
                 var overwritten = File.Exists(target);
 
                 if (audio.Count == 0)
@@ -261,7 +269,7 @@ namespace RePKG.Shared.Conversion
                 else
                 {
                     var tempVideo = Path.Combine(
-                        outputDirectory,
+                        batchDirectory,
                         "." + Guid.NewGuid().ToString("N") + ".video.mp4");
 
                     try
@@ -329,10 +337,12 @@ namespace RePKG.Shared.Conversion
                 if (audio!.Count == 0)
                     return ConversionOutcome.Fail(new ConversionMessage("gui.convert.error.needAudio"));
 
-                Directory.CreateDirectory(outputDirectory);
-
                 var stem = Path.GetFileNameWithoutExtension(videoPath);
-                var target = Path.Combine(outputDirectory, stem + "-audio.mp4");
+                var batchDirectory = PackageOutputPlanner.ResolveBatchDirectory(outputDirectory, stem + "-audio");
+
+                Directory.CreateDirectory(batchDirectory);
+
+                var target = Path.Combine(batchDirectory, stem + "-audio.mp4");
 
                 if (string.Equals(Path.GetFullPath(target), Path.GetFullPath(videoPath), StringComparison.OrdinalIgnoreCase))
                     return ConversionOutcome.Fail(new ConversionMessage("gui.convert.error.overwriteInput", videoPath));
@@ -381,17 +391,20 @@ namespace RePKG.Shared.Conversion
             try
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                Directory.CreateDirectory(outputDirectory);
 
                 var directoryName = new DirectoryInfo(Path.GetFullPath(inputDirectory)).Name;
 
                 if (string.IsNullOrEmpty(directoryName))
                     directoryName = "output";
 
+                var batchDirectory = PackageOutputPlanner.ResolveBatchDirectory(outputDirectory, directoryName + "-compose");
+
+                Directory.CreateDirectory(batchDirectory);
+
                 var fileName = directoryName + ".mp4";
                 var result = Mp4Composition.ComposeFrom(
                     inputDirectory,
-                    outputDirectory,
+                    batchDirectory,
                     fileName,
                     quality,
                     cancellationToken);
@@ -423,6 +436,18 @@ namespace RePKG.Shared.Conversion
                 return ConversionOutcome.Fail(ex.Message,
                     new ConversionMessage("gui.convert.error.failed", ex.Message));
             }
+        }
+
+        // p43_3_ori_1.png -> p43_3_ori-frames：只去掉最后一组连续数字及其前面的分隔符。
+        private static string BuildImageBatchName(ImageBatch batch)
+        {
+            var stem = Path.GetFileNameWithoutExtension(batch.Paths[0]);
+            var trimmed = Regex.Replace(stem, "[_-]\\d+$", string.Empty);
+
+            if (string.IsNullOrEmpty(trimmed))
+                trimmed = stem;
+
+            return trimmed + "-frames";
         }
 
         private static void EncodeImagesToMp4(

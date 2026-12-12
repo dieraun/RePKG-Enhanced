@@ -11,6 +11,7 @@ using System.Text.Json;
 using RePKG.Cli;
 using RePKG.Muxing;
 using RePKG.Shared.Catalog;
+using RePKG.Shared.Paths;
 using RePKG.Shared.Settings;
 using RePKG.TestSupport;
 using SkiaSharp;
@@ -178,6 +179,9 @@ namespace RePKG.Tests.Cli
 
             Directory.CreateDirectory(Path.GetDirectoryName(target)!);
             File.WriteAllText(target, "sentinel");
+
+            // 指纹用来模拟「上次就是这个包解出来的」，让 planner 复用该目录，而不是另建 overwrite (2)。
+            PackageOutputPlanner.WriteFingerprint(pkg, Path.GetDirectoryName(target)!);
 
             Assert.Equal(0, Run("extract", pkg, "-o", output, "--no-tex-convert").ExitCode);
             Assert.Equal("sentinel", File.ReadAllText(target));
@@ -360,7 +364,9 @@ namespace RePKG.Tests.Cli
             var result = Run("extract", pkg, "-o", output, "--no-log", "--default-select", "none");
 
             Assert.Equal(0, result.ExitCode);
-            Assert.Empty(Directory.GetFiles(output, "*", SearchOption.AllDirectories));
+            Assert.All(
+                Directory.GetFiles(output, "*", SearchOption.AllDirectories),
+                file => Assert.Equal(PackageOutputPlanner.FingerprintFileName, Path.GetFileName(file)));
         }
 
         [Fact]
@@ -550,6 +556,35 @@ namespace RePKG.Tests.Cli
         {
             public int ExitCode;
             public string Output = string.Empty;
+        }
+
+        [Fact]
+        public void PackageDirectories_GiveSameNamedPackagesDistinctFolders()
+        {
+            var first = Path.Combine(_root, "one", "scene.pkg");
+            var second = Path.Combine(_root, "two", "scene.pkg");
+            Directory.CreateDirectory(Path.GetDirectoryName(first)!);
+            Directory.CreateDirectory(Path.GetDirectoryName(second)!);
+
+            SyntheticPkgFactory.CreateFromFiles(
+                first, new Dictionary<string, byte[]> {["file.txt"] = Encoding.UTF8.GetBytes("one")});
+            SyntheticPkgFactory.CreateFromFiles(
+                second, new Dictionary<string, byte[]> {["file.txt"] = Encoding.UTF8.GetBytes("two-two")});
+
+            var output = Path.Combine(_root, "out-same-name");
+
+            Assert.Equal(0, Run("extract", first, "-o", output, "--no-log").ExitCode);
+            Assert.Equal(0, Run("extract", second, "-o", output, "--no-log").ExitCode);
+
+            Assert.Equal("one", File.ReadAllText(Path.Combine(output, "scene", "file.txt")));
+            Assert.Equal("two-two", File.ReadAllText(Path.Combine(output, "scene (2)", "file.txt")));
+
+            // 同一个包再解一次：指纹相同，仍落 scene，不产生 scene (3)。
+            Assert.Equal(0, Run("extract", first, "-o", output, "--no-log").ExitCode);
+            Assert.False(Directory.Exists(Path.Combine(output, "scene (3)")));
+            Assert.Contains(
+                PackageOutputPlanner.FingerprintFileName,
+                Directory.GetFiles(Path.Combine(output, "scene")).Select(Path.GetFileName));
         }
 
         private static string Fixture(string name)

@@ -31,7 +31,8 @@ namespace RePKG.Cli
                     "      --png-level <1|6|9>               PNG 压缩等级（默认跟随设置）\n" +
                     "      --stats                          结束后打印分段计时表\n" +
                     "      --fast                           快速模式：不转 TEX、不逐条进度\n" +
-                    "      --compose-mp4                    导出后用包内视频（materials 优先，递归兜底）与 ogg/mp3 合成 MP4\n";
+                    "      --compose-mp4                    导出后用包内视频（materials 优先，递归兜底）与 ogg/mp3 合成 MP4\n" +
+                    "      --package-dir <auto|suffix>      " + localizer.Get("cli.opt.packageDir") + "\n";
             }
 
             return
@@ -42,7 +43,8 @@ namespace RePKG.Cli
                 "      --png-level <1|6|9>              PNG compression level (defaults to settings)\n" +
                 "      --stats                          Print the stage timing table after export\n" +
                 "      --fast                           Fast mode: no TEX conversion, no per-entry progress\n" +
-                "      --compose-mp4                    Compose MP4 from package videos (materials first, recursive fallback) and ogg/mp3\n";
+                "      --compose-mp4                    Compose MP4 from package videos (materials first, recursive fallback) and ogg/mp3\n" +
+                "      --package-dir <auto|suffix>      " + localizer.Get("cli.opt.packageDir") + "\n";
         }
     }
 }

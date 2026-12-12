@@ -60,6 +60,11 @@ namespace RePKG.Tests.Gui
             }
 
             public int AboutShown { get; private set; }
+
+            public PackageConflictChoice ConflictChoice { get; set; } = PackageConflictChoice.NewFolder;
+
+            public Task<PackageConflictChoice> ResolvePackageConflictAsync(string proposedName, string existingDirectory)
+                => Task.FromResult(ConflictChoice);
         }
 
         private string CreatePackage(string name, params (string Path, byte[] Bytes)[] entries)
@@ -302,6 +307,30 @@ namespace RePKG.Tests.Gui
         }
 
         [AvaloniaFact]
+        public async Task Export_CancelOnConflictSkipsPackageWithoutThrowing()
+        {
+            var package = CreatePackage("conflict.pkg", ("a.bin", "aaa"u8.ToArray()));
+            var vm = CreateViewModel(out var dialogs);
+            await vm.LoadAsync(new[] { package });
+
+            var output = Path.Combine(_root, "conflict-out");
+            vm.OutputDirectory = output;
+            vm.ConvertTex = false;
+            dialogs.ConflictChoice = PackageConflictChoice.Cancel;
+
+            // 目录已存在但没有指纹：来源不明，按 T1 规则先问用户。
+            Directory.CreateDirectory(Path.Combine(output, "conflict"));
+
+            await vm.ExportCommand.ExecuteAsync(null);
+
+            Assert.False(Directory.Exists(Path.Combine(output, "conflict (2)")));
+            Assert.True(vm.HasFailedEntries);
+            Assert.Equal(
+                ExportStatus.Skipped,
+                Assert.Single(vm.FailedEntries).Status);
+        }
+
+        [AvaloniaFact]
         public async Task Export_ConvertsTexAndWritesJson()
         {
             var tex = SyntheticTexFactory.CreateRaw(2, 2, new byte[]
@@ -510,8 +539,9 @@ namespace RePKG.Tests.Gui
             Assert.True(vm.HasResult);
             Assert.Empty(vm.Issues);
             Assert.Contains("2", vm.ResultText);
-            Assert.True(File.Exists(Path.Combine(output, "0001.jpg")));
-            Assert.True(File.Exists(Path.Combine(output, "0002.jpg")));
+            var batch = Path.Combine(output, "one-frames");
+            Assert.True(File.Exists(Path.Combine(batch, "0001.jpg")));
+            Assert.True(File.Exists(Path.Combine(batch, "0002.jpg")));
         }
 
         private static string WritePng(string path, int width, int height)

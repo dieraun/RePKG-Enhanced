@@ -209,6 +209,7 @@ Passed!  - Failed: 0, Passed: 2, Skipped: 0, Total: 2, Duration: 2 m 8 s - RePKG
 - **超限降级**：`TexEntryConverter` 先按每条 TEX 的原始字节判定（mipmap 级为第二道），捕获 `TexEntryLimitException` / `TexDecodeBudgetException` / `OutOfMemoryException` 后调用 `ExportRawTex` 原样写 `.tex`，具体原因写入 JSONL 日志；`ExportQueue` 把 `ConversionResult.Limit` 计入 `SkippedTexLimit`，汇总行打印 `tex-limit=N`，GUI 显示独立的「超限 N」chip，`ExportSummary.IsSuccess`（`Failed == 0`）不受影响。LZ4 解压会校验 `knownLength`、上限与 `Decode` 返回长度，解码前按 `width*height*4` 累计估算并受 `min(1 GB, 可用物理内存/2)` 预算约束。
 - **写回设置**：显式给了 `--default-select` / `--tex-max-entry-mb`（>0）/ `--png-level` 时，`ExtractCommand` 读 `settings.json` → `Clone` → 只改这三项 → `Save`，其余字段原样保留。
 - **合成时机**：`ExtractCommand` 在全部 job 落盘后调用 `Mp4Composition.ComposeExported(jobResults, …)` 逐包合成；`FatalError` 或无输出目录的 job 直接跳过。合成结果经 `reporter.Mp4Composition` 打一行汇总，并追加第一条非成功 `Reason` 与第一条 `Note`，**不改变导出结论**；缺 `av*.dll` 时整批记 `Skipped`。查找、命名与转码都在 `Mp4Composition`/`RePKG.Muxing` 内核里，GUI 目录合成（T8）复用同一入口。
+- **`--package-dir <auto|suffix>`（4.1.0 新增）**：同名包输出目录策略，默认 `auto`。目录已存在且 `.repkg-package.json` 的 `source` / `size` / `mtimeUtcTicks` 三项与来源包全等时复用，否则追加 ` (2)`、` (3)`…；`suffix` 一律追加序号。转换产物按批次写入独立子目录（`<首图名去尾部序号>-frames/`、`<视频名>-audio/`、`<目录名>-compose/`），`PackageOutputPlanner` 是 pkg 目录与批次目录的唯一出口。
 - **材质 JSON**：CLI **没有**独立开关，取 `settings.json` 的 `includeMaterialJson`（GUI 的「随贴图导出材质 JSON」勾选写的就是它）；`EntrySelectionRules` 只决定「是否默认勾选」，不决定「是否导出」——后者是 `-e/-i` 扩展名过滤的职责。
 
 ## 8. 下一步（阶段 5：`RePKG.Gui`）

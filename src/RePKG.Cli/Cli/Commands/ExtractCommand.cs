@@ -102,6 +102,11 @@ namespace RePKG.Cli
 
                     var jobs = new List<Task<ExportJobResult>>(packages.Count);
 
+                    // 同名输出目录的处理策略（--package-dir）在启动时解析一次。
+                    var directoryMode = string.Equals(options.PackageDirectory, "suffix", StringComparison.OrdinalIgnoreCase)
+                        ? PackageDirectoryMode.Suffix
+                        : PackageDirectoryMode.Auto;
+
                     foreach (var package in packages)
                     {
                         if (cancellationToken.IsCancellationRequested)
@@ -111,10 +116,23 @@ namespace RePKG.Cli
 
                         try
                         {
-                            packageDirectory = ResolvePackageDirectory(package, outputRoot, options);
+                            var name = Path.GetFileNameWithoutExtension(package);
 
-                            if (options.CopyProject || options.UseName)
-                                PreparePackageDirectory(package, packageDirectory, options);
+                            if (options.UseName)
+                            {
+                                using (var source = PackageFileSource.Open(package))
+                                {
+                                    var title = ProjectJson.TryReadTitle(source);
+
+                                    if (!string.IsNullOrWhiteSpace(title))
+                                        name = title!;
+                                }
+                            }
+
+                            packageDirectory = PackageOutputPlanner.ResolvePackageDirectory(
+                                package, outputRoot, name, directoryMode, out _);
+
+                            PreparePackageDirectory(package, packageDirectory, options);
                         }
                         catch (Exception ex) when (ex is IOException || ex is InvalidDataException || ex is UnauthorizedAccessException)
                         {
@@ -241,34 +259,11 @@ namespace RePKG.Cli
             output.WriteLine(Encoding.UTF8.GetString(buffer.WrittenSpan));
         }
 
-        /// <summary>
-        /// 每个 pkg 输出到独立子目录，避免批量提取同名条目互相覆盖。
-        /// -n 时用 project.json 的 title（读不到则退回文件名）。
-        /// </summary>
-        private static string ResolvePackageDirectory(string packagePath, string outputRoot, CliOptions options)
-        {
-            var name = Path.GetFileNameWithoutExtension(packagePath);
-
-            if (options.UseName)
-            {
-                using (var source = PackageFileSource.Open(packagePath))
-                {
-                    var title = ProjectJson.TryReadTitle(source);
-
-                    if (!string.IsNullOrWhiteSpace(title))
-                        name = title!;
-                }
-            }
-
-            if (!SafePath.TryResolve(outputRoot, name, out var resolved, out _))
-                resolved = Path.Combine(outputRoot, FileNameSanitizer.Flatten(name));
-
-            return resolved;
-        }
-
+        /// <summary>建目录并落盘来源包指纹，供下次同名导出判断能否复用。</summary>
         private static void PreparePackageDirectory(string packagePath, string packageDirectory, CliOptions options)
         {
             Directory.CreateDirectory(packageDirectory);
+            PackageOutputPlanner.WriteFingerprint(packagePath, packageDirectory);
 
             if (!options.CopyProject)
                 return;

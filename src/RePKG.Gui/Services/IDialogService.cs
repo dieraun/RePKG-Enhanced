@@ -6,6 +6,19 @@ using System.Threading.Tasks;
 
 namespace RePKG.Gui.Services
 {
+    /// <summary>同名输出目录已存在时，用户对单个包的处理方式。</summary>
+    public enum PackageConflictChoice
+    {
+        /// <summary>仍写入原目录（覆盖内容）。</summary>
+        Overwrite,
+
+        /// <summary>改用规划器给出的带序号目录（默认选项）。</summary>
+        NewFolder,
+
+        /// <summary>跳过该包。</summary>
+        Cancel
+    }
+
     public interface IDialogService
     {
         /// <summary>选一个或多个 pkg 文件；取消返回空列表。</summary>
@@ -25,5 +38,12 @@ namespace RePKG.Gui.Services
 
         /// <summary>打开「关于」对话框（模态）。</summary>
         Task ShowAboutAsync();
+
+        /// <summary>
+        /// 同名输出目录已存在时询问用户怎么处理（模态，默认按钮为「新建文件夹」）。
+        /// </summary>
+        /// <param name="proposedName">期望的输出目录名（用于提示文案）。</param>
+        /// <param name="existingDirectory">已存在的目录完整路径。</param>
+        Task<PackageConflictChoice> ResolvePackageConflictAsync(string proposedName, string existingDirectory);
     }
 }

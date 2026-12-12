@@ -48,10 +48,11 @@ namespace RePKG.Tests.Shared.Export
             Assert.True(result.Success, Describe(result));
             Assert.Equal(2, result.FileCount);
             Assert.True(result.BytesWritten > 0);
-            Assert.True(File.Exists(Path.Combine(output, "0001.jpg")));
-            Assert.True(File.Exists(Path.Combine(output, "0002.jpg")));
+            var batch = Path.Combine(output, "a-frames");
+            Assert.True(File.Exists(Path.Combine(batch, "0001.jpg")));
+            Assert.True(File.Exists(Path.Combine(batch, "0002.jpg")));
 
-            using var codec = SKCodec.Create(Path.Combine(output, "0001.jpg"));
+            using var codec = SKCodec.Create(Path.Combine(batch, "0001.jpg"));
             Assert.NotNull(codec);
             Assert.Equal(8, codec!.Info.Width);
         }
@@ -115,7 +116,7 @@ namespace RePKG.Tests.Shared.Export
 
             Assert.True(result.Success, Describe(result));
             Assert.Equal(1, result.FileCount);
-            var target = Path.Combine(output, ConversionEngine.GifFileName);
+            var target = Path.Combine(output, "a-frames", ConversionEngine.GifFileName);
             Assert.True(File.Exists(target));
             Assert.Equal(target, result.OutputPath);
 
@@ -170,7 +171,7 @@ namespace RePKG.Tests.Shared.Export
 
             Assert.True(result.Success, Describe(result));
             Assert.Equal(1, result.FileCount);
-            var target = Path.Combine(output, ConversionEngine.Mp4FileName);
+            var target = Path.Combine(output, "a-frames", ConversionEngine.Mp4FileName);
             Assert.Equal(target, result.OutputPath);
             Assert.True(File.Exists(target));
 
@@ -211,8 +212,9 @@ namespace RePKG.Tests.Shared.Export
 
             Assert.True(result.Success, Describe(result));
             Assert.Equal(1, result.FileCount);
-            var target = Path.Combine(output, ConversionEngine.Mp4FileName);
-            Assert.Equal(new[] { target }, Directory.GetFiles(output));
+            var batch = Path.Combine(output, "000-frames");
+            var target = Path.Combine(batch, ConversionEngine.Mp4FileName);
+            Assert.Equal(new[] { target }, Directory.GetFiles(batch));
 
             using var stream = File.OpenRead(target);
             var preview = MediaPreview.Load(stream, ".mp4");
@@ -242,7 +244,7 @@ namespace RePKG.Tests.Shared.Export
                 Mp4EncodeQuality.Medium);
 
             Assert.True(result.Success, Describe(result));
-            var target = Path.Combine(output, ConversionEngine.Mp4FileName);
+            var target = Path.Combine(output, "a-frames", ConversionEngine.Mp4FileName);
             using var stream = File.OpenRead(target);
             var preview = MediaPreview.Load(stream, ".mp4");
 
@@ -269,7 +271,7 @@ namespace RePKG.Tests.Shared.Export
                 Mp4EncodeQuality.Medium);
 
             Assert.True(result.Success, Describe(result));
-            var target = Path.Combine(_root, "clip-audio.mp4");
+            var target = Path.Combine(_root, "clip-audio", "clip-audio.mp4");
             Assert.Equal(target, result.OutputPath);
             Assert.True(File.Exists(target));
             Assert.Equal(original, File.ReadAllBytes(input));
@@ -297,7 +299,7 @@ namespace RePKG.Tests.Shared.Export
             var result = ConversionEngine.ComposeDirectory(input, output, Mp4EncodeQuality.Medium);
 
             Assert.True(result.Success, Describe(result));
-            var target = Path.Combine(output, "scene.mp4");
+            var target = Path.Combine(output, "scene-compose", "scene.mp4");
             Assert.Equal(target, result.OutputPath);
             Assert.True(File.Exists(target));
 

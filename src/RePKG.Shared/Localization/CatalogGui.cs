@@ -27,6 +27,12 @@ internal static class CatalogGui
             .Add("gui.filter.video", "视频", "Video")
             .Add("gui.filter.other", "其它", "Other")
 
+            // 解包冲突
+            .Add("gui.unpack.conflict.title", "{0} 的输出目录已存在", "Output directory for {0} already exists")
+            .Add("gui.unpack.conflict.overwrite", "覆盖", "Overwrite")
+            .Add("gui.unpack.conflict.newFolder", "新建文件夹", "New folder")
+            .Add("gui.unpack.conflict.cancel", "取消", "Cancel")
+
             // 三栏
             .Add("gui.packages", "包", "Packages")
             .Add("gui.entries", "条目", "Entries")

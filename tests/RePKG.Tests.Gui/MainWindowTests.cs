@@ -57,6 +57,9 @@ namespace RePKG.Tests.Gui
             public Task OpenExternalAsync(string url) => Task.CompletedTask;
 
             public Task ShowAboutAsync() => Task.CompletedTask;
+
+            public Task<RePKG.Gui.Services.PackageConflictChoice> ResolvePackageConflictAsync(string proposedName, string existingDirectory)
+                => Task.FromResult(RePKG.Gui.Services.PackageConflictChoice.NewFolder);
         }
 
         private string CreateSamplePackage()

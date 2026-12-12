@@ -76,6 +76,9 @@ namespace RePKG.Cli
         /// <summary>导出后把包内视频（materials 优先，递归兜底）与 ogg/mp3 混成 MP4（<c>--compose-mp4</c>）。</summary>
         public bool ComposeMp4 { get; set; }
 
+        /// <summary>同名输出目录已存在时的处理方式（auto|suffix，<c>--package-dir</c>）。</summary>
+        public string PackageDirectory { get; set; } = "auto";
+
         public bool Verbose { get; set; }
 
         /// <summary>只检查更新，不做任何导出（<c>--check-update</c>）。</summary>

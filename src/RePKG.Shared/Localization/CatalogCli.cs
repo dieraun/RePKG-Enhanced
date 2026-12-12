@@ -97,6 +97,9 @@ internal static class CatalogCli
         catalog
             .Add("cli.help", HelpChinese, HelpEnglish)
 
+            // 选项说明（HelpText 的附加选项段落按语言引用）
+            .Add("cli.opt.packageDir", "同名输出目录已存在时的处理（auto=可复用则复用，suffix=始终新建带序号目录）", "How to treat an existing output directory (auto = reuse when identical, suffix = always a numbered directory)")
+
             // 用法与错误
             .Add("cli.error.prefix", "参数错误：{0}", "Invalid arguments: {0}")
             .Add("cli.error.hint", "使用 repkg --help 查看用法。", "Run repkg --help for usage.")

@@ -402,8 +402,38 @@ namespace RePKG.Gui.ViewModels
                         package.SelectedEntries().Select(entry => entry.FullPath),
                         StringComparer.Ordinal);
 
-                    var directoryName = SafeDirectoryName(package);
-                    var packageOutput = Path.Combine(OutputDirectory, directoryName);
+                    var preferredName = package.Title ?? package.Name;
+                    var proposedDirectory = Path.Combine(OutputDirectory, preferredName);
+                    var packageOutput = PackageOutputPlanner.ResolvePackageDirectory(
+                        package.Path,
+                        OutputDirectory,
+                        preferredName,
+                        PackageDirectoryMode.Auto,
+                        out var reusedExisting);
+
+                    // 验收矩阵第 6 行要求导出前有预检提示：同名目录已存在且不是同一个包时先问用户。
+                    if (!reusedExisting && Directory.Exists(proposedDirectory))
+                    {
+                        var choice = await Dialogs.ResolvePackageConflictAsync(preferredName, proposedDirectory);
+
+                        if (choice == PackageConflictChoice.Cancel)
+                        {
+                            _failedResults.Add(new ExportEntryResult(
+                                package.Path,
+                                null,
+                                0,
+                                ExportStatus.Skipped,
+                                Localizer.Format("gui.unpack.conflict.title", preferredName)));
+
+                            continue;
+                        }
+
+                        if (choice == PackageConflictChoice.Overwrite)
+                            packageOutput = proposedDirectory;
+                    }
+
+                    // 指纹落在实际使用的目录里，下次解同一个包时规划器才能直接复用。
+                    PackageOutputPlanner.WriteFingerprint(package.Path, packageOutput);
 
                     jobs.Add(queue.EnqueueAsync(
                         package.Path,
@@ -488,16 +518,6 @@ namespace RePKG.Gui.ViewModels
             HasFailedEntries = FailedEntries.Count > 0;
 
             OnPropertyChanged(nameof(ShowErrorSection));
-        }
-
-        private static string SafeDirectoryName(PackageViewModel package)
-        {
-            var candidate = package.Title ?? package.Name;
-
-            if (SafePath.TryResolve(Path.GetTempPath(), candidate, out _, out _))
-                return candidate;
-
-            return FileNameSanitizer.Flatten(candidate);
         }
 
         private void ApplyProgress(ExportProgress progress)
