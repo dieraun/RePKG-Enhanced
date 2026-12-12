@@ -166,6 +166,9 @@ internal static class CatalogCli
                 "MP4 compose: {0} ok / {1} skipped / {2} failed, {3} total")
             .Add("cli.report.compose.reason", "跳过/失败原因：{0}", "Reason: {0}")
             .Add("cli.report.compose.note", "说明：{0}", "Note: {0}")
+            .Add("cli.report.compose.audioSkipped",
+                "以下音频格式不参与合成，已跳过：{0}",
+                "These audio formats are not composed and were skipped: {0}")
 
             // 更新检查
             .Add("cli.update.checking", "正在检查 GitHub 上的最新版本…", "Checking GitHub for the latest release…")

@@ -17,6 +17,7 @@ using RePKG.Muxing;
 using RePKG.Shared.Conversion;
 using RePKG.Shared.Localization;
 using RePKG.Shared.Settings;
+using AudioFormats = RePKG.Shared.Export.AudioFormats;
 
 namespace RePKG.Gui.ViewModels
 {
@@ -234,7 +235,7 @@ namespace RePKG.Gui.ViewModels
         {
             var files = await _dialogs.PickFilesAsync(
                 Localizer.Get("gui.convert.pickAudio"),
-                new[] { "*.ogg", "*.mp3" });
+                AudioFormats.Supported.Select(extension => "*" + extension).ToArray());
 
             AddPaths(files);
         }
@@ -498,8 +499,8 @@ namespace RePKG.Gui.ViewModels
             if (string.Equals(extension, ".mp4", StringComparison.OrdinalIgnoreCase))
                 return ConvertItemKind.Video;
 
-            if (string.Equals(extension, ".ogg", StringComparison.OrdinalIgnoreCase) ||
-                string.Equals(extension, ".mp3", StringComparison.OrdinalIgnoreCase))
+            // P1-3：与导出/合成共用 AudioFormats，wav/flac/aac/m4a 同样可参与转换。
+            if (AudioFormats.IsSupported(extension))
             {
                 return ConvertItemKind.Audio;
             }

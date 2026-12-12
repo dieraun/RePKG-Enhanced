@@ -5,6 +5,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Threading;
 using RePKG.Application.Texture.Gif;
 using RePKG.Muxing;
@@ -425,6 +426,12 @@ namespace RePKG.Shared.Conversion
                     if (!string.IsNullOrEmpty(result.Reason))
                         notes.Add(new ConversionMessage("gui.convert.note.compose", result.Reason));
 
+                    // P1-3：sounds/ 下不受支持的音频不能再静默消失，逐一点名提示。
+                    if (result.SkippedAudioPaths.Count > 0)
+                        notes.Add(new ConversionMessage(
+                            "gui.convert.note.audioSkipped",
+                            string.Join("、", result.SkippedAudioPaths.Select(path => Path.GetFileName(path)))));
+
                     return ConversionOutcome.Ok(
                         result.OutputPath,
                         result.BytesWritten,
@@ -608,10 +615,7 @@ namespace RePKG.Shared.Conversion
                     continue;
                 }
 
-                var extension = Path.GetExtension(path);
-
-                if (!string.Equals(extension, ".ogg", StringComparison.OrdinalIgnoreCase) &&
-                    !string.Equals(extension, ".mp3", StringComparison.OrdinalIgnoreCase))
+                if (!AudioFormats.IsSupported(Path.GetExtension(path)))
                 {
                     errors.Add(new ConversionMessage("gui.convert.error.notAudio", path));
                     continue;

@@ -6,6 +6,7 @@
 
 using System;
 using System.Collections.Generic;
+using RePKG.Shared.Export;
 
 namespace RePKG.Shared.Catalog
 {
@@ -37,10 +38,8 @@ namespace RePKG.Shared.Catalog
     /// <summary>默认勾选模式与逐条目判定的唯一实现。</summary>
     public static class EntrySelectionRules
     {
-        private static readonly HashSet<string> AudioExtensions = new(StringComparer.OrdinalIgnoreCase)
-        {
-            ".ogg", ".mp3", ".wav", ".flac", ".aac", ".m4a"
-        };
+        // P1-3：音频扩展名清单只在 AudioFormats 维护，这里只引用，避免再次各自为政。
+        private static readonly IReadOnlySet<string> AudioExtensions = AudioFormats.Supported;
 
         private static readonly HashSet<string> FinishedMediaExtensions = new(StringComparer.OrdinalIgnoreCase)
         {

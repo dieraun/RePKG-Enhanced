@@ -371,6 +371,102 @@ namespace RePKG.Tests.Shared.Export
             Assert.NotNull(preview.AudioCodec);
         }
 
+        [Fact]
+        public void Mp4WithAudio_AcceptsWavAudio()
+        {
+            Assert.SkipUnless(Mp4Composer.IsAvailable, "本机没有 av*.dll，跳过 MP4 转换用例。");
+
+            var video = Path.Combine(_root, "clip.mp4");
+            File.Copy(Fixture("sample-video.mp4"), video);
+            var audio = WriteWav(Path.Combine(_root, "clip.wav"));
+
+            var result = ConversionEngine.Mp4WithAudio(
+                video,
+                new[] { audio },
+                Path.Combine(_root, "wav-out"),
+                Mp4EncodeQuality.Medium);
+
+            Assert.True(result.Success, Describe(result));
+
+            using var stream = File.OpenRead(result.OutputPath!);
+            var preview = MediaPreview.Load(stream, ".mp4");
+
+            Assert.Null(preview.Error);
+            Assert.NotNull(preview.AudioCodec);
+        }
+
+        [Fact]
+        public void ComposeDirectory_WavAudioIsComposed()
+        {
+            Assert.SkipUnless(Mp4Composer.IsAvailable, "本机没有 av*.dll，跳过目录合成用例。");
+
+            var input = Path.Combine(_root, "wav-scene");
+            var output = Path.Combine(_root, "wav-out");
+            Directory.CreateDirectory(Path.Combine(input, "sounds"));
+            File.Copy(Fixture("sample-video.mp4"), Path.Combine(input, "movie.mp4"));
+            WriteWav(Path.Combine(input, "sounds", "song.wav"));
+
+            var result = ConversionEngine.ComposeDirectory(input, output, Mp4EncodeQuality.Medium);
+
+            Assert.True(result.Success, Describe(result));
+
+            using var stream = File.OpenRead(result.OutputPath!);
+            var preview = MediaPreview.Load(stream, ".mp4");
+
+            Assert.Null(preview.Error);
+            // P1-3：wav 必须真的进入音轨，而不是被导出后静默丢弃。
+            Assert.NotNull(preview.AudioCodec);
+            Assert.DoesNotContain(result.Notes, n => n.Key == "gui.convert.note.audioSkipped");
+        }
+
+        [Fact]
+        public void ComposeDirectory_UnsupportedAudioReportsSkippedNote()
+        {
+            Assert.SkipUnless(Mp4Composer.IsAvailable, "本机没有 av*.dll，跳过目录合成用例。");
+
+            var input = Path.Combine(_root, "skip-scene");
+            var output = Path.Combine(_root, "skip-out");
+            Directory.CreateDirectory(Path.Combine(input, "sounds"));
+            File.Copy(Fixture("sample-video.mp4"), Path.Combine(input, "movie.mp4"));
+            File.Copy(Fixture("sample-audio.ogg"), Path.Combine(input, "sounds", "bgm.ogg"));
+            File.WriteAllBytes(Path.Combine(input, "sounds", "voice.wma"), new byte[] { 1, 2, 3, 4 });
+
+            var result = ConversionEngine.ComposeDirectory(input, output, Mp4EncodeQuality.Medium);
+
+            Assert.True(result.Success, Describe(result));
+            var note = Assert.Single(result.Notes, n => n.Key == "gui.convert.note.audioSkipped");
+            Assert.Contains("voice.wma", string.Join("、", note.Arguments));
+        }
+
+        // 16-bit 单声道 8 kHz 正弦 WAV：不依赖外部工具，用来验证 wav 参与合成。
+        private static string WriteWav(string path, int sampleRate = 8000, double seconds = 0.5)
+        {
+            var samples = (int)(sampleRate * seconds);
+            var dataBytes = samples * 2;
+
+            using var writeStream = File.Create(path);
+            using var writer = new BinaryWriter(writeStream);
+
+            writer.Write("RIFF"u8.ToArray());
+            writer.Write(36 + dataBytes);
+            writer.Write("WAVE"u8.ToArray());
+            writer.Write("fmt "u8.ToArray());
+            writer.Write(16);
+            writer.Write((short)1);
+            writer.Write((short)1);
+            writer.Write(sampleRate);
+            writer.Write(sampleRate * 2);
+            writer.Write((short)2);
+            writer.Write((short)16);
+            writer.Write("data"u8.ToArray());
+            writer.Write(dataBytes);
+
+            for (var i = 0; i < samples; i++)
+                writer.Write((short)(Math.Sin(2 * Math.PI * 440 * i / sampleRate) * 12000));
+
+            return path;
+        }
+
         private static string Fixture(string name)
             => Path.Combine(AppContext.BaseDirectory, "Fixtures", name);
 

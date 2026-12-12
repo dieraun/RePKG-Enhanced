@@ -139,6 +139,15 @@ namespace RePKG.Cli
 
                 if (note != null)
                     _out.WriteLine("  " + _localizer.Format("cli.report.compose.note", note.Note!));
+
+                // P1-3：sounds/ 下不受支持的音频被跳过时给出提示，不再静默丢数据。
+                var skippedAudio = summary.Results.FirstOrDefault(
+                    result => result.SkippedAudioPaths.Count > 0);
+
+                if (skippedAudio != null)
+                    _out.WriteLine("  " + _localizer.Format(
+                        "cli.report.compose.audioSkipped",
+                        string.Join("、", skippedAudio.SkippedAudioPaths.Select(Path.GetFileName))));
             }
         }
 

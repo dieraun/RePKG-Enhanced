@@ -3,6 +3,7 @@
 
 using System;
 using System.IO;
+using RePKG.Shared.Export;
 
 namespace RePKG.Gui.ViewModels
 {
@@ -27,11 +28,6 @@ namespace RePKG.Gui.ViewModels
             ".json", ".txt", ".html", ".htm", ".css", ".js", ".xml", ".md", ".ini", ".cfg", ".shader", ".vert", ".frag"
         };
 
-        private static readonly string[] AudioExtensions =
-        {
-            ".ogg", ".mp3", ".wav", ".flac", ".aac", ".m4a"
-        };
-
         private static readonly string[] VideoExtensions =
         {
             ".mp4", ".webm", ".mov", ".mkv", ".avi"
@@ -44,7 +40,8 @@ namespace RePKG.Gui.ViewModels
             if (Matches(extension, ImageExtensions)) return EntryKind.Image;
             if (Matches(extension, TextExtensions)) return EntryKind.Text;
             if (Matches(extension, VideoExtensions)) return EntryKind.Video;
-            if (Matches(extension, AudioExtensions)) return EntryKind.Audio;
+            // P1-3：音频扩展名与导出/合成共用 AudioFormats，避免 GUI 分类与导出规则分叉。
+            if (AudioFormats.IsSupported(extension)) return EntryKind.Audio;
 
             return EntryKind.Other;
         }

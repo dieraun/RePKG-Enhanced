@@ -34,6 +34,7 @@ namespace RePKG.Shared.Export
             long bytesWritten,
             string? sourceVideoPath,
             IReadOnlyList<string>? sourceAudioPaths,
+            IReadOnlyList<string>? skippedAudioPaths,
             bool transcoded,
             string? note)
         {
@@ -43,6 +44,7 @@ namespace RePKG.Shared.Export
             BytesWritten = bytesWritten;
             SourceVideoPath = sourceVideoPath;
             SourceAudioPaths = sourceAudioPaths ?? Array.Empty<string>();
+            SkippedAudioPaths = skippedAudioPaths ?? Array.Empty<string>();
             Transcoded = transcoded;
             Note = note;
         }
@@ -64,6 +66,9 @@ namespace RePKG.Shared.Export
         /// <summary>实际选中的音频源（按写入顺序）。</summary>
         public IReadOnlyList<string> SourceAudioPaths { get; }
 
+        /// <summary>位于 sounds/ 下但扩展名不支持合成、已跳过的音频（P1-3：不再静默丢弃）。</summary>
+        public IReadOnlyList<string> SkippedAudioPaths { get; }
+
         /// <summary>视频轨是否经过有损转码。</summary>
         public bool Transcoded { get; }
 
@@ -81,6 +86,7 @@ namespace RePKG.Shared.Export
             long bytesWritten,
             string? sourceVideoPath,
             IReadOnlyList<string> sourceAudioPaths,
+            IReadOnlyList<string> skippedAudioPaths,
             bool transcoded,
             string? note)
             => new Mp4CompositionResult(
@@ -90,20 +96,23 @@ namespace RePKG.Shared.Export
                 bytesWritten,
                 sourceVideoPath,
                 sourceAudioPaths,
+                skippedAudioPaths,
                 transcoded,
                 note);
 
         internal static Mp4CompositionResult Skip(
             string reason,
             string? sourceVideoPath = null,
-            IReadOnlyList<string>? sourceAudioPaths = null)
-            => new Mp4CompositionResult(Mp4CompositionStatus.Skipped, null, reason, 0, sourceVideoPath, sourceAudioPaths, false, null);
+            IReadOnlyList<string>? sourceAudioPaths = null,
+            IReadOnlyList<string>? skippedAudioPaths = null)
+            => new Mp4CompositionResult(Mp4CompositionStatus.Skipped, null, reason, 0, sourceVideoPath, sourceAudioPaths, skippedAudioPaths, false, null);
 
         internal static Mp4CompositionResult Fail(
             string reason,
             string? sourceVideoPath = null,
-            IReadOnlyList<string>? sourceAudioPaths = null)
-            => new Mp4CompositionResult(Mp4CompositionStatus.Failed, null, reason, 0, sourceVideoPath, sourceAudioPaths, false, null);
+            IReadOnlyList<string>? sourceAudioPaths = null,
+            IReadOnlyList<string>? skippedAudioPaths = null)
+            => new Mp4CompositionResult(Mp4CompositionStatus.Failed, null, reason, 0, sourceVideoPath, sourceAudioPaths, skippedAudioPaths, false, null);
     }
 
     /// <summary>一批包的合成计数（控制台只打一行，明细留在 <see cref="Results"/> 里给日志用）。</summary>
@@ -160,8 +169,6 @@ namespace RePKG.Shared.Export
         public const string MaterialsDirectoryName = "materials";
 
         private const string VideoExtension = ".mp4";
-
-        private static readonly string[] AudioExtensions = { ".ogg", ".mp3" };
 
         /// <summary>
         /// 尝试为一个已导出的 pkg 目录合成 MP4，输出名保持 &lt;包文件名&gt;.mp4（CLI 兼容契约）。
@@ -245,7 +252,9 @@ namespace RePKG.Shared.Export
                 var root = Path.GetFullPath(sourceDirectory);
                 var targetRoot = Path.GetFullPath(outputDirectory);
                 var outputPath = Path.Combine(targetRoot, outputFileName);
-                var files = EnumerateFiles(root);
+                var enumerated = EnumerateFiles(root);
+                var files = enumerated.Files;
+                var skippedAudio = enumerated.SkippedAudio;
 
                 var video = SelectVideo(files, root, outputPath);
 
@@ -253,16 +262,17 @@ namespace RePKG.Shared.Export
                 {
                     return Mp4CompositionResult.Skip(
                         "找到多个同优先级视频，无法确定视频源：" +
-                        string.Join("、", video.Ambiguous.Select(path => Relative(root, path))));
+                        string.Join("、", video.Ambiguous.Select(path => Relative(root, path))),
+                        skippedAudioPaths: skippedAudio);
                 }
 
                 if (video.Selected == null)
-                    return Mp4CompositionResult.Skip("没有找到可合成的 MP4 视频（已递归搜索整个目录）。");
+                    return Mp4CompositionResult.Skip("没有找到可合成的 MP4 视频（已递归搜索整个目录）。", skippedAudioPaths: skippedAudio);
 
                 var audio = SelectAudio(files, root);
 
                 if (!Mp4Composer.IsAvailable)
-                    return Mp4CompositionResult.Skip("缺少 av*.dll（FFmpeg 共享库），跳过合成。", video.Selected, audio);
+                    return Mp4CompositionResult.Skip("缺少 av*.dll（FFmpeg 共享库），跳过合成。", video.Selected, audio, skippedAudio);
 
                 var outputExisted = File.Exists(outputPath);
 
@@ -280,6 +290,7 @@ namespace RePKG.Shared.Export
                     result.BytesWritten,
                     video.Selected,
                     audio,
+                    skippedAudio,
                     result.Transcoded,
                     note);
             }
@@ -316,23 +327,30 @@ namespace RePKG.Shared.Export
             return summary;
         }
 
-        private static List<string> EnumerateFiles(string root)
+        // 返回候选视频/音频；sounds/ 下扩展名不受支持的音频单独记下来，供调用方提示（P1-3）。
+        private static (List<string> Files, List<string> SkippedAudio) EnumerateFiles(string root)
         {
             var files = new List<string>();
+            var skippedAudio = new List<string>();
 
             foreach (var path in Directory.EnumerateFiles(root, "*", SearchOption.AllDirectories))
             {
                 var extension = Path.GetExtension(path);
 
                 if (string.Equals(extension, VideoExtension, StringComparison.OrdinalIgnoreCase) ||
-                    AudioExtensions.Any(item => string.Equals(extension, item, StringComparison.OrdinalIgnoreCase)))
+                    AudioFormats.IsSupported(extension))
                 {
                     files.Add(path);
+                }
+                else if (IsInDirectory(root, path, SoundsDirectoryName))
+                {
+                    skippedAudio.Add(path);
                 }
             }
 
             files.Sort(StringComparer.Ordinal);
-            return files;
+            skippedAudio.Sort(StringComparer.Ordinal);
+            return (files, skippedAudio);
         }
 
         private static (string? Selected, IReadOnlyList<string> Ambiguous) SelectVideo(
@@ -386,8 +404,7 @@ namespace RePKG.Shared.Export
         private static List<string> SelectAudio(List<string> files, string root)
         {
             var candidates = files
-                .Where(path => AudioExtensions.Any(extension =>
-                    string.Equals(Path.GetExtension(path), extension, StringComparison.OrdinalIgnoreCase)))
+                .Where(path => AudioFormats.IsSupported(path))
                 .ToList();
 
             if (candidates.Count == 0)
