@@ -366,10 +366,8 @@ DXT1/3/5 decoding is the managed implementation that shipped with upstream RePKG
 | [Decision records](docs/DECISIONS.md) | 38 ADRs: the "why not that" behind every choice |
 
 <details>
-<summary>One more screenshot</summary>
+<summary>One more note</summary>
 
-A **5504×2752** texture from a real 30-entry Workshop scene (`materials/p43_3_ori_1.tex`, 11.62 MiB), opened in the zoom viewer at roughly 2× — the pan/zoom window keeps up with a texture that size. The package is not bundled with this repository; the screenshot was taken from a package that was already on disk.
-
-![Zoomed view of a 5504×2752 texture from a real workshop package](docs/images/easter-egg-furry-v4.1.png)
+The 4.1.0 zoom viewer was also tried against real material, not only synthetic fixtures: a **5504×2752** texture (`materials/p43_3_ori_1.tex`, 11.62 MiB) from a 30-entry Workshop scene opens at roughly 2× and still pans and zooms smoothly. The package is not bundled with this repository, and no screenshot from it is committed.
 
 </details>
