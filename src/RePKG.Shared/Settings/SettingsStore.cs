@@ -30,6 +30,10 @@ public sealed class AppSettings
     /// <summary>预览单条 TEX 原始数据上限（MB）；0 回退默认 300，硬顶 2048。</summary>
     public int PreviewMaxMegabytes { get; set; } = TexLimits.DefaultMegabytes;
 
+    /// <summary>预览画质：0 原图 / 1 高清（最长边 4096）/ 2 均衡（最长边 2048）。</summary>
+    // 新增键不升 CurrentVersion（ADR-038）：缺键走默认值。
+    public int PreviewQuality { get; set; }
+
     /// <summary>导出并发度（GUI 默认 2，上限取核数一半）。</summary>
     public int Concurrency { get; set; } = 2;
 
@@ -109,6 +113,7 @@ public sealed class AppSettings
             IncludeMaterialJson = IncludeMaterialJson,
             TexMaxEntryMegabytes = TexMaxEntryMegabytes,
             PreviewMaxMegabytes = PreviewMaxMegabytes,
+            PreviewQuality = PreviewQuality,
             Concurrency = Concurrency,
             EntryConcurrency = EntryConcurrency,
             CopyBufferMegabytes = CopyBufferMegabytes,
@@ -140,6 +145,7 @@ public sealed class AppSettings
         // 设置文件层保留 CLI 的 8192 上限；GUI 载入时再按 TexLimits.GuiMaximumMegabytes 夹到 2048 并写回。
         TexMaxEntryMegabytes = TexLimits.NormalizeMegabytes(TexMaxEntryMegabytes);
         PreviewMaxMegabytes = TexLimits.NormalizeMegabytes(PreviewMaxMegabytes, TexLimits.GuiMaximumMegabytes);
+        PreviewQuality = Math.Clamp(PreviewQuality, 0, 2);
         Concurrency = Math.Clamp(Concurrency, 1, Math.Max(1, Environment.ProcessorCount));
         EntryConcurrency = Math.Clamp(EntryConcurrency, 1, 4);
         CopyBufferMegabytes = CopyBufferMegabytes is 1 or 4 or 8 ? CopyBufferMegabytes : 1;
@@ -254,6 +260,7 @@ public sealed class SettingsStore
             settings.IncludeMaterialJson = ReadBool(root, "includeMaterialJson", settings.IncludeMaterialJson);
             settings.TexMaxEntryMegabytes = ReadInt(root, "texMaxEntryMegabytes", settings.TexMaxEntryMegabytes);
             settings.PreviewMaxMegabytes = ReadInt(root, "previewMaxMegabytes", settings.PreviewMaxMegabytes);
+            settings.PreviewQuality = ReadInt(root, "previewQuality", settings.PreviewQuality);
             settings.Concurrency = ReadInt(root, "concurrency", settings.Concurrency);
             settings.EntryConcurrency = ReadInt(root, "entryConcurrency", settings.EntryConcurrency);
             settings.CopyBufferMegabytes = ReadInt(root, "copyBufferMegabytes", settings.CopyBufferMegabytes);
@@ -366,6 +373,7 @@ public sealed class SettingsStore
                 writer.WriteBoolean("includeMaterialJson", normalized.IncludeMaterialJson);
                 writer.WriteNumber("texMaxEntryMegabytes", normalized.TexMaxEntryMegabytes);
                 writer.WriteNumber("previewMaxMegabytes", normalized.PreviewMaxMegabytes);
+                writer.WriteNumber("previewQuality", normalized.PreviewQuality);
                 writer.WriteNumber("concurrency", normalized.Concurrency);
                 writer.WriteNumber("entryConcurrency", normalized.EntryConcurrency);
                 writer.WriteNumber("copyBufferMegabytes", normalized.CopyBufferMegabytes);

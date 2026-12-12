@@ -158,7 +158,7 @@ dotnet run --project src\RePKG.Gui -c Release
 
 ## 6. 已知限制
 
-1. **视频预览只解首帧**（不内嵌播放器）：MP4 显示首帧、时长、分辨率与编码；不播放、不拖动、不读整段码流。需要播放请用系统播放器。
+1. **视频预览只解首帧**（不内嵌播放器）：MP4 显示首帧、时长、分辨率与编码；不播放、不拖动、不读整段码流；界面不提供「用系统播放器打开」，需要播放请自行用播放器打开导出文件。
 2. **大包清单加载是全量元数据**：`PackageFileSource.Open` 会读完整条目表（只读元数据，不碰数据区）。10 万条目级别的包会占用可观内存（每条 ≈ 100 B 级）；阶段 0 已确认这是可接受口径，未做分页。
 3. **预览是 fire-and-forget**：快速连点条目时只保留最后一次结果（VM 用 token 丢弃过期结果），预览无进度条。
 4. **导出并发默认 2，上限 `max(1, ProcessorCount/2)`**：GUI 的并发 NumericUpDown 由 `ConcurrencyMax` 封顶，`settings.json` 载入时取值被夹到 `[1, ProcessorCount]`；CLI 的 `--concurrency` 不受此限。默认 2 而非 CPU 数，是因为并发写同一块磁盘时收益很快变负。**条目并行**是包内并发，默认 1（关闭）、上限 4，不足 4 核时队列自动按 1 运行；在途字节预算 512 MiB，避免同时解多个大 TEX。
@@ -177,6 +177,7 @@ v3.0.0 在导出面板与条目列表上新增：
 | 导航 | **预览 / 解包 / 转换 / 关于** 四个标签页 | 预览与解包各自持有 `PackageModeViewModel`，切换标签页不清空另一模式的选择与进度；导出只存在于解包页 |
 | 转换 · 输入列表 | 添加图片/视频/音频、移除、上移/下移、清空、拖拽排序 | 顺序即帧顺序，条目显示序号；PNG/JPG 归图片，MP4 归视频，OGG/MP3 归音频；目录、缺失文件与未知后缀进入错误区 |
 | 转换 · 输出 | 输出目录、质量三档、帧率、GIF 延时 | 质量默认中（High/Medium/Low），帧率 1–120（默认 30，只用于从动画解出的连续帧），GIF 延时 20–500 ms（默认 100），每帧停留 20–10000 ms（默认 1000，图片序列按它会话时长），循环次数 1–10（默认 1）；连同输出目录共六项写入 `settings.json`。产物按批次落在独立子目录：`<首图名去尾部序号>-frames/`、`<视频名>-audio/`、`<目录名>-compose/`，重名追加 ` (2)` |
+| 转换 · MP4 色彩 | 图片序列合成 MP4 的着色 | 图片帧是 RGBA，编码前换序成 BGRA 再交给编码器；容器写 BT.709 色彩标记（`color_primaries`/`color_trc`/`colorspace`=bt709、`color_range`=tv），缩放矩阵与标记一致（sRGB 全范围→BT.709 limited），避免导出视频色偏 |
 | 转换 · 动作 | PNG→JPG / PNG→GIF / PNG→MP4 / MP4→有声 / 目录合成 | JPG 从 `<批次>-frames/0001.jpg` 起；GIF 为 `<批次>-frames/source.gif`；MP4 为 `<批次>-frames/source.mp4`；有声为 `<原文件名>-audio.mp4` 且绝不覆盖输入；目录合成输出 `<目录名>.mp4`。GIF/MP4 每批只产一个文件 |
 | 转换 · 错误区 | 具体到文件的失败原因 | 尺寸不一致指出两个文件及尺寸、0 帧、非图片、文件名重复、缺音频、输出会覆盖输入分别报错；不静默缩放 |
 | 解包 · 导出选项 | **默认选中**下拉 | `DefaultSelectionOptions`：全部 / 成品媒体（MP4/图片/TEX）/ 推荐（媒体 + 音频）/ 文本 / 音频 / 其它 / 不选，对应 `DefaultSelectionMode`。只有用户操作该控件才写回 `settings.json` 的 `defaultSelection`；`settings.json` 不存在的新用户首启显示「推荐」但不写回；旧值 `media` 解析为「推荐」，新「成品媒体」写 `media-only` |
@@ -186,10 +187,10 @@ v3.0.0 在导出面板与条目列表上新增：
 | 解包 · 错误区 | **失败条目**（路径 + 原因） | `ExportJobResult.FailedEntries` 累积到 `UnpackModeViewModel.FailedEntries`；有失败时写 `errors/yyyyMMdd-HHmmss-gui-unpack.log` 并显示实际路径，错误区不自动消失 |
 | 性能分组 | **并发度** NumericUpDown | 1 .. `ConcurrencyMax = max(1, ProcessorCount/2)`，默认 2；写回 `concurrency` |
 | 性能分组 | **条目并行** NumericUpDown | 1–4，默认 1（关闭）；写回 `entryConcurrency`；不足 4 核时队列强制 1，在途字节预算 512 MiB |
-| 预览 · 底栏 | **预览上限（MB）** NumericUpDown | 32–2048，默认 300，写回 `previewMaxMegabytes`；与解包上限独立；对**所有条目**生效（非 TEX 先比 `entry.Length`，TEX 按所选 mipmap 存储字节 + 512 MB 解码预算） |
+| 预览 · 底栏 | **预览上限（MB）** NumericUpDown + **预览画质** ComboBox | 上限 32–2048，默认 300，写回 `previewMaxMegabytes`；与解包上限独立；对**所有条目**生效（非 TEX 先比 `entry.Length`，TEX 按所选 mipmap 存储字节 + 512 MB 解码预算）。画质三档：原图（不缩放）/ 高清最长边 4096 / 均衡最长边 2048，写回 `previewQuality`（0/1/2），切换后重载当前预览 |
 | 预览 · 文件树 | 包列表右侧的目录树 | 只由真实条目前缀生成；`materials/`、`sounds/` 存在时置顶并展开，不存在不伪造；选中节点过滤条目 |
 | 预览 · 信息栏 | 条目/包信息 | 条目=大小、包内偏移、类型；包=大小、作者、包文件修改时间；不显示原始字节数 |
-| 预览 · 媒体 | MP4 首帧 / OGG·MP3 波形 | 进程内 libav 读头部与必要帧；首帧 BGRA→PNG，波形 200 bin；原生库缺失显示「原生库未加载」而非抛栈 |
+| 预览 · 媒体 | MP4 首帧 / OGG·MP3 波形 | 进程内 libav 读头部与必要帧；首帧 BGRA→PNG，波形 200 bin；原生库缺失显示「原生库未加载」而非抛栈；点击图片/首帧弹出可滚动放大窗口（Esc 关闭），不改动预览数据 |
 | 关于 · 第三方组件 | 许可证清单 + FFmpeg 源码入口 | Avalonia / CommunityToolkit.Mvvm / SkiaSharp / K4os.Compression.LZ4 / FFmpeg.AutoGen / FFmpeg 共享库；共享库标注 LGPL-3.0-or-later，按钮打开 `AppInfo.FfmpegSourceUrl` |
 | 关于 · 更新检查 | 「启动时自动检查更新」勾选 | 默认开；首启（或标记未写入时）只检查一次，先写 `autoCheckUpdateDone` 再请求；关闭后启动不联网；手动按钮始终可用 |
 | 全局样式 | 卡片 / 标题 / 间距 / 细进度条 / 禁用态 | `App.axaml` 的 `GapSmall/Medium/Large`、`Border.card`、`TextBlock.sectionTitle`、4 px 进度条、0.45 禁用透明度；全部使用主题动态资源 |

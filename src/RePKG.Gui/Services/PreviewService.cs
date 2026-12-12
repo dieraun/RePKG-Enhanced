@@ -64,6 +64,14 @@ namespace RePKG.Gui.Services
         /// <summary>媒体（视频/音频）预览解码超时：30 秒，超时按「超出媒体预览预算」处理。</summary>
         public static readonly TimeSpan MediaTimeout = TimeSpan.FromSeconds(30);
 
+        /// <summary>预览画质档位：0 原图不限制，1 高清（最长边 4096），2 均衡（最长边 2048）。</summary>
+        public static int MaxDimensionForQuality(int quality) => quality switch
+        {
+            1 => 4096,
+            2 => 2048,
+            _ => 0
+        };
+
         public static PreviewData Load(
             string packagePath,
             string fullPath,
@@ -71,7 +79,8 @@ namespace RePKG.Gui.Services
             ILocalizer localizer,
             long maxBytes = long.MaxValue,
             long maxDecodeBytes = PreviewDecodeBudgetBytes,
-            CancellationToken cancellationToken = default)
+            CancellationToken cancellationToken = default,
+            int maxDimension = 0)
         {
             if (localizer == null) throw new ArgumentNullException(nameof(localizer));
 
@@ -89,7 +98,8 @@ namespace RePKG.Gui.Services
                 maxBytes,
                 maxDecodeBytes,
                 localizer,
-                cancellationToken);
+                cancellationToken,
+                maxDimension);
         }
 
         /// <summary>
@@ -102,7 +112,8 @@ namespace RePKG.Gui.Services
             ILocalizer localizer,
             long maxBytes = long.MaxValue,
             long maxDecodeBytes = PreviewDecodeBudgetBytes,
-            CancellationToken cancellationToken = default)
+            CancellationToken cancellationToken = default,
+            int maxDimension = 0)
         {
             if (localizer == null) throw new ArgumentNullException(nameof(localizer));
 
@@ -123,7 +134,8 @@ namespace RePKG.Gui.Services
                 maxBytes,
                 maxDecodeBytes,
                 localizer,
-                cancellationToken);
+                cancellationToken,
+                maxDimension);
         }
 
         private static PreviewData LoadEntry(
@@ -134,7 +146,8 @@ namespace RePKG.Gui.Services
             long maxBytes,
             long maxDecodeBytes,
             ILocalizer localizer,
-            CancellationToken cancellationToken)
+            CancellationToken cancellationToken,
+            int maxDimension)
         {
             if (maxBytes <= 0)
                 maxBytes = long.MaxValue;
@@ -154,7 +167,8 @@ namespace RePKG.Gui.Services
                         return new PreviewData(text: ReadText(stream, length, localizer));
 
                 case EntryKind.Image:
-                    return LoadImage(open, fullPath, length, maxBytes, maxDecodeBytes, localizer, cancellationToken);
+                    return LoadImage(open, fullPath, length, maxBytes, maxDecodeBytes, localizer, cancellationToken,
+                        maxDimension);
 
                 case EntryKind.Video:
                 case EntryKind.Audio:
@@ -267,7 +281,8 @@ namespace RePKG.Gui.Services
             long maxBytes,
             long maxDecodeBytes,
             ILocalizer localizer,
-            CancellationToken cancellationToken)
+            CancellationToken cancellationToken,
+            int maxDimension)
         {
             var extension = Path.GetExtension(fullPath);
 
@@ -281,10 +296,10 @@ namespace RePKG.Gui.Services
                 using (var stream = open())
                     stream.CopyTo(memory);
 
-                return new PreviewData(imageBytes: memory.ToArray());
+                return new PreviewData(imageBytes: LimitDimension(memory.ToArray(), maxDimension));
             }
 
-            return LoadTex(open, maxBytes, maxDecodeBytes, localizer, cancellationToken);
+            return LoadTex(open, maxBytes, maxDecodeBytes, localizer, cancellationToken, maxDimension);
         }
 
         private static PreviewData LoadTex(
@@ -292,7 +307,8 @@ namespace RePKG.Gui.Services
             long maxBytes,
             long maxDecodeBytes,
             ILocalizer localizer,
-            CancellationToken cancellationToken)
+            CancellationToken cancellationToken,
+            int maxDimension)
         {
             ITex probe;
 
@@ -305,7 +321,7 @@ namespace RePKG.Gui.Services
             if (probe.IsVideoTexture)
             {
                 // P0-3：视频贴图不再只给一句提示，先尝试用嵌入的 MP4 解出首帧做封面。
-                var cover = TryLoadVideoTextureCover(open, localizer, cancellationToken);
+                var cover = TryLoadVideoTextureCover(open, localizer, cancellationToken, maxDimension);
 
                 if (cover != null)
                     return cover;
@@ -315,7 +331,11 @@ namespace RePKG.Gui.Services
                     details: DescribeTex(probe, null, localizer));
             }
 
-            var choice = SelectMipmap(probe, maxBytes, maxDecodeBytes);
+            var choice = SelectMipmap(probe, maxBytes, maxDecodeBytes, maxDimension);
+
+            // 画质档位只是「用更小的 mipmap」，没有满足尺寸的级别时退回原选择，不能让预览变成不可用。
+            if (choice == null && maxDimension > 0)
+                choice = SelectMipmap(probe, maxBytes, maxDecodeBytes);
 
             if (choice == null)
                 return NoFittingMipmap(probe, maxBytes, maxDecodeBytes, localizer);
@@ -354,6 +374,9 @@ namespace RePKG.Gui.Services
                 MaxGifFrames = tex.IsGif ? 16 : 0
             });
 
+            // 动画 GIF 不缩放（缩放会丢掉后续帧），静态图按画质档位下采样。
+            var imageBytes = tex.IsGif ? output.ToArray() : LimitDimension(output.ToArray(), maxDimension);
+
             if (choice.Value.Level > 0)
                 details = details + Environment.NewLine + localizer.Format(
                     "gui.preview.texDowngraded", choice.Value.Level, choice.Value.Width, choice.Value.Height);
@@ -361,7 +384,7 @@ namespace RePKG.Gui.Services
             if (tex.IsGif)
                 details = details + Environment.NewLine + localizer.Get("gui.preview.gifInfo");
 
-            return new PreviewData(imageBytes: output.ToArray(), details: details);
+            return new PreviewData(imageBytes: imageBytes, details: details);
         }
 
         /// <summary>
@@ -371,7 +394,8 @@ namespace RePKG.Gui.Services
         private static PreviewData? TryLoadVideoTextureCover(
             Func<Stream> open,
             ILocalizer localizer,
-            CancellationToken cancellationToken)
+            CancellationToken cancellationToken,
+            int maxDimension)
         {
             try
             {
@@ -401,7 +425,8 @@ namespace RePKG.Gui.Services
                     result.FrameWidth <= 0 || result.FrameHeight <= 0)
                     return null;
 
-                var png = EncodeBgra(result.FrameBgra, result.FrameWidth, result.FrameHeight);
+                var png = LimitDimension(EncodeBgra(result.FrameBgra, result.FrameWidth, result.FrameHeight),
+                    maxDimension);
 
                 return new PreviewData(imageBytes: png, details: DescribeMedia(result, localizer), framePng: png);
             }
@@ -462,7 +487,7 @@ namespace RePKG.Gui.Services
                 details: DescribeTex(probe, null, localizer));
         }
 
-        private static MipmapChoice? SelectMipmap(ITex tex, long maxBytes, long maxDecodeBytes)
+        private static MipmapChoice? SelectMipmap(ITex tex, long maxBytes, long maxDecodeBytes, int maxDimension = 0)
         {
             var mipmaps = tex.FirstImage?.Mipmaps;
 
@@ -476,6 +501,9 @@ namespace RePKG.Gui.Services
                 var decoded = EstimateDecodedBytes(mipmap.Width, mipmap.Height);
 
                 if (stored > maxBytes || decoded > maxDecodeBytes)
+                    continue;
+
+                if (maxDimension > 0 && (mipmap.Width > maxDimension || mipmap.Height > maxDimension))
                     continue;
 
                 return new MipmapChoice(i, mipmap.Width, mipmap.Height, mipmaps.Count);
@@ -587,6 +615,45 @@ namespace RePKG.Gui.Services
             return duration.TotalHours >= 1
                 ? duration.ToString(@"h\:mm\:ss", CultureInfo.InvariantCulture)
                 : duration.ToString(@"m\:ss", CultureInfo.InvariantCulture);
+        }
+
+        /// <summary>
+        /// 按最长边上限下采样 PNG；maxDimension&lt;=0、解码失败或本来就不超限时原样返回。
+        /// SkiaSharp 3.x 只有 DrawImage 接受 SKSamplingOptions（DrawBitmap 仍走 SKPaint），这里用 Surface 重绘。
+        /// </summary>
+        private static byte[] LimitDimension(byte[] imageBytes, int maxDimension)
+        {
+            if (maxDimension <= 0 || imageBytes.Length == 0)
+                return imageBytes;
+
+            using var source = SKBitmap.Decode(imageBytes);
+
+            if (source == null)
+                return imageBytes;
+
+            var longest = Math.Max(source.Width, source.Height);
+
+            if (longest <= maxDimension)
+                return imageBytes;
+
+            var scale = (double) maxDimension / longest;
+            var width = Math.Max(1, (int) Math.Round(source.Width * scale));
+            var height = Math.Max(1, (int) Math.Round(source.Height * scale));
+            var info = new SKImageInfo(width, height, SKColorType.Bgra8888, SKAlphaType.Premul);
+
+            using var surface = SKSurface.Create(info);
+
+            if (surface == null)
+                return imageBytes;
+
+            using var image = SKImage.FromBitmap(source);
+            surface.Canvas.DrawImage(image, new SKRect(0, 0, width, height),
+                new SKSamplingOptions(SKFilterMode.Linear, SKMipmapMode.Linear));
+
+            using var snapshot = surface.Snapshot();
+            using var data = snapshot.Encode(SKEncodedImageFormat.Png, 90);
+
+            return data.ToArray();
         }
 
         private static byte[] EncodeBgra(byte[] bgra, int width, int height)

@@ -291,6 +291,16 @@ namespace RePKG.Muxing
             context->max_b_frames = 0;
             context->pix_fmt = AVPixelFormat.AV_PIX_FMT_YUV420P;
 
+            // 明确写 BT.709 色彩信息：RGB 源按 BT.709 转 YUV，并把结果标进容器，
+            // 避免播放器按未知矩阵/量化范围猜测导致色偏（P0-2 颜色修正）。
+            context->color_range = AVColorRange.AVCOL_RANGE_MPEG;
+            context->colorspace = AVColorSpace.AVCOL_SPC_BT709;
+            context->color_primaries = AVColorPrimaries.AVCOL_PRI_BT709;
+            context->color_trc = AVColorTransferCharacteristic.AVCOL_TRC_BT709;
+
+            // MP4 的 SPS/PPS 应放在 extradata（avcC）里。
+            context->flags |= ffmpeg.AV_CODEC_FLAG_GLOBAL_HEADER;
+
             if (_frameHoldMilliseconds > 0)
             {
                 context->time_base = new AVRational { num = 1, den = 1000 };
@@ -465,6 +475,15 @@ namespace RePKG.Muxing
 
                 if (_bgraScaler == null)
                     throw new Mp4ComposeException("创建 BGRA 转 YUV 缩放器失败。");
+
+                // sRGB 全范围 -> BT.709 limited 范围；系数必须与容器里的颜色标记一致。
+                var bt709 = ffmpeg.sws_getCoefficients(ffmpeg.SWS_CS_ITU709);
+                int_array4 table = default;
+
+                for (var i = 0; i < 4; i++)
+                    ((int*)&table)[i] = bt709[i];
+
+                ffmpeg.sws_setColorspaceDetails(_bgraScaler, table, 1, table, 0, 0, 1 << 16, 1 << 16);
             }
 
             _bgraSrcData[0] = source;

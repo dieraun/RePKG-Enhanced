@@ -485,6 +485,10 @@ namespace RePKG.Shared.Conversion
                 preferredEncoder,
                 holdMilliseconds);
 
+            // ImageFrameCodec 输出 RGBA；编码器的 EncodeBgra 入口按 BGRA 解释字节，必须先换序，
+            // 否则红蓝通道互换（图片没色偏、合成视频色偏的根因之一）。
+            var bgraBuffer = new byte[checked(batch.Width * batch.Height * 4)];
+
             // loops（1-10）把同一批帧重复写入，时长 = 帧数 × 每帧停留 × loops。
             for (var pass = 0; pass < loops; pass++)
             {
@@ -492,7 +496,8 @@ namespace RePKG.Shared.Conversion
                 {
                     cancellationToken.ThrowIfCancellationRequested();
                     var frame = ImageFrameCodec.Decode(path);
-                    encoder.EncodeBgra(frame.Rgba, frame.Width, frame.Height, frame.Width * 4, cancellationToken);
+                    CopyRgbaToBgra(frame.Rgba, bgraBuffer);
+                    encoder.EncodeBgra(bgraBuffer, frame.Width, frame.Height, frame.Width * 4, cancellationToken);
                 }
             }
 
@@ -507,6 +512,20 @@ namespace RePKG.Shared.Conversion
                     "gui.convert.note.cropped",
                     batch.Width + "×" + batch.Height,
                     encoder.Width + "×" + encoder.Height));
+        }
+
+        private static void CopyRgbaToBgra(byte[] rgba, byte[] bgra)
+        {
+            if (rgba.Length != bgra.Length)
+                throw new ArgumentException("RGBA 与 BGRA 缓冲长度不一致。", nameof(bgra));
+
+            for (var i = 0; i + 3 < rgba.Length; i += 4)
+            {
+                bgra[i] = rgba[i + 2];
+                bgra[i + 1] = rgba[i + 1];
+                bgra[i + 2] = rgba[i];
+                bgra[i + 3] = rgba[i + 3];
+            }
         }
 
         private sealed class ImageBatch

@@ -438,6 +438,42 @@ namespace RePKG.Tests.Shared.Export
             Assert.Contains("voice.wma", string.Join("、", note.Arguments));
         }
 
+        [Fact]
+        public void ImagesToMp4_PreservesColorChannels()
+        {
+            Assert.SkipUnless(Mp4Composer.IsAvailable, "本机没有 av*.dll，跳过颜色通道用例。");
+
+            var input = Path.Combine(_root, "color-in");
+            var output = Path.Combine(_root, "color-out");
+            Directory.CreateDirectory(input);
+            var first = WritePng(Path.Combine(input, "r0.png"), 32, 32, SKColors.Red);
+            var second = WritePng(Path.Combine(input, "r1.png"), 32, 32, SKColors.Red);
+
+            var result = ConversionEngine.ImagesToMp4(
+                new[] { first, second },
+                Array.Empty<string>(),
+                output,
+                30,
+                Mp4EncodeQuality.Medium,
+                holdMilliseconds: 200);
+
+            Assert.True(result.Success, Describe(result));
+
+            using var stream = File.OpenRead(result.OutputPath!);
+            var preview = MediaPreview.Load(stream, ".mp4");
+
+            Assert.Null(preview.Error);
+            Assert.NotNull(preview.FrameBgra);
+
+            var frame = preview.FrameBgra!;
+            var pixel = (preview.FrameHeight / 2 * preview.FrameWidth + preview.FrameWidth / 2) * 4;
+
+            // BGRA：纯红必须仍偏红。图片帧是 RGBA，编码器按 BGRA 解释时红蓝会互换。
+            Assert.True(frame[pixel + 2] > 180, "R=" + frame[pixel + 2]);
+            Assert.True(frame[pixel + 1] < 80, "G=" + frame[pixel + 1]);
+            Assert.True(frame[pixel] < 80, "B=" + frame[pixel]);
+        }
+
         // 16-bit 单声道 8 kHz 正弦 WAV：不依赖外部工具，用来验证 wav 参与合成。
         private static string WriteWav(string path, int sampleRate = 8000, double seconds = 0.5)
         {

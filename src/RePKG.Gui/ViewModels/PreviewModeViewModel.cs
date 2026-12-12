@@ -32,6 +32,7 @@ namespace RePKG.Gui.ViewModels
         private int _previewVersion;
         private bool _rebuildingTree;
         private byte[]? _framePng;
+        private byte[]? _previewBytes;
         private string? _standalonePath;
 
         public PreviewModeViewModel(IDialogService dialogs, ILocalizer localizer, Action<Action> post)
@@ -48,9 +49,13 @@ namespace RePKG.Gui.ViewModels
         {
             _settings = settings ?? SettingsStore.InMemory();
 
+            var saved = _settings.Load();
+
             PreviewMaxMegabytes = TexLimits.NormalizeMegabytes(
-                _settings.Load().PreviewMaxMegabytes,
+                saved.PreviewMaxMegabytes,
                 TexLimits.GuiMaximumMegabytes);
+
+            PreviewQuality = Math.Clamp(saved.PreviewQuality, 0, 2);
 
             _suspendSettingsSave = false;
         }
@@ -67,6 +72,24 @@ namespace RePKG.Gui.ViewModels
                 _ = LoadPreviewAsync(SelectedEntry);
         }
 
+        /// <summary>预览画质：0 原图，1 高清（最长边 4096），2 均衡（最长边 2048）。</summary>
+        [ObservableProperty]
+        private int _previewQuality;
+
+        partial void OnPreviewQualityChanged(int value)
+        {
+            PersistSettings();
+
+            if (!_suspendSettingsSave && !FastMode && SelectedEntry != null)
+                _ = LoadPreviewAsync(SelectedEntry);
+        }
+
+        /// <summary>当前预览图像的原始字节：放大查看时自行解码，避免复用到会被替换释放的 Bitmap。</summary>
+        public byte[]? PreviewImageBytes => _previewBytes;
+
+        public string ZoomTitle => Localizer.Format("gui.preview.zoomTitle",
+            SelectedEntry?.FullPath ?? string.Empty);
+
         private void PersistSettings()
         {
             if (_suspendSettingsSave)
@@ -74,6 +97,7 @@ namespace RePKG.Gui.ViewModels
 
             var settings = _settings.Load().Clone();
             settings.PreviewMaxMegabytes = TexLimits.NormalizeMegabytes(PreviewMaxMegabytes, TexLimits.GuiMaximumMegabytes);
+            settings.PreviewQuality = Math.Clamp(PreviewQuality, 0, 2);
             _settings.Save(settings);
         }
 
@@ -176,6 +200,7 @@ namespace RePKG.Gui.ViewModels
             PreviewNote = null;
             PreviewDetails = null;
             _framePng = null;
+            _previewBytes = null;
             _standalonePath = null;
             HasVideoCover = false;
             CanExportFirstFrame = false;
@@ -197,15 +222,16 @@ namespace RePKG.Gui.ViewModels
             var packagePath = SelectedPackage.Path;
             var standalone = SelectedPackage.IsStandalone;
             var maxBytes = TexLimits.BytesFromMegabytes(PreviewMaxMegabytes, TexLimits.GuiMaximumMegabytes);
+            var maxDimension = PreviewService.MaxDimensionForQuality(PreviewQuality);
 
             try
             {
                 var data = await Task.Run(
                         () => standalone
                             ? PreviewService.LoadStandalone(packagePath, entry.Kind, Localizer, maxBytes,
-                                PreviewService.PreviewDecodeBudgetBytes, token)
+                                PreviewService.PreviewDecodeBudgetBytes, token, maxDimension)
                             : PreviewService.Load(packagePath, entry.FullPath, entry.Kind, Localizer, maxBytes,
-                                PreviewService.PreviewDecodeBudgetBytes, token),
+                                PreviewService.PreviewDecodeBudgetBytes, token, maxDimension),
                         token)
                     .ConfigureAwait(true);
 
@@ -223,6 +249,8 @@ namespace RePKG.Gui.ViewModels
 
                 if (data.ImageBytes is {Length: > 0})
                 {
+                    _previewBytes = data.ImageBytes;
+
                     using var stream = new MemoryStream(data.ImageBytes);
                     PreviewImage = new Bitmap(stream);
                 }
@@ -350,24 +378,6 @@ namespace RePKG.Gui.ViewModels
             {
                 PreviewNote = Localizer.Format("gui.preview.exportFirstFrameFailed", ex.Message);
             }
-        }
-
-        /// <summary>
-        /// P0-3：用系统默认程序打开当前文件；包内条目还没有落盘文件，只提示先导出。
-        /// </summary>
-        [RelayCommand]
-        private async Task OpenWithSystemPlayerAsync()
-        {
-            var path = _standalonePath;
-
-            if (!string.IsNullOrEmpty(path) && File.Exists(path))
-            {
-                await Dialogs.OpenExternalAsync(path).ConfigureAwait(true);
-
-                return;
-            }
-
-            PreviewNote = Localizer.Get("gui.preview.openExternalUnavailable");
         }
 
         private void UpdateInfo()
