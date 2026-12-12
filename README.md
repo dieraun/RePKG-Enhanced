@@ -13,9 +13,21 @@
 Built on [notscuffed/RePKG](https://github.com/notscuffed/RePKG) (MIT, no longer maintained) with **the minimum necessary changes**: fix the root cause of its "large file extraction fails" behaviour, and add a cross-platform Avalonia desktop UI.
 There is exactly one parser core and one export queue — **the CLI and the GUI share both**.
 
-![Main window (light, English)](docs/images/main-window-en-light.png)
+![Main window (light, English)](docs/images/main-window-en-light-v4.1.png)
 
 ---
+
+## What's new in 4.1.0
+
+- **Output directories can no longer collide.** Two same-named packages from different folders now become `scene\` and `scene (2)\` — the fingerprint checks the source name, size, mtime **and absolute path** — and directories are reserved before extraction starts, so parallel exports never merge into one folder.
+- **Conversion batches are separated by target format.** `<batch>-frames-jpg\`, `-frames-gif\` and `-frames-mp4\` coexist, so converting the same frames to GIF no longer deletes an earlier MP4.
+- **MP4 colours are correct.** A channel-order bug (an RGB buffer read as BGR) is fixed, and the stream is tagged **BT.709** (primaries, transfer, matrix, limited range) with matching scaler coefficients, so players stop guessing.
+- **MP4 timing is predictable.** Duration is exactly `per-frame hold × frame count × loop count`; hold (20–10000 ms) and loops (1–10) are adjustable in the GUI.
+- **H.264 first.** Platform encoders are preferred (`h264_mf`, then QSV/NVENC/AMF, then `libopenh264`), output is `yuv420p`, and profile fallback is reported instead of silently changing quality.
+- **Windows player compatibility mode.** One toggle (off by default, confirmation required) moves `moov` in front of `mdat`, writes H.264 + AAC-LC 48 kHz and BT.709 tags, at the cost of speed and a slightly larger file.
+- **Preview quality you can steer.** Four modes — **Auto** (fits the real preview viewport), **High**, **Medium**, **Fast** — plus a click-to-zoom viewer with drag-pan, wheel zoom, double-click 100%/fit and ←/→ to walk the folder.
+- **Video textures are classed as video**, previewed as a first-frame cover with duration/resolution/codec, never played inline, and excluded from the image filter.
+- **Settings survive upgrades**: the loader reads a version and runs a migration chain before parsing, and missing keys fall back to defaults instead of breaking start-up.
 
 ## Why this exists
 
@@ -78,26 +90,36 @@ Working set is printed but never asserted — on a 7.9 GB machine it is perturbe
 - A failing entry is logged and skipped; the failure count feeds the summary and the exit code, and one corrupt package does not sink the batch.
 - Pause/cancel take effect at **entry boundaries**; cancelling removes temporary files, and already finished entries are kept by default.
 - Output is written **atomically** (temp file in the same directory, then `File.Move`), so an interruption never leaves a half-written target.
+- **One output directory per package, never merged**: the directory is fingerprinted by file name, size, mtime **and absolute path**, so two `scene.pkg` from different folders get `scene\` and `scene (2)\`, while re-extracting the same package reuses its folder.
+- **Conversion batches are split by target format** (`<first image>-frames-jpg|gif|mp4\`), so the JPG, GIF and MP4 results of the same frames never overwrite each other.
 
 ### 3. TEX / GIF / MP4: extraction and preview
 | Input | Output | Notes |
 |---|---|---|
 | `TEX` (RGBA8888 / R8 / RG88 / DXT1·3·5 / LZ4) | `PNG` | Decoded with SkiaSharp; pixels are cropped to the header size from the top-left in `TexToImageConverter` |
 | Animated `TEX` (`TEXS0001-0003` frame tables) | `GIF` | **Self-written GIF89a encoder** (LZW + median-cut quantisation + per-frame local colour tables); frames are composed, written and freed one at a time — never all materialised |
-| Video texture (`FIF_MP4`) | `MP4` | Validated against `ftypisom/ftypmsnv/ftypmp42`, then passed through |
+| Video texture (`FIF_MP4`) | `MP4` | Checks for an `ftyp` box, then passes the bytes through untouched |
 | Any image container format (`FIF_PNG` etc.) | as-is | Bytes are passed straight through |
 | Every TEX | `.json` | Wallpaper Engine texture metadata (`format`, flags, GIF sequence info) |
 
 `--no-tex-convert` disables conversion and exports the raw `.tex` — **use it for very large entries**: TEX conversion has to buffer that entry in memory (a per-entry cap of **300 MB by default, configurable** via `--tex-max-entry-mb` — up to 8192 MB on the CLI, 2048 MB in the GUI; an entry over the cap is written out as the original `.tex` and counted as over-limit instead of failing; a multi-mipmap entry whose total exceeds the cap is downgraded the same way), while the pure streaming path has no such limit.
 
+Composition runs in-process and prefers **H.264** through the platform encoders (`h264_mf`, then QSV/NVENC/AMF, then `libopenh264`, with MPEG-4 Part 2 as the last resort), writes `yuv420p`, and tags the stream **BT.709** — primaries, transfer, matrix and limited range — while the scaler uses the same coefficients, so the video matches the exported PNGs instead of being re-guessed by the player. Frame duration is explicit: `hold × frames × loops` (hold 20–10000 ms, loops 1–10). When a player is picky, **Windows player compatibility mode** moves `moov` in front of `mdat`, pins H.264 + AAC-LC 48 kHz and writes the same BT.709 tags; it costs a little speed and file size, and it is off unless you turn it on.
+
 ### 4. GUI (Avalonia 12)
 - Load one or many packages, or drag and drop them; four panes: packages, file tree, entries, preview.
 - **Tri-state checkboxes** (all / partial / none) propagate both ways, and entries can be filtered by image / text / video / audio / other.
 - Preview: the file tree pins `materials/` and `sounds/` when present. TEX renders from a single mipmap level (falling back to a smaller level or file info under the 300 MB entry cap / 512 MB decode budget); text files show a 64 KiB truncation notice; MP4 shows the first frame plus duration/resolution/codec; OGG/MP3 show duration and a waveform; other binaries show the first 64 bytes.
+- **Preview quality**: four modes — **Auto** (picks the mipmap level that fits the actual preview viewport), **High** (largest usable level), **Medium**, **Fast** (lowest decodable level). Changing it reloads the current entry immediately and is remembered; a loading badge covers large TEX decodes.
+- **Click to zoom**: the preview image — including a video texture's first-frame cover — opens a viewer with drag-to-pan, wheel zoom, double-click for 100% / fit and ←/→ to walk the other images; Esc, the close button or a click on the backdrop closes it.
+- **Video textures count as video**: first-frame cover plus duration / resolution / codec, **never inline playback**, and only "export first frame" is offered.
 - Export runs on **the exact same queue and streaming core as the CLI**, so pause, cancel, failure isolation and progress all come for free — there is no second implementation.
+- **Convert tab**: ordered image sequence → JPG / GIF / MP4, MP4 + audio → MP4, or a whole folder → MP4; per-frame hold, loop count, quality, frame rate and GIF delay are all adjustable, and **Windows player compatibility mode** (confirmation first, default off) is a single switch.
 - Light/dark theme follows the system; all XAML is compiled into the binary (an AOT requirement); no animations, no cloud sync.
 
-![Main window (dark, English)](docs/images/main-window-en-dark.png)
+![Convert tab (light, English)](docs/images/convert-en-light-v4.1.png)
+
+![Main window (dark, English)](docs/images/main-window-en-dark-v4.1.png)
 
 ### 5. Bilingual UI, About, and update checks (2.0 / 3.1)
 - The **GUI and the CLI are fully bilingual (Simplified Chinese / English)**. On first start the language follows the system setting; afterwards your choice is remembered in `%APPDATA%\RePKG-Enhanced\settings.json`.
@@ -106,8 +128,9 @@ Working set is printed but never asserted — on a 7.9 GB machine it is perturbe
 - Environment variables: `REPKG_LANG` (`zh`/`en`) and `REPKG_NATIVE_CACHE` (moves the self-extraction directory, useful for portable installs or locked-down `%LOCALAPPDATA%`). Set `REPKG_NATIVE_DEBUG=1` to have the CLI print where its native libraries came from.
 - **About** shows the build version, informational version, author, repository, license and runtime, lists the third-party components (Avalonia, CommunityToolkit.Mvvm, SkiaSharp, K4os.Compression.LZ4, FFmpeg.AutoGen and the FFmpeg shared libraries, with LGPL-3.0-or-later and a source link for FFmpeg), and has a **Check for updates** button that compares against the latest GitHub release.
 - **Networking is first-run once plus manual.** On startup the About view performs one check unless you turn off **Automatically check for updates** or the internal done-marker is already set; the marker is written before the request, so a failed or offline check is not retried on every launch. After that, only the button (or `repkg --check-update`) sends a request.
+- **Settings survive upgrades**: the loader reads a version number and runs a migration chain before parsing, and missing or unknown keys fall back to defaults, so an older `settings.json` never blocks start-up (new keys deliberately do not bump the stored version — ADR-038).
 
-![About window](docs/images/about-en.png)
+![About window (English)](docs/images/about-en-v4.1.png)
 
 ### 6. NativeAOT executables, no .NET installation needed
 `repkg.exe` (~18 MiB) and the GUI `RePKG-Enhanced-Gui.exe` (~40 MiB) are **NativeAOT executables**: the .NET runtime plus the SkiaSharp / HarfBuzz / ANGLE native libraries are embedded, so they just run — no .NET installation on the target machine. The only files that stay next to the exe are the five libav DLLs (`avcodec` / `avformat` / `avutil` / `swresample` / `swscale`, ~124 MB in total), and **only MP4 composition** uses them; without them export and TEX conversion still work, and composition degrades to "skipped".
@@ -116,7 +139,7 @@ Working set is printed but never asserted — on a 7.9 GB machine it is perturbe
 
 ## Download
 
-Grab the latest Windows x64 build from [Releases](https://github.com/dieraun/RePKG-Enhanced/releases/latest):
+Grab the latest Windows x64 build from [Releases](https://github.com/dieraun/RePKG-Enhanced/releases/latest). Current release: **v4.1.0** (GUI + CLI, Windows x64):
 
 | File | Contents |
 |---|---|
@@ -226,8 +249,8 @@ Each package goes into its own directory (`<output root>/<pkg name>`, or the `ti
 2. Use "Add pkg" / "Add folder", or simply drop `.pkg` files onto the window.
    The **Language** menu (System / 简体中文 / English) switches the whole interface instantly, and **About** carries version info, third-party licenses and the update check (one automatic check on first launch, then manual-only).
 3. Tick entries in the middle pane as needed; the filter at the top right narrows it to images/text/videos/audio, and the right pane previews the selection live. **Select all / none / invert** only touch the entries visible under the current filter, and the package-level box is a tri-state all/none switch.
-4. Four tabs: **Preview / Unpack / Convert / About**; Preview and Unpack keep their own package lists and selections, so switching tabs never clears the other one. On Unpack, choose an output directory → tick the options (recursive subdirectories / overwrite / TEX to PNG·GIF / material JSON next to textures / write manifest), pick a **default selection** (all / finished media (MP4/images/TEX) / recommended (media + audio) / text / audio / other / none), and use the **Performance** group — export concurrency (default 2, capped at `max(1, ProcessorCount/2)`), optional entry parallelism (1–4, default 1, automatically off on machines with fewer than 4 cores), per-entry TEX limit (32–2048 MB, default 300) and PNG level (1/6/9) → Start export. The **Preview limit** in the Preview tab footer (32–2048 MB, default 300) is independent of the unpack limit.
-5. The **Convert** tab is independent of pkg files: add or drop an ordered PNG/JPG sequence, an MP4, and optional OGG/MP3 audio, then reorder the list by dragging (the order is the frame order). Pick an output directory, quality (high / medium / low, default medium), frame rate (default 30) and GIF delay (20–500 ms, default 100), then run one of five actions: **PNG→JPG** (`0001.jpg`, q90), **PNG→GIF** (`source.gif`, one file per batch), **PNG→MP4** (`source.mp4`, with the audio track when audio is present), **MP4+audio→MP4** (`<name>-audio.mp4`, never overwrites the input), or **compose a directory** (`<directory>.mp4`, using the same recursive lookup as `--compose-mp4`). Errors name the exact file; size mismatches name both frames.
+4. Four tabs: **Preview / Unpack / Convert / About**; Preview and Unpack keep their own package lists and selections, so switching tabs never clears the other one. On Unpack, choose an output directory → tick the options (recursive subdirectories / overwrite / TEX to PNG·GIF / material JSON next to textures / write manifest), pick a **default selection** (all / finished media (MP4/images/TEX) / recommended (media + audio) / text / audio / other / none), and use the **Performance** group — export concurrency (default 2, capped at `max(1, ProcessorCount/2)`), optional entry parallelism (1–4, default 1, automatically off on machines with fewer than 4 cores), per-entry TEX limit (32–2048 MB, default 300) and PNG level (1/6/9) → Start export. The **Preview limit** in the Preview tab footer (32–2048 MB, default 300) is independent of the unpack limit; **Preview quality** next to it (Auto by default) decides how many pixels are decoded.
+5. The **Convert** tab is independent of pkg files: add or drop an ordered PNG/JPG sequence, an MP4, and optional OGG/MP3 audio, then reorder the list by dragging (the order is the frame order). Pick an output directory, quality (high / medium / low, default medium), frame rate (default 30), GIF delay (20–500 ms, default 100), per-frame hold (20–10000 ms, default 1000) and loop count (1–10, default 1), then run one of five actions: **PNG→JPG** (`0001.jpg`, q90), **PNG→GIF** (`source.gif`, one file per batch), **PNG→MP4** (`source.mp4`, with the audio track when audio is present), **MP4+audio→MP4** (`<name>-audio.mp4`, never overwrites the input), or **compose a directory** (`<directory>.mp4`, using the same recursive lookup as `--compose-mp4`). Errors name the exact file; size mismatches name both frames. The **Windows player compatibility** switch under the options asks for confirmation before turning on (focus starts on **No**, Esc = No, and No writes nothing); it is off by default and remembered.
 6. While exporting you can pause, resume or cancel; the progress bar and status line show the current package, current entry, cumulative bytes and failure count. Entries over the TEX limit show up as a separate **"over limit"** chip (not a failure); failed entries are listed with path + reason in the error area, an error report is written and its real path shown (`<exe dir>/errors/`, falling back to `%APPDATA%\RePKG-Enhanced\errors\`). **Fast mode** skips TEX conversion and reports package-level progress only.
 
 ---
@@ -250,7 +273,7 @@ $env:REPKG_BIG_TMP   = 'D:\tmp\repkg-bigfiles'
 dotnet test tests\RePKG.Tests.BigFiles -c Release
 ```
 
-Current test size: `RePKG.Tests` 40 + `RePKG.Tests.Shared` 113 + `RePKG.Tests.Cli` 19 + `RePKG.Tests.Gui` 26 = **198 unit/integration tests**, plus 2 large-file gates.
+Current test size: `RePKG.Tests.Shared` 304 + `RePKG.Tests` 44 + `RePKG.Tests.Cli` 38 + `RePKG.Tests.Gui` 64 + `RePKG.Tests.Muxing` 19 = **469 unit/integration tests**, plus 2 gated large-file tests.
 
 ### Publishing (Windows x64, NativeAOT)
 
@@ -314,11 +337,9 @@ DXT1/3/5 decoding is the managed implementation that shipped with upstream RePKG
 9. **No end-to-end regression against real workshop packages** — the test packages are synthetic (covering malformed, truncated, path-traversal and very large entries). If a specific package fails to parse, an issue with the output of `repkg info` is the fastest way to get it looked at.
 10. **The language follows the system on first start, not the installer.** Detection uses the Windows UI language (falling back to `LANG` on Unix); if it guesses wrong, pick the language in the **Language** menu (GUI) or pass `--lang` (CLI) — the choice is saved.
 11. **The update check runs once on first launch and then on demand.** Nothing is downloaded or installed: the first launch performs one HTTPS request to the GitHub releases API, writes the done-marker, and shows the result; you can disable the automatic check in About. Afterwards only the About button (or `repkg --check-update`) sends a request. Offline, it simply reports that it could not reach GitHub.
-12. **`settings.json` lives in `%APPDATA%\RePKG-Enhanced\`** and holds the language, the default selection, `includeMaterialJson`, the unpack TEX ceiling, the preview limit, concurrency, entry parallelism, copy buffer size, PNG level, fast mode, conversion quality/frame rate/GIF delay/output directory, and the update-check flags (`autoCheckUpdate`, `autoCheckUpdateDone`). Delete the file to fall back to the defaults (language: follow the system). A first-time user sees "recommended" on the Unpack tab, but that choice is not written to `defaultSelection`.
-13. **MP4 composition transcodes non-H.264/MPEG-4 video.** H.264 and MPEG-4 Part 2 are passed through untouched; any other source codec is decoded and re-encoded to MPEG-4 Part 2, which is lossy and is reported in the log/UI. Audio accepts `.ogg`/`.mp3`; with no audio the result is a video-only MP4.
+12. **`settings.json` lives in `%APPDATA%\RePKG-Enhanced\`** and holds the language, the default selection, `includeMaterialJson`, the unpack TEX ceiling, the preview limit, concurrency, entry parallelism, copy buffer size, PNG level, fast mode, conversion quality/frame rate/GIF delay/per-frame hold/loop count/output directory, the video encoder, Windows player compatibility and the preview quality mode, and the update-check flags (`autoCheckUpdate`, `autoCheckUpdateDone`). Delete the file to fall back to the defaults (language: follow the system). A first-time user sees "recommended" on the Unpack tab, but that choice is not written to `defaultSelection`.
+13. **MP4 composition prefers H.264, and compatibility mode is not a universal guarantee.** New MP4s are encoded as H.264 (`yuv420p`, BT.709 tags) with a documented encoder fallback chain; MPEG-4 Part 2 stays as the last resort, and a profile fallback (e.g. High → Baseline) is reported. Sources in H.264/MPEG-4 Part 2 are still copied without re-encoding when composing. Audio accepts `.ogg`/`.mp3`, and AAC output is 48 kHz stereo. **Windows player compatibility mode** additionally moves `moov` to the front and pins H.264 High/Baseline + AAC-LC; if a specific player still refuses the file, use VLC or MPC-BE — that is not treated as a bug.
 14. **The publish directory must carry 5 `av*.dll` files** (`avcodec-63`, `avformat-63`, `avutil-61`, `swresample-7`, `swscale-10`, ~124 MB in total). Keep them next to the exe; without them MP4 composition degrades to "skipped" and everything else keeps working.
-
----
 
 ## Credits
 
@@ -342,4 +363,13 @@ DXT1/3/5 decoding is the managed implementation that shipped with upstream RePKG
 | [Stage 5: GUI and manifest](docs/05-gui.md) | Avalonia 12 UI, headless rendering tests, manifest |
 | [Stage 6: publishing and CI](docs/06-publish-and-ci.md) | AOT approach, embedded SkiaSharp/HarfBuzz/ANGLE, 5 libav DLLs next to the exe, release pipeline |
 | [Stage 7: v2.0.0 — i18n and update check](docs/07-i18n-and-updates.md) | Runtime language switching, settings persistence, offline-first update check |
-| [Decision records](docs/DECISIONS.md) | 30 ADRs: the "why not that" behind every choice |
+| [Decision records](docs/DECISIONS.md) | 38 ADRs: the "why not that" behind every choice |
+
+<details>
+<summary>One more screenshot</summary>
+
+A **5504×2752** texture from a real 30-entry Workshop scene (`materials/p43_3_ori_1.tex`, 11.62 MiB), opened in the zoom viewer at roughly 2× — the pan/zoom window keeps up with a texture that size. The package is not bundled with this repository; the screenshot was taken from a package that was already on disk.
+
+![Zoomed view of a 5504×2752 texture from a real workshop package](docs/images/easter-egg-furry-v4.1.png)
+
+</details>

@@ -39,7 +39,7 @@
 
 | 需求 | 实现 |
 |---|---|
-| 构建版本 / 完整版本号 | `AppInfo.Version` / `AppInfo.InformationalVersion`（阶段 7 当时 `Directory.Build.props` 的 `Version=2.0.0`；当前版本为 `4.0.0`） |
+| 构建版本 / 完整版本号 | `AppInfo.Version` / `AppInfo.InformationalVersion`（阶段 7 当时 `Directory.Build.props` 的 `Version=2.0.0`；当前版本为 `4.1.0`） |
 | 作者 / 仓库 / 许可 | `AppInfo.Author = "dieraun"`、`RepositoryUrl`、`LicenseName = "MIT"` |
 | 运行环境 | `AppInfo.RuntimeDescription`（`.NET 10.0.12 · win-x64`） |
 | 检查更新 | `UpdateChecker.CheckAsync` → `GET https://api.github.com/repos/dieraun/RePKG-Enhanced/releases/latest` |

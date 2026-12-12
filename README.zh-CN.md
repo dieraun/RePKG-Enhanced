@@ -13,9 +13,21 @@
 基于 [notscuffed/RePKG](https://github.com/notscuffed/RePKG)（MIT，已停更）做**最小必要改动**：修掉它「大文件提取失败」的根因，并补上一个跨平台的 Avalonia 桌面界面。
 解析内核与导出队列只有一份，**CLI 与 GUI 共用**。
 
-![主窗口（浅色，中文）](docs/images/main-window-zh-light.png)
+![主窗口（浅色，中文）](docs/images/main-window-zh-light-v4.1.png)
 
 ---
+
+## 4.1.0 新变化
+
+- **输出目录不再互相踩**：不同文件夹里的同名 `scene.pkg` 现在分别落到 `scene\` 与 `scene (2)\`（指纹同时比对文件名、大小、mtime 与**绝对路径**），导出前先占位，并发解包也不会把两个包合流。
+- **转换批次按目标格式分目录**：`<批次>-frames-jpg\`、`-frames-gif\`、`-frames-mp4\` 各自独立，同一组帧先转 JPG 再转 GIF 不会把上一轮产物删掉。
+- **MP4 颜色正确**：修掉「RGB 缓冲按 BGR 读」的通道错位，并写入 **BT.709** 的 primaries / transfer / matrix / 有限范围，缩放矩阵与标记一致，VLC / MPC-BE 不再猜色彩。
+- **MP4 时长可预期**：时长严格等于「每帧停留 × 帧数 × 循环数」，每帧停留（20–10000 ms）与循环（1–10）都能在 GUI 里调。
+- **H.264 优先**：优先走平台编码器（`h264_mf`、QSV、NVENC、AMF，其次 `libopenh264`），输出 `yuv420p`，profile 回退会明确提示而不是悄悄降画质。
+- **Windows 播放器兼容模式**：一个开关（默认关、需先确认）把 `moov` 前置，固定 H.264 + AAC-LC 48 kHz 与 BT.709 标记，代价是稍慢、文件稍大。
+- **预览画质可调**：「自适应」按预览区实际尺寸选 mipmap，另有高质量 / 中质量 / 超快速；点图进放大视图，可拖动、滚轮缩放、双击在 100% 与适应窗口间切换、←/→ 切换同目录图片。
+- **视频贴图归「视频」**：显示首帧封面与时长 / 分辨率 / 编码，不内联播放，也不会再出现在「图片」筛选里。
+- **设置跨版本可用**：读取时先看版本号再走迁移链，缺键 / 未知键一律回落默认值，不会因为旧 `settings.json` 启动失败。
 
 ## 为什么需要它
 
@@ -78,26 +90,36 @@ Assert.True(allocated < 32 * 1024 * 1024);   // 实测 1.0 MiB
 - 单条目失败记日志后继续，失败计数进入汇总与退出码；损坏的 pkg 不会拖垮整批。
 - 暂停 / 取消在**条目边界**生效；取消后清理临时文件，已完成的条目默认保留。
 - 输出**原子写入**（同目录临时文件 + `File.Move` 替换），中断不留半成品。
+- **每个包独占一个输出目录、绝不合并**：目录里写入「文件名 + 大小 + mtime + 绝对路径」四项指纹，不同文件夹的同名包变成 `scene\` 与 `scene (2)\`，重复解同一个包则复用原目录。
+- **转换批次按目标格式分目录**（`<首图>-frames-jpg|gif|mp4\`），同一组帧的 JPG / GIF / MP4 产物互不覆盖。
 
 ### 3. TEX / GIF / MP4：提取与预览
 | 输入 | 输出 | 说明 |
 |---|---|---|
 | `TEX`（RGBA8888 / R8 / RG88 / DXT1·3·5 / LZ4） | `PNG` | SkiaSharp 解码；像素在 `TexToImageConverter` 里按 header 尺寸左上角裁剪 |
 | 动画 `TEX`（`TEXS0001-0003` 帧表） | `GIF` | **自研 GIF89a 编码器**（LZW + 中位切分量化 + 逐帧局部色表），逐帧合成、写盘、释放，不物化全部帧 |
-| 视频纹理（`FIF_MP4`） | `MP4` | 校验 `ftypisom/ftypmsnv/ftypmp42` 后透传 |
+| 视频纹理（`FIF_MP4`） | `MP4` | 校验 `ftyp` box 后原样透传字节 |
 | 任意图片容器格式（`FIF_PNG` 等） | 原样 | 直接透传字节 |
 | 每个 TEX | `.json` | Wallpaper Engine 的纹理元信息（`format`、flags、GIF 序列信息） |
 
 `--no-tex-convert` 可关掉转换、导出原始 `.tex`——**超大条目请用它**：TEX 转换必须把该条目读进内存（每条上限**默认 300 MB、可配置**：CLI 的 `--tex-max-entry-mb` 可到 8192 MB，GUI 上限控件 32–2048 MB；超过上限的条目会原样导出 `.tex` 并计入「超限」，不再算失败；多 mipmap 总和大、单级不超的条目也按同一路径降级），纯流式导出没有这个限制。
 
+合成在进程内完成，优先 **H.264**（`h264_mf` → QSV/NVENC/AMF → `libopenh264`，最后才是 MPEG-4 Part 2），输出 `yuv420p`，并给视频流写入 **BT.709** 的 primaries / transfer / matrix / 有限范围，缩放器使用同一套系数，所以成片颜色与导出的 PNG 一致，而不是由播放器去猜。时长是显式写死的：`每帧停留 × 帧数 × 循环数`（停留 20–10000 ms，循环 1–10）。遇到挑剔的播放器时，**Windows 播放器兼容模式**会把 `moov` 移到 `mdat` 前面、固定 H.264 + AAC-LC 48 kHz 并写同一套 BT.709 标记；代价是一点速度与体积，默认关闭。
+
 ### 4. GUI（Avalonia 12）
 - 单/批量加载 pkg，拖拽导入；包列表 + 文件树 + 条目列表 + 预览四栏。
 - **三态勾选**（全选 / 半选 / 全不选）双向传播，可按 图片 / 文本 / 视频 / 音频 / 其它 筛选。
 - 预览：文件树在存在时置顶展开 `materials/` 与 `sounds/`，不伪造空目录；TEX 只读单个 mipmap 级别（超过 300 MB 条目上限或 512 MB 解码预算时降级到更小级别或只显示信息），文本文件带 64 KiB 截断提示，MP4 显示首帧与时长/分辨率/编码，OGG/MP3 显示时长与波形，其他二进制显示前 64 字节。
+- **预览画质四档**：**自适应**按预览区实际像素选 mipmap 级别，**高质量**取最大可用级别，**中质量**取中间级别，**超快速**取最低可解码级别；切换立即重载并记住，大 TEX 解码时显示加载提示。
+- **点击放大**：预览图（含视频贴图首帧封面）点开独立视图，可按住拖动平移、滚轮缩放、双击在 100% / 适应窗口间切换、←/→ 浏览同目录图片；Esc、关闭按钮或点遮罩空白处关闭。
+- **视频贴图归「视频」**：预览为首帧封面 + 时长 / 分辨率 / 编码，**不内联播放**，只提供「导出首帧」。
 - 导出走**和 CLI 完全相同的队列与流式内核**，因此暂停、取消、失败隔离、进度全都有，没有第二套实现。
+- **转换页**：有序图片序列 → JPG / GIF / MP4、MP4 + 音频 → MP4、整目录 → MP4；每帧停留、循环数、质量、帧率、GIF 延时都可调，**Windows 播放器兼容模式**（先确认，默认关）是一个开关。
 - 明暗主题跟随系统；XAML 全部编译进程序（AOT 要求），无动画、无云同步。
 
-![主窗口（深色，中文）](docs/images/main-window-zh-dark.png)
+![转换页（浅色，English 界面）](docs/images/convert-en-light-v4.1.png)
+
+![主窗口（深色，中文）](docs/images/main-window-zh-dark-v4.1.png)
 
 ### 5. 中英双语 + 关于窗口 + 更新检查（2.0 / 3.1）
 - **GUI 与 CLI 全量中英双语**。首次启动跟随系统语言，之后记住你的选择（存在 `%APPDATA%\RePKG-Enhanced\settings.json`）。
@@ -106,8 +128,9 @@ Assert.True(allocated < 32 * 1024 * 1024);   // 实测 1.0 MiB
 - 环境变量：`REPKG_LANG`（`zh`/`en`）、`REPKG_NATIVE_CACHE`（把自解压目录挪走，便携使用或 `%LOCALAPPDATA%` 不可写时有用）。设 `REPKG_NATIVE_DEBUG=1` 可让 CLI 打印原生库的来源。
 - **关于**窗口显示构建版本、完整版本号、作者、仓库、许可、运行环境，并列出第三方组件（Avalonia、CommunityToolkit.Mvvm、SkiaSharp、K4os.Compression.LZ4、FFmpeg.AutoGen 与 FFmpeg 共享库；共享库标注 LGPL-3.0-or-later 并提供源码入口），还有「检查更新」按钮，对比 GitHub 最新 Release。
 - **联网边界是「首启一次 + 手动」**：启动后关于页会检查一次；关闭「启动时自动检查更新」或内部完成标记已写入时不再自动联网。标记在请求**之前**落盘，所以断网/失败不会每次启动重试。之后只有点按钮（或 `repkg --check-update`）才会向 GitHub API 发请求。
+- **设置跨版本可用**：读取时先看版本号、进迁移链，再解析；缺键与未知键一律回落默认值，旧 `settings.json` 不会挡住启动（新增键刻意不升存储版本号，见 ADR-038）。
 
-![关于窗口](docs/images/about-zh.png)
+![关于窗口（English 界面）](docs/images/about-en-v4.1.png)
 
 ### 6. NativeAOT 原生程序，无需安装 .NET
 `repkg.exe`（约 18 MiB）与 GUI 的 `RePKG-Enhanced-Gui.exe`（约 40 MiB）都是 **NativeAOT 原生程序**：.NET 运行时、SkiaSharp / HarfBuzz / ANGLE 的原生库全部内嵌，解压即用，目标机器不需要装 .NET。唯一需要与 exe 放在一起的是 5 个 libav DLL（`avcodec` / `avformat` / `avutil` / `swresample` / `swscale`，合计约 124 MB），且**只有 MP4 合成**会用到；缺了它们导出与 TEX 转换照常工作，合成降级为「跳过」。
@@ -116,7 +139,7 @@ Assert.True(allocated < 32 * 1024 * 1024);   // 实测 1.0 MiB
 
 ## 下载
 
-到 [Releases](https://github.com/dieraun/RePKG-Enhanced/releases/latest) 取最新 Windows x64 产物：
+到 [Releases](https://github.com/dieraun/RePKG-Enhanced/releases/latest) 取最新 Windows x64 产物。当前版本：**v4.1.0**（GUI + CLI，Windows x64）：
 
 | 文件 | 内容 |
 |---|---|
@@ -226,8 +249,8 @@ out\
 2. 「添加 pkg」/「添加目录」，或直接把 `.pkg` 拖进窗口。
    **语言**菜单（跟随系统 / 简体中文 / English）即时切换整个界面，**关于**窗口里有版本信息、第三方许可证与更新检查（首启自动一次，之后手动）。
 3. 左侧是包列表与文件树（`materials/`、`sounds/` 存在时置顶展开，不伪造空目录）；中间栏按需勾选条目，右上角筛选可只看图片/文本/视频/音频；右侧实时预览。**全选 / 全不选 / 反选**只作用于当前筛选下可见的条目，包级三态框就是全选 / 全不选。
-4. 顶部四个标签页：**预览 / 解包 / 转换 / 关于**；预览与解包各自维护包列表和选择，切换标签页不会清空另一个。解包页选输出目录 → 勾选选项（递归子目录 / 覆盖已有文件 / TEX 转 PNG·GIF / 随贴图导出材质 JSON / 写 manifest 清单），并选**默认选中**（全部 / 成品媒体（MP4/图片/TEX）/ 推荐（媒体 + 音频）/ 文本 / 音频 / 其它 / 不选）；**性能**分组里是导出并发（默认 2，上限 `max(1, ProcessorCount/2)`）、条目并行（1–4，默认 1，少于 4 核自动关闭）、单条 TEX 上限（32–2048 MB，默认 300）与 PNG 等级（1/6/9）→「开始导出」。预览页底栏的**预览上限**（32–2048 MB，默认 300）与解包上限互相独立。
-5. **转换**页完全独立于 pkg：可添加/拖入有序的 PNG/JPG 序列、MP4 与可选的 OGG/MP3 音频；列表可拖拽排序，顺序就是帧顺序。选输出目录、质量三档（高/中/低，默认中）、帧率（默认 30）与 GIF 延时（20–500 ms，默认 100），然后执行五个动作之一：**PNG→JPG**（`0001.jpg`，质量 90）、**PNG→GIF**（`source.gif`，每批一个文件）、**PNG→MP4**（`source.mp4`，有音频就带音轨）、**MP4+音频→有声 MP4**（`<原文件名>-audio.mp4`，绝不覆盖输入）、**目录合成**（`<目录名>.mp4`，与 `--compose-mp4` 同一套递归查找）。错误会指出具体文件，尺寸不一致会同时给出两个文件及尺寸。
+4. 顶部四个标签页：**预览 / 解包 / 转换 / 关于**；预览与解包各自维护包列表和选择，切换标签页不会清空另一个。解包页选输出目录 → 勾选选项（递归子目录 / 覆盖已有文件 / TEX 转 PNG·GIF / 随贴图导出材质 JSON / 写 manifest 清单），并选**默认选中**（全部 / 成品媒体（MP4/图片/TEX）/ 推荐（媒体 + 音频）/ 文本 / 音频 / 其它 / 不选）；**性能**分组里是导出并发（默认 2，上限 `max(1, ProcessorCount/2)`）、条目并行（1–4，默认 1，少于 4 核自动关闭）、单条 TEX 上限（32–2048 MB，默认 300）与 PNG 等级（1/6/9）→「开始导出」。预览页底栏的**预览上限**（32–2048 MB，默认 300）与解包上限互相独立；旁边的**预览画质**（默认自适应）决定解码多少像素。
+5. **转换**页完全独立于 pkg：可添加/拖入有序的 PNG/JPG 序列、MP4 与可选的 OGG/MP3 音频；列表可拖拽排序，顺序就是帧顺序。选输出目录、质量三档（高/中/低，默认中）、帧率（默认 30）、GIF 延时（20–500 ms，默认 100）、每帧停留（20–10000 ms，默认 1000）与循环数（1–10，默认 1），然后执行五个动作之一：**PNG→JPG**（`0001.jpg`，质量 90）、**PNG→GIF**（`source.gif`，每批一个文件）、**PNG→MP4**（`source.mp4`，有音频就带音轨）、**MP4+音频→有声 MP4**（`<原文件名>-audio.mp4`，绝不覆盖输入）、**目录合成**（`<目录名>.mp4`，与 `--compose-mp4` 同一套递归查找）。错误会指出具体文件，尺寸不一致会同时给出两个文件及尺寸。选项下方的 **Windows 播放器兼容**开关打开前会先弹确认（默认焦点在**否**，Esc = 否，选否不写任何设置）；它默认关闭，并会记住上次选择。
 6. 导出中可「暂停 / 继续 / 取消」；进度条与状态栏显示当前包、当前条目、累计字节与失败数。超过 TEX 上限的条目单独显示为**「超限 N」chip（不算失败）**；失败条目在错误区列出「路径 + 原因」，同时写一份错误报告并在界面显示实际路径（`<exe 目录>/errors/`，不可写时回落 `%APPDATA%\RePKG-Enhanced\errors\`）。**快速模式**不转 TEX、只报包级进度。
 
 ---
@@ -250,7 +273,7 @@ $env:REPKG_BIG_TMP   = 'D:\tmp\repkg-bigfiles'
 dotnet test tests\RePKG.Tests.BigFiles -c Release
 ```
 
-当前测试规模：`RePKG.Tests` 40 + `RePKG.Tests.Shared` 113 + `RePKG.Tests.Cli` 19 + `RePKG.Tests.Gui` 26 = **198 个单元/集成测试**，外加 2 个大文件门禁。
+当前测试规模：`RePKG.Tests.Shared` 304 + `RePKG.Tests` 44 + `RePKG.Tests.Cli` 38 + `RePKG.Tests.Gui` 64 + `RePKG.Tests.Muxing` 19 = **469 个单元/集成测试**，外加 2 个大文件门禁。
 
 ### 发布（Windows x64，NativeAOT）
 
@@ -314,11 +337,9 @@ DXT1/3/5 解码是原版 RePKG 自带的托管实现，没有引入额外原生�
 9. **没有真实工坊样本做过端到端回归**：测试用的 pkg 是合成样本（含畸形/截断/路径穿越/超大条目等用例）。遇到具体包解析异常，欢迎带 `repkg info` 的输出提 issue。
 10. **首次启动按系统语言选择，可能猜错。** 探测用的是 Windows 的界面语言（类 Unix 回退到 `LANG`）；猜错时在 GUI 的**语言**菜单里改，或给 CLI 传 `--lang`——选择会被记住。
 11. **更新检查是「首启一次 + 手动」。** 不下载也不安装任何东西：首次启动向 GitHub releases API 发一次 HTTPS 请求、写入完成标记并显示结果；可在关于页关闭自动检查。之后只有关于页按钮（或 `repkg --check-update`）才发请求；离线时只会提示连不上 GitHub。
-12. **`settings.json` 位于 `%APPDATA%\RePKG-Enhanced\`**，保存语言、默认选中、`includeMaterialJson`、解包 TEX 上限、预览上限、并发数、条目并行、复制缓冲区大小、PNG 等级、快速模式、转换质量/帧率/GIF 延时/输出目录，以及更新检查标记（`autoCheckUpdate`、`autoCheckUpdateDone`）。删掉该文件即恢复全部默认值（语言回到「跟随系统」）；新用户首启解包页显示「推荐」但不会把该档写进 `defaultSelection`。
-13. **MP4 合成会对非 H.264/MPEG-4 视频转码。** H.264 与 MPEG-4 Part 2 原样直通；其它源编码解码后重编码为 MPEG-4 Part 2，画质有损并在日志/界面标注。音频接受 `.ogg`/`.mp3`；没有音频时输出无声 MP4。
+12. **`settings.json` 位于 `%APPDATA%\RePKG-Enhanced\`**，保存语言、默认选中、`includeMaterialJson`、解包 TEX 上限、预览上限、并发数、条目并行、复制缓冲区大小、PNG 等级、快速模式、转换质量/帧率/GIF 延时/每帧停留/循环数/输出目录、视频编码器、Windows 播放器兼容与预览画质模式，以及更新检查标记（`autoCheckUpdate`、`autoCheckUpdateDone`）。删掉该文件即恢复全部默认值（语言回到「跟随系统」）；新用户首启解包页显示「推荐」但不会把该档写进 `defaultSelection`。
+13. **MP4 合成优先 H.264，兼容模式也不是万能保证。** 新合成的 MP4 用 H.264（`yuv420p`、BT.709 标记）编码，编码器有公开的回退链；MPEG-4 Part 2 只作最后兜底，profile 回退（如 High → Baseline）会在结果区提示。合成时源视频若本来就是 H.264 / MPEG-4 Part 2 仍然零转码直通。音频接受 `.ogg`/`.mp3`，AAC 输出 48 kHz 立体声。**Windows 播放器兼容模式**会额外把 `moov` 前置并固定 H.264 High/Baseline + AAC-LC；如果某个播放器仍然不认这个文件，请改用 VLC 或 MPC-BE——这不算缺陷。
 14. **发布目录必须带 5 个 `av*.dll`**（`avcodec-63`、`avformat-63`、`avutil-61`、`swresample-7`、`swscale-10`，合计约 124 MB）。请与 exe 放在同一目录；缺失时 MP4 合成降级为「跳过」，其余功能不受影响。
-
----
 
 ## 特别鸣谢
 
@@ -342,4 +363,13 @@ DXT1/3/5 解码是原版 RePKG 自带的托管实现，没有引入额外原生�
 | [阶段 5：GUI 与清单](docs/05-gui.md) | Avalonia 12 界面、无头渲染测试、manifest |
 | [阶段 6：发布与 CI](docs/06-publish-and-ci.md) | AOT 方案、内嵌 SkiaSharp/HarfBuzz/ANGLE、随包 5 个 libav DLL、Release 流水线 |
 | [阶段 7：v2.0.0 —— 双语与更新检查](docs/07-i18n-and-updates.md) | 运行时切换语言、设置持久化、离线优先的更新检查 |
-| [决策记录](docs/DECISIONS.md) | 30 条 ADR：每个"为什么不那样做" |
+| [决策记录](docs/DECISIONS.md) | 38 条 ADR：每个"为什么不那样做" |
+
+<details>
+<summary>还有一张截图</summary>
+
+一张来自真实工坊包的 **5504×2752** 贴图（`materials/p43_3_ori_1.tex`，11.62 MiB），在放大视图里大约放大了 2 倍——这个尺寸的贴图，拖动和缩放依然跟手。仓库里没有打包这个包；截图取自本来就躺在本机磁盘上的包。
+
+![真实工坊包中一张 5504×2752 贴图的放大视图](docs/images/easter-egg-furry-v4.1.png)
+
+</details>
