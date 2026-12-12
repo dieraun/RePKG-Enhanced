@@ -7,6 +7,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using RePKG.Application.Texture;
+using RePKG.Application.Texture.Gif;
 using RePKG.Core.Texture;
 using RePKG.TestSupport;
 using SkiaSharp;
@@ -135,6 +136,84 @@ namespace RePKG.Tests.Texture
                 Assert.Equal(255, first.Alpha);
                 Assert.Equal(255, last.Alpha);
             }
+        }
+
+        /// <summary>
+        /// 码宽边界回归（P1-2）：两帧、每帧远超 256 色的随机图，LZW 字典会被填满并触发
+        /// 12 位上限与 clear code 重置，任何码宽切换时机错误都会让 Skia 解码出的像素与量化结果不一致。
+        /// </summary>
+        [Fact]
+        public void LzwCodeWidthBoundary_RoundTripsExactPixels()
+        {
+            const int size = 512;
+            var first = new byte[size * size * 4];
+            var second = new byte[size * size * 4];
+            var random = new Random(20261212);
+
+            for (var i = 0; i < size * size; i++)
+            {
+                var offset = i * 4;
+
+                // 线性渐变 + 伪随机扰动：保证量化后仍有 256 色，且索引序列足够乱以填满 LZW 字典。
+                first[offset] = (byte) (i * 37);
+                first[offset + 1] = (byte) (i * 73);
+                first[offset + 2] = (byte) (i * 13);
+                first[offset + 3] = 255;
+
+                second[offset] = (byte) random.Next(256);
+                second[offset + 1] = (byte) random.Next(256);
+                second[offset + 2] = (byte) random.Next(256);
+                second[offset + 3] = 255;
+            }
+
+            // 两张图上下拼接成一张 spritesheet：帧 0 取上半、帧 1 取下半。
+            var combined = new byte[size * size * 2 * 4];
+            Array.Copy(first, 0, combined, 0, first.Length);
+            Array.Copy(second, 0, combined, first.Length, second.Length);
+
+            var bytes = SyntheticTexFactory.CreateGif(
+                size, size * 2, combined,
+                new[]
+                {
+                    new SyntheticTexFactory.GifFrameSpec(0, 0.10f, 0, 0, size, size),
+                    new SyntheticTexFactory.GifFrameSpec(0, 0.10f, 0, size, size, size)
+                },
+                size, size);
+
+            var gif = Convert(ReadTex(bytes));
+
+            using (var codec = SKCodec.Create(new MemoryStream(gif)))
+            {
+                Assert.NotNull(codec);
+                Assert.Equal(2, codec.FrameCount);
+
+                using (var frame = DecodeFrame(codec, 0))
+                    AssertPixelsEqual(first, size, size, frame);
+
+                using (var frame = DecodeFrame(codec, 1))
+                    AssertPixelsEqual(second, size, size, frame);
+            }
+        }
+
+        /// <summary>把解码结果与量化器的期望颜色逐像素比对，任何 LZW 位流错位都会在这里暴露。</summary>
+        private static void AssertPixelsEqual(byte[] rgba, int width, int height, SKBitmap actual)
+        {
+            var quantized = ColorQuantizer.Quantize(rgba, width * height, allowTransparency: true);
+            var expected = new byte[width * height * 4];
+            var opaque = quantized.Palette;
+
+            for (var i = 0; i < width * height; i++)
+            {
+                var index = quantized.Indices[i];
+                var offset = i * 4;
+
+                expected[offset] = opaque[index * 3];
+                expected[offset + 1] = opaque[index * 3 + 1];
+                expected[offset + 2] = opaque[index * 3 + 2];
+                expected[offset + 3] = 255;
+            }
+
+            Assert.Equal(expected, actual.GetPixelSpan().ToArray());
         }
 
         private static ITex ReadTex(byte[] bytes)

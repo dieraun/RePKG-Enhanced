@@ -118,6 +118,7 @@ namespace RePKG.Application.Texture.Gif
 
     /// <summary>
     /// 逐帧 GIF 编码器：一帧进、一帧出，内存里只保留当前帧的索引图与调色板。
+    /// LZW 变长编码只在 GifWriter 内实现一处，本类只做量化与帧调度（T7 DoD）。
     /// 帧延时以毫秒传入（20-500），写盘时按 GIF 的 10 ms 粒度四舍五入。
     /// </summary>
     public sealed class GifSequenceWriter : IDisposable

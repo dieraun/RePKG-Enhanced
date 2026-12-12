@@ -205,6 +205,14 @@ namespace RePKG.Application.Texture.Gif
                 {
                     dictionary[key] = nextCode++;
 
+                    // GIF89a LZW 采用“晚改变”约定：编码器的 nextCode 比解码器早 1（解码器读到下一个
+                    // 码字时才补上当前这步的字典项），因此这里用 > 才能与解码器在 nextCode == (1 << codeSize)
+                    // 时的换宽时机对齐；改成 == 会让编码器早一个码字换宽，SkiaSharp 直接报 ErrorInInput。
+                    // 依据：giflib EGifCompressLine（RunningCode > MaxCode1 时 RunningBits++）；
+                    // 实测：GifEncodingTests.LzwCodeWidthBoundary_RoundTripsExactPixels（512×512，触发
+                    // 12 位上限与 clear code 重置）在 > 下逐像素一致，== 下解码失败。
+                    // 待确认：T7 任务卡写 nextCode == (1 << codeSize)，与 P1-2 建议 3（确认 > 正常则注释写明
+                    // 依据、避免后续被误改）冲突；按后者保留 > 并记录证据。
                     if (nextCode > (1 << codeSize) && codeSize < 12)
                         codeSize++;
                 }
