@@ -176,15 +176,15 @@ v3.0.0 在导出面板与条目列表上新增：
 |---|---|---|
 | 导航 | **预览 / 解包 / 转换 / 关于** 四个标签页 | 预览与解包各自持有 `PackageModeViewModel`，切换标签页不清空另一模式的选择与进度；导出只存在于解包页 |
 | 转换 · 输入列表 | 添加图片/视频/音频、移除、上移/下移、清空、拖拽排序 | 顺序即帧顺序，条目显示序号；PNG/JPG 归图片，MP4 归视频，OGG/MP3 归音频；目录、缺失文件与未知后缀进入错误区 |
-| 转换 · 输出 | 输出目录、质量三档、帧率、GIF 延时 | 质量默认中（High/Medium/Low），帧率 1–120（默认 30，只用于从动画解出的连续帧），GIF 延时 20–500 ms（默认 100），每帧停留 20–10000 ms（默认 1000，图片序列按它会话时长），循环次数 1–10（默认 1）；连同输出目录共六项写入 `settings.json`。产物按批次落在独立子目录：`<首图名去尾部序号>-frames/`、`<视频名>-audio/`、`<目录名>-compose/`；同名目录里只有本程序产物时复用并覆盖，混入其它文件才追加 ` (2)` |
+| 转换 · 输出 | 输出目录、质量三档、帧率、GIF 延时 | 质量默认中（High/Medium/Low），帧率 1–120（默认 30，只用于从动画解出的连续帧），GIF 延时 20–500 ms（默认 100），每帧停留 20–10000 ms（默认 1000，图片序列按它会话时长），循环次数 1–10（默认 1）；连同输出目录共六项写入 `settings.json`。产物按批次落在独立子目录：`<首图名去尾部序号>-frames-<格式>/`（jpg/gif/mp4 分开）、`<视频名>-audio/`、`<目录名>-compose/`；同名目录里只有本程序产物时复用并覆盖，混入其它文件才追加 ` (2)` |
 | 转换 · MP4 色彩 | 图片序列合成 MP4 的着色 | 图片帧是 RGBA，编码前换序成 BGRA 再交给编码器；容器写 BT.709 色彩标记（`color_primaries`/`color_trc`/`colorspace`=bt709、`color_range`=tv），缩放矩阵与标记一致（sRGB 全范围→BT.709 limited），避免导出视频色偏 |
-| 转换 · 动作 | PNG→JPG / PNG→GIF / PNG→MP4 / MP4→有声 / 目录合成 | JPG 从 `<批次>-frames/0001.jpg` 起；GIF 为 `<批次>-frames/source.gif`；MP4 为 `<批次>-frames/source.mp4`；有声为 `<原文件名>-audio.mp4` 且绝不覆盖输入；目录合成输出 `<目录名>.mp4`。GIF/MP4 每批只产一个文件 |
+| 转换 · 动作 | PNG→JPG / PNG→GIF / PNG→MP4 / MP4→有声 / 目录合成 | JPG 从 `<批次>-frames-jpg/0001.jpg` 起；GIF 为 `<批次>-frames-gif/source.gif`；MP4 为 `<批次>-frames-mp4/source.mp4`；有声为 `<原文件名>-audio.mp4` 且绝不覆盖输入；目录合成输出 `<目录名>.mp4`。GIF/MP4 每批只产一个文件 |
 | 转换 · 兼容模式 | Windows 播放器兼容开关（默认关） | 打开前弹确认框（默认焦点「否」，Esc=否；选否开关回弹且不写 `settings.json`）；开启后强制 H.264（不支持时回退 Baseline 并在结果区提示）、`yuv420p`、BT.709 色彩标记、AAC-LC 48 kHz、moov 前置（faststart），结果区顶部显示「已启用兼容模式 · Windows 播放器优先」；关闭立即持久化，默认关闭路径与旧版完全一致。关于页信息卡显示当前开关状态。**已知问题（保留不修）**：开关渲染不带 On/Off 文案但旧版本会显示 `Off` 前缀；Windows 自带 Media Player 仍可能拒绝播放，验收只认 VLC / MPC-BE 等通用播放器（作者已决定封存该功能，不再迭代） |
 | 转换 · 错误区 | 具体到文件的失败原因 | 尺寸不一致指出两个文件及尺寸、0 帧、非图片、文件名重复、缺音频、输出会覆盖输入分别报错；不静默缩放 |
 | 解包 · 导出选项 | **默认选中**下拉 | `DefaultSelectionOptions`：全部 / 成品媒体（MP4/图片/TEX）/ 推荐（媒体 + 音频）/ 文本 / 音频 / 其它 / 不选，对应 `DefaultSelectionMode`。只有用户操作该控件才写回 `settings.json` 的 `defaultSelection`；`settings.json` 不存在的新用户首启显示「推荐」但不写回；旧值 `media` 解析为「推荐」，新「成品媒体」写 `media-only` |
 | 导出选项 | **随贴图导出材质 JSON** 勾选 | 写入 `includeMaterialJson`；打开后 `materials/**/*.json` 也默认勾选 |
 | 导出选项 | **快速模式** 勾选（提示文案 `gui.fastMode.hint`） | `FastMode`：不注入 `TexEntryConverter`，只报包级进度；与「TEX 转 PNG·GIF」互斥 |
-| 解包 · 输出目录 | 每包一个子目录 | `<输出根>/<包名>`（`-n` 用 `project.json` 的 title）；同名目录已存在且不是同一个包时弹窗「覆盖 / 新建文件夹 / 取消」，选取消则该包跳过并进错误区（不抛异常）；目录内写 `.repkg-package.json` 指纹供下次复用。GUI 不提供 `-s/--singledir` 平铺开关 |
+| 解包 · 输出目录 | 每包一个子目录 | `<输出根>/<包名>`（`-n` 用 `project.json` 的 title）；同名目录已存在且不是同一个包时弹窗「覆盖 / 新建文件夹 / 取消」，选取消则该包跳过并进错误区（不抛异常）；同一次运行里放进多个包，目录当场占位，第二个起自动拿 ` (2)`、` (3)`，不会与之合流也不弹窗；目录内写 `.repkg-package.json` 指纹（含来源包绝对路径）供下次复用。GUI 不提供 `-s/--singledir` 平铺开关 |
 | 解包 · 错误区 | **失败条目**（路径 + 原因） | `ExportJobResult.FailedEntries` 累积到 `UnpackModeViewModel.FailedEntries`；有失败时写 `errors/yyyyMMdd-HHmmss-gui-unpack.log` 并显示实际路径，错误区不自动消失 |
 | 性能分组 | **并发度** NumericUpDown | 1 .. `ConcurrencyMax = max(1, ProcessorCount/2)`，默认 2；写回 `concurrency` |
 | 性能分组 | **条目并行** NumericUpDown | 1–4，默认 1（关闭）；写回 `entryConcurrency`；不足 4 核时队列强制 1，在途字节预算 512 MiB |

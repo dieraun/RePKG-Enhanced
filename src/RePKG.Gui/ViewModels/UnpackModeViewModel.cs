@@ -396,6 +396,10 @@ namespace RePKG.Gui.ViewModels
                 // 先把所有包都塞进队列，再统一等待：逐个 await 会让 GUI 实际串行导出。
                 var jobs = new List<Task<ExportJobResult>>(targets.Count);
 
+                // 本次运行里已经占用的目录。两个包标题相同、目录都还不存在时，
+                // 规划器会双双给出同一个路径——必须在这里就落盘占位，后一个才会看到并加序号。
+                var reserved = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
                 foreach (var package in targets)
                 {
                     var selected = new HashSet<string>(
@@ -411,8 +415,21 @@ namespace RePKG.Gui.ViewModels
                         PackageDirectoryMode.Auto,
                         out var reusedExisting);
 
+                    // 同一次运行内部撞名，直接换一个空目录，不再弹窗打扰：
+                    // 用户一次放进来两个包，本来就不可能想让它俩写进同一个文件夹。
+                    if (reserved.Contains(packageOutput))
+                    {
+                        packageOutput = PackageOutputPlanner.ResolvePackageDirectory(
+                            package.Path,
+                            OutputDirectory,
+                            preferredName,
+                            PackageDirectoryMode.Suffix,
+                            out _);
+                    }
+
                     // 验收矩阵第 6 行要求导出前有预检提示：同名目录已存在且不是同一个包时先问用户。
-                    if (!reusedExisting && Directory.Exists(proposedDirectory))
+                    // 但「本次运行刚占下的目录」不算冲突，那是我们自己的占位。
+                    if (!reusedExisting && Directory.Exists(proposedDirectory) && !reserved.Contains(proposedDirectory))
                     {
                         var choice = await Dialogs.ResolvePackageConflictAsync(preferredName, proposedDirectory);
 
@@ -429,8 +446,22 @@ namespace RePKG.Gui.ViewModels
                         }
 
                         if (choice == PackageConflictChoice.Overwrite)
-                            packageOutput = proposedDirectory;
+                        {
+                            // 覆盖也只能覆盖「本来就在盘上的」目录，不能顶掉同批次另一个包刚占的目录。
+                            packageOutput = reserved.Contains(proposedDirectory)
+                                ? PackageOutputPlanner.ResolvePackageDirectory(
+                                    package.Path,
+                                    OutputDirectory,
+                                    preferredName,
+                                    PackageDirectoryMode.Suffix,
+                                    out _)
+                                : proposedDirectory;
+                        }
                     }
+
+                    // 先把目录建出来，再记入本次运行的占位表。
+                    Directory.CreateDirectory(packageOutput);
+                    reserved.Add(packageOutput);
 
                     // 指纹落在实际使用的目录里，下次解同一个包时规划器才能直接复用。
                     PackageOutputPlanner.WriteFingerprint(package.Path, packageOutput);

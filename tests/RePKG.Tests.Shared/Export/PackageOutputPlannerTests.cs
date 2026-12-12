@@ -78,6 +78,55 @@ public sealed class PackageOutputPlannerTests : IDisposable
     }
 
     [Fact]
+    public void ResolvePackageDirectory_SameNameSizeAndTimeButDifferentPathGetsOwnFolder()
+    {
+        // 两个壁纸包都叫 scene.pkg、大小一样、时间戳一样，只有路径不同。
+        // 这正是「一次放两个包进去，解出来挤在同一个 materials 文件夹」的现场。
+        var firstFolder = Path.Combine(_root, "wallpaper-a");
+        var secondFolder = Path.Combine(_root, "wallpaper-b");
+        Directory.CreateDirectory(firstFolder);
+        Directory.CreateDirectory(secondFolder);
+
+        var first = Path.Combine(firstFolder, "scene.pkg");
+        var second = Path.Combine(secondFolder, "scene.pkg");
+        File.WriteAllBytes(first, new byte[64]);
+        File.WriteAllBytes(second, new byte[64]);
+        File.SetLastWriteTimeUtc(second, File.GetLastWriteTimeUtc(first));
+
+        var firstDirectory = PackageOutputPlanner.ResolvePackageDirectory(
+            first, _root, "scene", PackageDirectoryMode.Auto, out _);
+        Directory.CreateDirectory(firstDirectory);
+        PackageOutputPlanner.WriteFingerprint(first, firstDirectory);
+
+        var secondDirectory = PackageOutputPlanner.ResolvePackageDirectory(
+            second, _root, "scene", PackageDirectoryMode.Auto, out var reused);
+
+        Assert.False(reused);
+        Assert.Equal(Path.Combine(_root, "scene (2)"), secondDirectory);
+    }
+
+    [Fact]
+    public void ResolvePackageDirectory_StillReusesLegacyFingerprintWithoutPath()
+    {
+        var package = CreatePackage("scene.pkg", 16);
+        var directory = Path.Combine(_root, "scene");
+        Directory.CreateDirectory(directory);
+
+        // schema 1：没有 path 字段，只能按「文件名 + 大小 + 时间」判断。
+        var info = new FileInfo(package);
+        File.WriteAllText(
+            Path.Combine(directory, PackageOutputPlanner.FingerprintFileName),
+            "{\"schema\":1,\"source\":\"" + info.Name + "\",\"size\":" + info.Length +
+            ",\"mtimeUtcTicks\":" + info.LastWriteTimeUtc.Ticks + "}");
+
+        var resolved = PackageOutputPlanner.ResolvePackageDirectory(
+            package, _root, "scene", PackageDirectoryMode.Auto, out var reused);
+
+        Assert.True(reused);
+        Assert.Equal(directory, resolved);
+    }
+
+    [Fact]
     public void ResolveBatchDirectory_ReusesDirectoryThatOnlyHoldsOwnArtifacts()
     {
         var first = PackageOutputPlanner.ResolveBatchDirectory(_root, "p43_3_ori-frames");

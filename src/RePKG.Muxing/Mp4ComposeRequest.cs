@@ -16,5 +16,6 @@ namespace RePKG.Muxing
         Mp4EncodeQuality Quality = Mp4EncodeQuality.Medium,
         bool AllowNoAudio = false,
         // 封存（2026-12-12）：兼容模式不再修改，保留现状；Windows 自带播放器不作为验收条件。
+        // 留个纪念，别再动它了。
         bool CompatibilityMode = false);
 }

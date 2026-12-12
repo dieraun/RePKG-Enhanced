@@ -26,7 +26,10 @@ namespace RePKG.Shared.Paths
         /// <summary>目录指纹文件名（记录解出该目录的 pkg 特征）。</summary>
         public const string FingerprintFileName = ".repkg-package.json";
 
-        private const int FingerprintSchema = 1;
+        private const int FingerprintSchema = 2;
+
+        /// <summary>schema 1 没有记录路径，只在没有 path 字段时按旧口径兼容。</summary>
+        private const int LegacyFingerprintSchema = 1;
         private const int MaximumSuffixAttempts = 1000;
 
         /// <summary>
@@ -182,6 +185,7 @@ namespace RePKG.Shared.Paths
                 json.WriteStartObject();
                 json.WriteNumber("schema", FingerprintSchema);
                 json.WriteString("source", info.Name);
+                json.WriteString("path", Path.GetFullPath(packagePath));
                 json.WriteNumber("size", info.Length);
                 json.WriteNumber("mtimeUtcTicks", info.LastWriteTimeUtc.Ticks);
                 json.WriteEndObject();
@@ -232,8 +236,24 @@ namespace RePKG.Shared.Paths
                 if (!root.TryGetProperty("schema", out var schema) || schema.ValueKind != JsonValueKind.Number)
                     return false;
 
-                if (schema.GetInt32() != FingerprintSchema)
+                var schemaVersion = schema.GetInt32();
+
+                // schema 1 → 2 加了 path：老目录仍可按「文件名 + 大小 + 时间」复用，
+                // 新写的目录必须路径也一致，否则 Wallpaper 包里两个同名 scene.pkg 会被认成同一个。
+                if (schemaVersion != FingerprintSchema && schemaVersion != LegacyFingerprintSchema)
                     return false;
+
+                if (schemaVersion == FingerprintSchema)
+                {
+                    if (!root.TryGetProperty("path", out var path) || path.ValueKind != JsonValueKind.String)
+                        return false;
+
+                    if (!string.Equals(
+                            path.GetString(),
+                            Path.GetFullPath(packagePath),
+                            StringComparison.OrdinalIgnoreCase))
+                        return false;
+                }
 
                 if (!root.TryGetProperty("source", out var source) || source.ValueKind != JsonValueKind.String)
                     return false;

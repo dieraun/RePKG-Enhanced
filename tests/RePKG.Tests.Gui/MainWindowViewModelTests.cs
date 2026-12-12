@@ -65,8 +65,14 @@ namespace RePKG.Tests.Gui
 
             public PackageConflictChoice ConflictChoice { get; set; } = PackageConflictChoice.NewFolder;
 
+            /// <summary>每次弹出「目录已存在」预检都记一条，用来断言"同批次撞名不该弹窗"。</summary>
+            public List<string> ConflictRequests { get; } = new();
+
             public Task<PackageConflictChoice> ResolvePackageConflictAsync(string proposedName, string existingDirectory)
-                => Task.FromResult(ConflictChoice);
+            {
+                ConflictRequests.Add(proposedName);
+                return Task.FromResult(ConflictChoice);
+            }
 
             public bool CompatibilityConfirmation { get; set; }
 
@@ -313,6 +319,42 @@ namespace RePKG.Tests.Gui
         }
 
         [AvaloniaFact]
+        public async Task Export_TwoPackagesWithSameNameGoToSeparateFolders()
+        {
+            // 两个都叫 scene.pkg、内容不同、时间戳相同：必须各自一个目录，
+            // 不能都写进 <输出>/scene 的 materials 里（贴图与 txt 会互相盖掉）。
+            var firstFolder = Path.Combine(_root, "pkg-a");
+            var secondFolder = Path.Combine(_root, "pkg-b");
+            Directory.CreateDirectory(firstFolder);
+            Directory.CreateDirectory(secondFolder);
+
+            var first = Path.Combine(firstFolder, "scene.pkg");
+            var second = Path.Combine(secondFolder, "scene.pkg");
+            SyntheticPkgFactory.CreateFromFiles(first, new Dictionary<string, byte[]>
+            {
+                ["materials/scene/a.txt"] = "a"u8.ToArray()
+            });
+            SyntheticPkgFactory.CreateFromFiles(second, new Dictionary<string, byte[]>
+            {
+                ["materials/scene/b.txt"] = "b"u8.ToArray()
+            });
+            File.SetLastWriteTimeUtc(second, File.GetLastWriteTimeUtc(first));
+
+            var vm = CreateViewModel(out var dialogs);
+            await vm.LoadAsync(new[] { first, second });
+
+            var output = Path.Combine(_root, "multi-out");
+            vm.OutputDirectory = output;
+            vm.ConvertTex = false;
+
+            await vm.ExportCommand.ExecuteAsync(null);
+
+            Assert.Empty(dialogs.ConflictRequests);
+            Assert.True(File.Exists(Path.Combine(output, "scene", "materials", "scene", "a.txt")));
+            Assert.True(File.Exists(Path.Combine(output, "scene (2)", "materials", "scene", "b.txt")));
+        }
+
+        [AvaloniaFact]
         public async Task Export_CancelOnConflictSkipsPackageWithoutThrowing()
         {
             var package = CreatePackage("conflict.pkg", ("a.bin", "aaa"u8.ToArray()));
@@ -545,7 +587,7 @@ namespace RePKG.Tests.Gui
             Assert.True(vm.HasResult);
             Assert.Empty(vm.Issues);
             Assert.Contains("2", vm.ResultText);
-            var batch = Path.Combine(output, "one-frames");
+            var batch = Path.Combine(output, "one-frames-jpg");
             Assert.True(File.Exists(Path.Combine(batch, "0001.jpg")));
             Assert.True(File.Exists(Path.Combine(batch, "0002.jpg")));
         }

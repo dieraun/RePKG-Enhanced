@@ -49,7 +49,7 @@ namespace RePKG.Tests.Shared.Export
             Assert.True(result.Success, Describe(result));
             Assert.Equal(2, result.FileCount);
             Assert.True(result.BytesWritten > 0);
-            var batch = Path.Combine(output, "a-frames");
+            var batch = Path.Combine(output, "a-frames-jpg");
             Assert.True(File.Exists(Path.Combine(batch, "0001.jpg")));
             Assert.True(File.Exists(Path.Combine(batch, "0002.jpg")));
 
@@ -117,7 +117,7 @@ namespace RePKG.Tests.Shared.Export
 
             Assert.True(result.Success, Describe(result));
             Assert.Equal(1, result.FileCount);
-            var target = Path.Combine(output, "a-frames", ConversionEngine.GifFileName);
+            var target = Path.Combine(output, "a-frames-gif", ConversionEngine.GifFileName);
             Assert.True(File.Exists(target));
             Assert.Equal(target, result.OutputPath);
 
@@ -125,6 +125,32 @@ namespace RePKG.Tests.Shared.Export
             Assert.NotNull(codec);
             Assert.Equal(2, codec!.FrameCount);
             Assert.Equal(100, codec.FrameInfo[0].Duration);
+        }
+
+        [Fact]
+        public void ImagesToJpegThenGif_KeepsBothOutputsInSeparateFolders()
+        {
+            // 同一批 PNG 先转 JPG 再转 GIF：GIF 不能把上一轮的产物覆盖或删掉。
+            var input = Path.Combine(_root, "in");
+            var output = Path.Combine(_root, "out");
+            Directory.CreateDirectory(input);
+            var first = WritePng(Path.Combine(input, "a.png"), 8, 8, SKColors.Red);
+            var second = WritePng(Path.Combine(input, "b.png"), 8, 8, SKColors.Blue);
+
+            var jpeg = ConversionEngine.ImagesToJpeg(new[] { first, second }, output);
+            var gif = ConversionEngine.ImagesToGif(new[] { first, second }, output, 100);
+
+            Assert.True(jpeg.Success, Describe(jpeg));
+            Assert.True(gif.Success, Describe(gif));
+
+            var jpegDirectory = Path.Combine(output, "a-frames-jpg");
+            var gifDirectory = Path.Combine(output, "a-frames-gif");
+
+            Assert.True(File.Exists(Path.Combine(jpegDirectory, "0001.jpg")));
+            Assert.True(File.Exists(Path.Combine(jpegDirectory, "0002.jpg")));
+            Assert.True(File.Exists(Path.Combine(gifDirectory, ConversionEngine.GifFileName)));
+            Assert.False(File.Exists(Path.Combine(gifDirectory, "0001.jpg")));
+            Assert.False(File.Exists(Path.Combine(jpegDirectory, ConversionEngine.GifFileName)));
         }
 
         [Fact]
@@ -172,7 +198,7 @@ namespace RePKG.Tests.Shared.Export
 
             Assert.True(result.Success, Describe(result));
             Assert.Equal(1, result.FileCount);
-            var target = Path.Combine(output, "a-frames", ConversionEngine.Mp4FileName);
+            var target = Path.Combine(output, "a-frames-mp4", ConversionEngine.Mp4FileName);
             Assert.Equal(target, result.OutputPath);
             Assert.True(File.Exists(target));
 
@@ -213,7 +239,7 @@ namespace RePKG.Tests.Shared.Export
 
             Assert.True(result.Success, Describe(result));
             Assert.Equal(1, result.FileCount);
-            var batch = Path.Combine(output, "000-frames");
+            var batch = Path.Combine(output, "000-frames-mp4");
             var target = Path.Combine(batch, ConversionEngine.Mp4FileName);
             Assert.Equal(new[] { target }, Directory.GetFiles(batch));
 
@@ -367,7 +393,7 @@ namespace RePKG.Tests.Shared.Export
                 Mp4EncodeQuality.Medium);
 
             Assert.True(result.Success, Describe(result));
-            var target = Path.Combine(output, "a-frames", ConversionEngine.Mp4FileName);
+            var target = Path.Combine(output, "a-frames-mp4", ConversionEngine.Mp4FileName);
             using var stream = File.OpenRead(target);
             var preview = MediaPreview.Load(stream, ".mp4");
 

@@ -638,6 +638,56 @@ namespace RePKG.Tests.Cli
             Assert.True(document.RootElement.GetProperty("isSuccess").GetBoolean());
         }
 
+        [Fact]
+        public void SameNamePackagesWithIdenticalSizeAndTimeGetSeparateFolders()
+        {
+            // 壁纸包里很常见的现场：两个包都叫 scene.pkg、大小一样、同一批复制所以时间戳一样，
+            // 只有所在文件夹不同。指纹必须把绝对路径算进去，否则两边会合流到同一个 materials。
+            var firstFolder = Path.Combine(_root, "wallpaper-a");
+            var secondFolder = Path.Combine(_root, "wallpaper-b");
+            Directory.CreateDirectory(firstFolder);
+            Directory.CreateDirectory(secondFolder);
+
+            var first = Path.Combine(firstFolder, "scene.pkg");
+            var second = Path.Combine(secondFolder, "scene.pkg");
+
+            SyntheticPkgFactory.CreateFromFiles(first, new Dictionary<string, byte[]>
+            {
+                ["materials/scene/a.txt"] = Encoding.UTF8.GetBytes("a")
+            });
+            SyntheticPkgFactory.CreateFromFiles(second, new Dictionary<string, byte[]>
+            {
+                ["materials/scene/b.txt"] = Encoding.UTF8.GetBytes("b")
+            });
+            File.SetLastWriteTimeUtc(second, File.GetLastWriteTimeUtc(first));
+
+            var output = Path.Combine(_root, "out-multi");
+            var result = Run("extract", first, second, "-o", output, "--no-log");
+
+            Assert.Equal(0, result.ExitCode);
+            Assert.True(File.Exists(Path.Combine(output, "scene", "materials", "scene", "a.txt")));
+            Assert.True(File.Exists(Path.Combine(output, "scene (2)", "materials", "scene", "b.txt")));
+            Assert.False(File.Exists(Path.Combine(output, "scene", "materials", "scene", "b.txt")));
+        }
+
+        [Fact]
+        public void ExtractingSamePackageTwiceReusesItsFolder()
+        {
+            var pkg = Path.Combine(_root, "reuse.pkg");
+            SyntheticPkgFactory.CreateFromFiles(pkg, new Dictionary<string, byte[]>
+            {
+                ["materials/scene/a.txt"] = Encoding.UTF8.GetBytes("a")
+            });
+
+            var output = Path.Combine(_root, "out-reuse");
+
+            Assert.Equal(0, Run("extract", pkg, "-o", output, "--no-log", "--overwrite").ExitCode);
+            Assert.Equal(0, Run("extract", pkg, "-o", output, "--no-log", "--overwrite").ExitCode);
+
+            Assert.True(File.Exists(Path.Combine(output, "reuse", "materials", "scene", "a.txt")));
+            Assert.False(Directory.Exists(Path.Combine(output, "reuse (2)")));
+        }
+
         private string WriteLargeTex(string name, int width = 512, int height = 512)
         {
             // 512×512 RGBA = 1 MiB 像素，加 TEX 头后一定超过 1 MB 上限。

@@ -116,7 +116,9 @@ namespace RePKG.Shared.Conversion
                 if (!TryReadImageBatch(imagePaths, out var batch, out var errors))
                     return ConversionOutcome.Fail(errors.ToArray());
 
-                var batchDirectory = PackageOutputPlanner.ResolveBatchDirectory(outputDirectory, BuildImageBatchName(batch!));
+                var batchDirectory = PackageOutputPlanner.ResolveBatchDirectory(
+                    outputDirectory,
+                    BuildImageBatchName(batch!, "jpg"));
 
                 Directory.CreateDirectory(batchDirectory);
                 PackageOutputPlanner.CleanBatchDirectory(batchDirectory);
@@ -182,7 +184,9 @@ namespace RePKG.Shared.Conversion
                 if (!TryReadImageBatch(imagePaths, out var batch, out var errors))
                     return ConversionOutcome.Fail(errors.ToArray());
 
-                var batchDirectory = PackageOutputPlanner.ResolveBatchDirectory(outputDirectory, BuildImageBatchName(batch!));
+                var batchDirectory = PackageOutputPlanner.ResolveBatchDirectory(
+                    outputDirectory,
+                    BuildImageBatchName(batch!, "gif"));
 
                 Directory.CreateDirectory(batchDirectory);
                 PackageOutputPlanner.CleanBatchDirectory(batchDirectory);
@@ -261,9 +265,12 @@ namespace RePKG.Shared.Conversion
                 if (audio!.Count == 0 && audioPaths.Count > 0)
                     return ConversionOutcome.Fail(new ConversionMessage("gui.convert.error.needAudio"));
 
-                var batchDirectory = PackageOutputPlanner.ResolveBatchDirectory(outputDirectory, BuildImageBatchName(batch!));
+                var batchDirectory = PackageOutputPlanner.ResolveBatchDirectory(
+                    outputDirectory,
+                    BuildImageBatchName(batch!, "mp4"));
 
                 Directory.CreateDirectory(batchDirectory);
+                PackageOutputPlanner.CleanBatchDirectory(batchDirectory);
 
                 var target = Path.Combine(batchDirectory, Mp4FileName);
                 var overwritten = File.Exists(target);
@@ -457,8 +464,10 @@ namespace RePKG.Shared.Conversion
             }
         }
 
-        // p43_3_ori_1.png -> p43_3_ori-frames：只去掉最后一组连续数字及其前面的分隔符。
-        private static string BuildImageBatchName(ImageBatch batch)
+        // p43_3_ori_1.png -> p43_3_ori-frames-<格式>：只去掉最后一组连续数字及其前面的分隔符。
+        // 目标格式必须进目录名，否则同一批图转 MP4 再转 GIF 会落到同一个目录里，
+        // 批次清理会把上一轮的 source.mp4 当成残留产物删掉——用户看到的就是"转完 GIF，MP4 没了"。
+        private static string BuildImageBatchName(ImageBatch batch, string targetSuffix)
         {
             var stem = Path.GetFileNameWithoutExtension(batch.Paths[0]);
             var trimmed = Regex.Replace(stem, "[_-]\\d+$", string.Empty);
@@ -466,7 +475,7 @@ namespace RePKG.Shared.Conversion
             if (string.IsNullOrEmpty(trimmed))
                 trimmed = stem;
 
-            return trimmed + "-frames";
+            return trimmed + "-frames-" + targetSuffix;
         }
 
         private static void EncodeImagesToMp4(
