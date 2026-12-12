@@ -139,7 +139,7 @@ namespace RePKG.Cli
 
                     if (jsonMode)
                     {
-                        WriteJsonSummary(output, summary, problems, packageDirectories, options.VideoCodec);
+                        WriteJsonSummary(output, summary, problems, packageDirectories, options.VideoCodec, options.CompatibilityMode);
                     }
                     else
                     {
@@ -196,7 +196,8 @@ namespace RePKG.Cli
             ExportSummary summary,
             List<string> problems,
             List<string> packageDirectories,
-            string videoCodec)
+            string videoCodec,
+            bool compatibilityMode)
         {
             var buffer = new ArrayBufferWriter<byte>(512);
 
@@ -225,6 +226,7 @@ namespace RePKG.Cli
                 // 待确认：待 CLI 具备图片序列转 MP4 命令后再填真实值。
                 writer.WriteString("videoCodec", videoCodec);
                 writer.WriteNumber("durationMs", 0);
+                writer.WriteBoolean("compatMode", compatibilityMode);
 
                 writer.WriteStartArray("stageTimings");
 

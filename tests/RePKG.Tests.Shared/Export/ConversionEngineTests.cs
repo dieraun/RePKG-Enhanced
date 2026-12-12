@@ -5,6 +5,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Text;
 using RePKG.Muxing;
 using RePKG.Shared.Conversion;
 using SkiaSharp;
@@ -282,6 +283,67 @@ namespace RePKG.Tests.Shared.Export
 
             Assert.Null(preview.Error);
             Assert.InRange(preview.Duration.TotalSeconds, 14.7, 15.3);
+        }
+
+        [Fact]
+        public void ImagesToMp4_CompatibilityMode_PutsMoovBeforeMdatAndKeepsH264()
+        {
+            Assert.SkipUnless(Mp4Composer.IsAvailable, "本机没有 av*.dll，跳过 MP4 转换用例。");
+
+            var input = Path.Combine(_root, "compat");
+            var output = Path.Combine(_root, "compat-out");
+            Directory.CreateDirectory(input);
+            var frames = new List<string>();
+
+            for (var i = 0; i < 3; i++)
+                frames.Add(WritePng(Path.Combine(input, $"c{i}.png"), 16, 16, SKColors.Green));
+
+            var result = ConversionEngine.ImagesToMp4(
+                frames,
+                Array.Empty<string>(),
+                output,
+                30,
+                Mp4EncodeQuality.Medium,
+                500,
+                1,
+                null,
+                compatibilityMode: true);
+
+            Assert.True(result.Success, Describe(result));
+
+            var bytes = File.ReadAllBytes(result.OutputPath!);
+            var moov = FindTopLevelBox(bytes, "moov");
+            var mdat = FindTopLevelBox(bytes, "mdat");
+
+            Assert.True(moov >= 0, "兼容模式产物缺少 moov。");
+            Assert.True(mdat >= 0, "兼容模式产物缺少 mdat。");
+            Assert.True(moov < mdat, "兼容模式产物没有把 moov 前置。");
+
+            using var stream = File.OpenRead(result.OutputPath!);
+            var preview = MediaPreview.Load(stream, ".mp4");
+
+            Assert.Null(preview.Error);
+            Assert.Equal("h264", preview.VideoCodec);
+            Assert.InRange(preview.Duration.TotalSeconds, 1.4, 1.6);
+        }
+
+        private static int FindTopLevelBox(byte[] bytes, string type)
+        {
+            var offset = 0;
+
+            while (offset + 8 <= bytes.Length)
+            {
+                var size = (bytes[offset] << 24) | (bytes[offset + 1] << 16) | (bytes[offset + 2] << 8) | bytes[offset + 3];
+                var name = Encoding.ASCII.GetString(bytes, offset + 4, 4);
+
+                if (name == type)
+                    return offset;
+                if (size <= 0)
+                    break;
+                offset += size;
+            }
+
+            return -1;
         }
 
         [Fact]

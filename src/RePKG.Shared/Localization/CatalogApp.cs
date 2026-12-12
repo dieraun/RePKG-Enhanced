@@ -48,6 +48,9 @@ internal static class CatalogApp
             .Add("about.reveal", "打开所在文件夹", "Show in folder")
             .Add("about.copied", "已复制到剪贴板", "Copied to clipboard")
             .Add("about.copyDiagnostics", "复制诊断信息", "Copy diagnostics")
+            .Add("about.compatMode", "播放器兼容", "Player compatibility")
+            .Add("about.compatMode.on", "开（Windows 播放器优先）", "On (Windows player first)")
+            .Add("about.compatMode.off", "关", "Off")
             .Add("about.autoCheck", "启动时自动检查更新", "Check for updates on startup")
             .Add("about.autoCheck.hint",
                 "首次启动会自动检查一次；关闭后不再自动联网。",

@@ -101,6 +101,14 @@
             <NumericUpDown Value="{CompiledBinding LoopCount}" Minimum="1" Maximum="10"
                            Increment="1" FormatString="0" HorizontalAlignment="Stretch" />
 
+            <StackPanel Orientation="Horizontal" Spacing="6" Margin="0,8,0,0" VerticalAlignment="Center">
+              <ToggleSwitch IsChecked="{CompiledBinding CompatibilityMode, Mode=TwoWay}" MinHeight="0"
+                            Height="28" VerticalAlignment="Center" />
+              <TextBlock Text="{DynamicResource gui.convert.compatMode}" VerticalAlignment="Center" />
+              <TextBlock Text="?" FontWeight="SemiBold" Opacity="0.7" VerticalAlignment="Center"
+                         ToolTip.Tip="{DynamicResource gui.convert.compatMode.tooltip}" />
+            </StackPanel>
+
             <Separator Margin="0,8" />
 
             <Button Content="{DynamicResource gui.convert.action.jpg}"
@@ -124,6 +132,8 @@
     <Border Grid.Row="1" Padding="8" CornerRadius="6"
             Background="{DynamicResource SystemControlBackgroundChromeMediumLowBrush}">
       <StackPanel Spacing="4">
+        <TextBlock Text="{DynamicResource gui.convert.compatMode.active}" FontWeight="SemiBold"
+                   IsVisible="{CompiledBinding CompatibilityMode}" TextWrapping="Wrap" />
         <ProgressBar IsIndeterminate="{CompiledBinding IsBusy}" IsVisible="{CompiledBinding IsBusy}"
                      Height="6" />
         <TextBlock Text="{CompiledBinding StatusText}" TextWrapping="Wrap" />

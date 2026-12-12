@@ -55,7 +55,7 @@ namespace RePKG.Gui.ViewModels
                 saved.PreviewMaxMegabytes,
                 TexLimits.GuiMaximumMegabytes);
 
-            PreviewQuality = Math.Clamp(saved.PreviewQuality, 0, 2);
+            PreviewQualityModeIndex = (int) PreviewMipmapPlanner.Parse(saved.PreviewQualityMode);
 
             _suspendSettingsSave = false;
         }
@@ -72,11 +72,17 @@ namespace RePKG.Gui.ViewModels
                 _ = LoadPreviewAsync(SelectedEntry);
         }
 
-        /// <summary>预览画质：0 原图，1 高清（最长边 4096），2 均衡（最长边 2048）。</summary>
+        /// <summary>预览画质下拉框下标：0 自适应，1 高质量，2 中质量，3 超快速。</summary>
         [ObservableProperty]
-        private int _previewQuality;
+        private int _previewQualityModeIndex;
 
-        partial void OnPreviewQualityChanged(int value)
+        private PreviewQualityMode QualityMode =>
+            (PreviewQualityMode) Math.Clamp(PreviewQualityModeIndex, 0, 3);
+
+        private int _viewportWidth;
+        private int _viewportHeight;
+
+        partial void OnPreviewQualityModeIndexChanged(int value)
         {
             PersistSettings();
 
@@ -84,11 +90,40 @@ namespace RePKG.Gui.ViewModels
                 _ = LoadPreviewAsync(SelectedEntry);
         }
 
+        /// <summary>
+        /// 预览区的实际像素尺寸（已乘 RenderScaling）：自适应档位据此挑最接近的 mipmap。
+        /// 尺寸变化超过 10% 才重载，避免拖动分栏时疯狂重解码。
+        /// </summary>
+        public void UpdatePreviewViewport(int width, int height)
+        {
+            if (width <= 0 || height <= 0)
+                return;
+
+            var changed = Math.Abs(width - _viewportWidth) > _viewportWidth * 0.1
+                          || Math.Abs(height - _viewportHeight) > _viewportHeight * 0.1;
+
+            _viewportWidth = width;
+            _viewportHeight = height;
+
+            if (!changed || _suspendSettingsSave || FastMode || SelectedEntry == null)
+                return;
+
+            if (QualityMode == PreviewQualityMode.Auto)
+                _ = LoadPreviewAsync(SelectedEntry);
+        }
+
+        /// <summary>预览是否正在加载（低档位/大贴图时给用户可见提示；切换条目会取消上一次）。</summary>
+        [ObservableProperty]
+        private bool _isPreviewLoading;
+
         /// <summary>当前预览图像的原始字节：放大查看时自行解码，避免复用到会被替换释放的 Bitmap。</summary>
         public byte[]? PreviewImageBytes => _previewBytes;
 
         public string ZoomTitle => Localizer.Format("gui.preview.zoomTitle",
             SelectedEntry?.FullPath ?? string.Empty);
+
+        /// <summary>放大视图底部的操作提示（G3：拖动平移、滚轮缩放、双击切换、Esc 关闭）。</summary>
+        public string ZoomControlsHint => Localizer.Get("gui.preview.zoomControls");
 
         private void PersistSettings()
         {
@@ -97,7 +132,7 @@ namespace RePKG.Gui.ViewModels
 
             var settings = _settings.Load().Clone();
             settings.PreviewMaxMegabytes = TexLimits.NormalizeMegabytes(PreviewMaxMegabytes, TexLimits.GuiMaximumMegabytes);
-            settings.PreviewQuality = Math.Clamp(PreviewQuality, 0, 2);
+            settings.PreviewQualityMode = PreviewMipmapPlanner.ToSettingValue(QualityMode);
             _settings.Save(settings);
         }
 
@@ -222,16 +257,20 @@ namespace RePKG.Gui.ViewModels
             var packagePath = SelectedPackage.Path;
             var standalone = SelectedPackage.IsStandalone;
             var maxBytes = TexLimits.BytesFromMegabytes(PreviewMaxMegabytes, TexLimits.GuiMaximumMegabytes);
-            var maxDimension = PreviewService.MaxDimensionForQuality(PreviewQuality);
+            var qualityMode = QualityMode;
+            var viewportWidth = _viewportWidth;
+            var viewportHeight = _viewportHeight;
+
+            IsPreviewLoading = true;
 
             try
             {
                 var data = await Task.Run(
                         () => standalone
                             ? PreviewService.LoadStandalone(packagePath, entry.Kind, Localizer, maxBytes,
-                                PreviewService.PreviewDecodeBudgetBytes, token, maxDimension)
+                                PreviewService.PreviewDecodeBudgetBytes, token, qualityMode, viewportWidth, viewportHeight)
                             : PreviewService.Load(packagePath, entry.FullPath, entry.Kind, Localizer, maxBytes,
-                                PreviewService.PreviewDecodeBudgetBytes, token, maxDimension),
+                                PreviewService.PreviewDecodeBudgetBytes, token, qualityMode, viewportWidth, viewportHeight),
                         token)
                     .ConfigureAwait(true);
 
@@ -266,6 +305,9 @@ namespace RePKG.Gui.ViewModels
             }
             finally
             {
+                if (version == _previewVersion)
+                    IsPreviewLoading = false;
+
                 if (ReferenceEquals(_previewCts, cts))
                     _previewCts = null;
 

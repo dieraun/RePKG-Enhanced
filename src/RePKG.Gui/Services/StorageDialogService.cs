@@ -201,6 +201,81 @@ namespace RePKG.Gui.Services
             return choice;
         }
 
+        public async Task<bool> ConfirmCompatibilityModeAsync()
+        {
+            var confirmed = false;
+
+            var body = new TextBlock
+            {
+                Text = _localizer.Get("gui.convert.compatMode.confirmBody"),
+                TextWrapping = TextWrapping.Wrap,
+                Margin = new Thickness(16)
+            };
+
+            var yes = new Button
+            {
+                Content = _localizer.Get("gui.common.yes"),
+                MinWidth = 96,
+                Margin = new Thickness(4, 0, 4, 0)
+            };
+
+            var no = new Button
+            {
+                Content = _localizer.Get("gui.common.no"),
+                MinWidth = 96,
+                Margin = new Thickness(4, 0, 4, 0),
+                IsDefault = true
+            };
+
+            var buttons = new StackPanel
+            {
+                Orientation = Orientation.Horizontal,
+                HorizontalAlignment = HorizontalAlignment.Center,
+                Margin = new Thickness(0, 4, 0, 12)
+            };
+
+            buttons.Children.Add(yes);
+            buttons.Children.Add(no);
+
+            var panel = new DockPanel();
+            DockPanel.SetDock(buttons, Dock.Bottom);
+            panel.Children.Add(buttons);
+            panel.Children.Add(new ScrollViewer
+            {
+                Height = 170,
+                Content = body,
+                VerticalScrollBarVisibility = ScrollBarVisibility.Auto
+            });
+
+            var window = new Window
+            {
+                Title = _localizer.Get("gui.convert.compatMode.confirmTitle"),
+                Width = 480,
+                SizeToContent = SizeToContent.Height,
+                CanResize = false,
+                Content = panel
+            };
+
+            yes.Click += (_, _) =>
+            {
+                confirmed = true;
+                window.Close();
+            };
+
+            no.Click += (_, _) =>
+            {
+                confirmed = false;
+                window.Close();
+            };
+
+            if (!_owner.IsVisible)
+                return false;
+
+            await window.ShowDialog(_owner).ConfigureAwait(true);
+
+            return confirmed;
+        }
+
         public Task OpenExternalAsync(string url)
         {
             try

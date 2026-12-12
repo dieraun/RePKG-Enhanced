@@ -54,7 +54,7 @@
 | `src\RePKG.Shared\Export\ExportOptions.cs` | 新增 `WriteManifest`（默认 false） |
 | `src\RePKG.Shared\Export\ConversionEngine.cs` | 新增：PNG 序列→JPG/GIF/MP4、MP4→有声、目录合成；复用 `Mp4Encoder`/`Mp4Composer`/`Mp4Composition` |
 | `src\RePKG.Application\Texture\Gif\ImageFrameCodec.cs` | 新增：PNG/JPG 探测与解码、JPEG 写出、GIF 序列写出 |
-| `src\RePKG.Shared\Settings\SettingsStore.cs` | `settings.json` 版本升到 6（新增键不升版本、缺键走默认值；`Load()` 读 `version` 后走 `Migrate` 占位链），新增转换质量/帧率/GIF 延时/输出目录/每帧停留/循环次数/视频编码器 |
+| `src\RePKG.Shared\Settings\SettingsStore.cs` | `settings.json` 版本升到 6（新增键不升版本、缺键走默认值；`Load()` 读 `version` 后走 `Migrate` 占位链），新增转换质量/帧率/GIF 延时/输出目录/每帧停留/循环次数/视频编码器/Windows 播放器兼容模式 |
 | `src\RePKG.Shared\Catalog\PackageManifest.cs` | 新增：清单 JSON 唯一实现，`info --json` 与 `extract --manifest` 共用 |
 | `src\RePKG.Cli\Cli\{CliOptions,CliParser,HelpText}.cs`、`Commands\{ExtractCommand,InfoCommand}.cs` | `--manifest`；`InfoCommand` 改为调用 `PackageManifest.ToJson` |
 | `Directory.Packages.props` | `Avalonia 12.1.4`、`Avalonia.Desktop`、`Avalonia.Themes.Fluent`、`CommunityToolkit.Mvvm 8.4.2`、`Avalonia.Headless.XUnit 12.1.4` |
@@ -179,6 +179,7 @@ v3.0.0 在导出面板与条目列表上新增：
 | 转换 · 输出 | 输出目录、质量三档、帧率、GIF 延时 | 质量默认中（High/Medium/Low），帧率 1–120（默认 30，只用于从动画解出的连续帧），GIF 延时 20–500 ms（默认 100），每帧停留 20–10000 ms（默认 1000，图片序列按它会话时长），循环次数 1–10（默认 1）；连同输出目录共六项写入 `settings.json`。产物按批次落在独立子目录：`<首图名去尾部序号>-frames/`、`<视频名>-audio/`、`<目录名>-compose/`，重名追加 ` (2)` |
 | 转换 · MP4 色彩 | 图片序列合成 MP4 的着色 | 图片帧是 RGBA，编码前换序成 BGRA 再交给编码器；容器写 BT.709 色彩标记（`color_primaries`/`color_trc`/`colorspace`=bt709、`color_range`=tv），缩放矩阵与标记一致（sRGB 全范围→BT.709 limited），避免导出视频色偏 |
 | 转换 · 动作 | PNG→JPG / PNG→GIF / PNG→MP4 / MP4→有声 / 目录合成 | JPG 从 `<批次>-frames/0001.jpg` 起；GIF 为 `<批次>-frames/source.gif`；MP4 为 `<批次>-frames/source.mp4`；有声为 `<原文件名>-audio.mp4` 且绝不覆盖输入；目录合成输出 `<目录名>.mp4`。GIF/MP4 每批只产一个文件 |
+| 转换 · 兼容模式 | Windows 播放器兼容开关（默认关） | 打开前弹确认框（默认焦点「否」，Esc=否；选否开关回弹且不写 `settings.json`）；开启后强制 H.264（不支持时回退 Baseline 并在结果区提示）、`yuv420p`、BT.709 色彩标记、AAC-LC 48 kHz、moov 前置（faststart），结果区顶部显示「已启用兼容模式 · Windows 播放器优先」；关闭立即持久化，默认关闭路径与旧版完全一致。关于页信息卡显示当前开关状态 |
 | 转换 · 错误区 | 具体到文件的失败原因 | 尺寸不一致指出两个文件及尺寸、0 帧、非图片、文件名重复、缺音频、输出会覆盖输入分别报错；不静默缩放 |
 | 解包 · 导出选项 | **默认选中**下拉 | `DefaultSelectionOptions`：全部 / 成品媒体（MP4/图片/TEX）/ 推荐（媒体 + 音频）/ 文本 / 音频 / 其它 / 不选，对应 `DefaultSelectionMode`。只有用户操作该控件才写回 `settings.json` 的 `defaultSelection`；`settings.json` 不存在的新用户首启显示「推荐」但不写回；旧值 `media` 解析为「推荐」，新「成品媒体」写 `media-only` |
 | 导出选项 | **随贴图导出材质 JSON** 勾选 | 写入 `includeMaterialJson`；打开后 `materials/**/*.json` 也默认勾选 |

@@ -15,7 +15,7 @@
 
       <Border Classes="card">
         <StackPanel Spacing="{StaticResource GapSmall}">
-          <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto" RowSpacing="4" ColumnSpacing="12">
+          <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto" RowSpacing="4" ColumnSpacing="12">
             <TextBlock Grid.Row="0" Text="{CompiledBinding VersionLabel}" Opacity="0.7" />
             <TextBlock Grid.Row="0" Grid.Column="1" Text="{CompiledBinding VersionValue}" />
             <TextBlock Grid.Row="1" Text="{CompiledBinding InformationalLabel}" Opacity="0.7" />
@@ -32,6 +32,8 @@
             <TextBlock Grid.Row="6" Grid.Column="1" Text="{CompiledBinding RuntimeValue}" TextWrapping="Wrap" />
             <TextBlock Grid.Row="7" Text="{CompiledBinding NetworkLabel}" Opacity="0.7" />
             <TextBlock Grid.Row="7" Grid.Column="1" Text="{CompiledBinding NetworkValue}" TextWrapping="Wrap" />
+            <TextBlock Grid.Row="8" Text="{CompiledBinding CompatibilityLabel}" Opacity="0.7" />
+            <TextBlock Grid.Row="8" Grid.Column="1" Text="{CompiledBinding CompatibilityValue}" TextWrapping="Wrap" />
           </Grid>
 
           <Button Content="{CompiledBinding OpenRepositoryText}"

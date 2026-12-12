@@ -35,7 +35,8 @@ namespace RePKG.Cli
                     "      --package-dir <auto|suffix>      " + localizer.Get("cli.opt.packageDir") + "\n" +
                     "      --image-hold-ms <20-10000>       " + localizer.Get("cli.opt.imageHoldMs") + "\n" +
                     "      --loops <1-10>                   " + localizer.Get("cli.opt.loops") + "\n" +
-                    "      --video-codec <name>             " + localizer.Get("cli.opt.videoCodec") + "\n";
+                    "      --video-codec <name>             " + localizer.Get("cli.opt.videoCodec") + "\n" +
+                    "      --compat-mode                    " + localizer.Get("cli.opt.compatMode") + "\n";
             }
 
             return
@@ -50,7 +51,8 @@ namespace RePKG.Cli
                 "      --package-dir <auto|suffix>      " + localizer.Get("cli.opt.packageDir") + "\n" +
                 "      --image-hold-ms <20-10000>      " + localizer.Get("cli.opt.imageHoldMs") + "\n" +
                 "      --loops <1-10>                  " + localizer.Get("cli.opt.loops") + "\n" +
-                "      --video-codec <name>            " + localizer.Get("cli.opt.videoCodec") + "\n";
+                "      --video-codec <name>            " + localizer.Get("cli.opt.videoCodec") + "\n" +
+                "      --compat-mode                   " + localizer.Get("cli.opt.compatMode") + "\n";
         }
     }
 }

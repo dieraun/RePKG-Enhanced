@@ -98,7 +98,7 @@ namespace RePKG.Muxing
 
             try
             {
-                var prepared = PrepareVideo(videoPath, request.Quality, cancellationToken);
+                var prepared = PrepareVideo(videoPath, request.Quality, request.CompatibilityMode, cancellationToken);
                 temporaryVideo = prepared.TemporaryPath;
 
                 var (videoPackets, audioPackets, duration) = Mux(
@@ -106,7 +106,8 @@ namespace RePKG.Muxing
                     audioPaths,
                     partialPath,
                     request.AllowNoAudio,
-                    GetAudioBitRate(request.Quality),
+                    request.CompatibilityMode ? CompatibilityAudioBitRate : GetAudioBitRate(request.Quality),
+                    request.CompatibilityMode,
                     cancellationToken);
 
                 VerifyStreamCounts(partialPath, audioPaths.Count > 0);
@@ -139,11 +140,13 @@ namespace RePKG.Muxing
         private static (string VideoPath, string? TemporaryPath, bool Transcoded, string? Note) PrepareVideo(
             string videoPath,
             Mp4EncodeQuality quality,
+            bool compatibilityMode,
             CancellationToken cancellationToken)
         {
             var codecId = ProbeVideoCodec(videoPath);
 
-            if (codecId == AVCodecID.AV_CODEC_ID_H264 || codecId == AVCodecID.AV_CODEC_ID_MPEG4)
+            // 兼容模式要求视频轨是 H.264：MPEG-4 Part 2 源也要转码。
+            if (codecId == AVCodecID.AV_CODEC_ID_H264 || (codecId == AVCodecID.AV_CODEC_ID_MPEG4 && !compatibilityMode))
                 return (videoPath, null, false, null);
 
             var codecName = ffmpeg.avcodec_get_name(codecId);
@@ -153,8 +156,11 @@ namespace RePKG.Muxing
 
             var temporaryPath = Path.Combine(Path.GetTempPath(), "repkg-" + Guid.NewGuid().ToString("N") + ".mp4");
 
-            var transcoded = Mp4Transcoder.Transcode(videoPath, temporaryPath, quality, cancellationToken);
-            var note = "已转码，画质有损（" + transcoded.SourceCodec + " → MPEG-4 Part 2）";
+            var transcoded = Mp4Transcoder.Transcode(
+                videoPath, temporaryPath, quality, cancellationToken, compatibilityMode);
+            var note = compatibilityMode
+                ? "已转码，画质有损（" + transcoded.SourceCodec + " → H.264）"
+                : "已转码，画质有损（" + transcoded.SourceCodec + " → MPEG-4 Part 2）";
 
             if (transcoded.Cropped)
                 note += "；源尺寸为奇数，已裁为偶数";
@@ -228,6 +234,9 @@ namespace RePKG.Muxing
             }
         }
 
+        // 兼容模式统一 AAC-LC 128 kbps（G5 验收口径）。
+        private const int CompatibilityAudioBitRate = 128_000;
+
         private static int GetAudioBitRate(Mp4EncodeQuality quality)
             => quality switch
             {
@@ -242,6 +251,7 @@ namespace RePKG.Muxing
             string outputPath,
             bool allowNoAudio,
             int audioBitRate,
+            bool compatibilityMode,
             CancellationToken cancellationToken)
         {
             AVFormatContext* videoInput = null;
@@ -305,6 +315,15 @@ namespace RePKG.Muxing
 
                 if (ffmpeg.avcodec_parameters_copy(outputVideo->codecpar, videoStream->codecpar) < 0)
                     throw new Mp4ComposeException("复制视频流参数（含 avcC extradata）失败。");
+
+                if (compatibilityMode)
+                {
+                    // 兼容模式要求容器带 BT.709 标记；直通源可能没写，补在流参数上。
+                    outputVideo->codecpar->color_range = AVColorRange.AVCOL_RANGE_MPEG;
+                    outputVideo->codecpar->color_space = AVColorSpace.AVCOL_SPC_BT709;
+                    outputVideo->codecpar->color_primaries = AVColorPrimaries.AVCOL_PRI_BT709;
+                    outputVideo->codecpar->color_trc = AVColorTransferCharacteristic.AVCOL_TRC_BT709;
+                }
 
                 AVStream* outputAudio = null;
 

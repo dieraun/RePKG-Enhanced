@@ -112,6 +112,9 @@ internal static class CatalogCli
             .Add("cli.opt.loops",
                 "MP4 循环次数（1-10，默认 1）",
                 "MP4 loop count (1-10, default 1)")
+            .Add("cli.opt.compatMode",
+                "兼容模式：强制 H.264 High + yuv420p、BT.709、AAC-LC 128 kbps，并把 moov 前置",
+                "Compatibility mode: force H.264 High + yuv420p, BT.709, AAC-LC 128 kbps, and move moov to the front")
             .Add("cli.opt.videoCodec",
                 "首选视频编码器（h264_mf|libopenh264|h264_qsv|h264_nvenc|h264_amf|mpeg4，默认自动优选）",
                 "Preferred video encoder (h264_mf|libopenh264|h264_qsv|h264_nvenc|h264_amf|mpeg4; default auto)")

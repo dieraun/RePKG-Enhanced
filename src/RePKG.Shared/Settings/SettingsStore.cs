@@ -30,9 +30,9 @@ public sealed class AppSettings
     /// <summary>预览单条 TEX 原始数据上限（MB）；0 回退默认 300，硬顶 2048。</summary>
     public int PreviewMaxMegabytes { get; set; } = TexLimits.DefaultMegabytes;
 
-    /// <summary>预览画质：0 原图 / 1 高清（最长边 4096）/ 2 均衡（最长边 2048）。</summary>
-    // 新增键不升 CurrentVersion（ADR-038）：缺键走默认值。
-    public int PreviewQuality { get; set; }
+    /// <summary>预览画质档位：auto（自适应，默认）/ high / medium / fast。</summary>
+    // 新增键不升 CurrentVersion（ADR-038）：缺键走默认值。旧键 previewQuality（int 三档）已在 4.1.0 被本键取代，读取时忽略。
+    public string PreviewQualityMode { get; set; } = "auto";
 
     /// <summary>导出并发度（GUI 默认 2，上限取核数一半）。</summary>
     public int Concurrency { get; set; } = 2;
@@ -63,6 +63,10 @@ public sealed class AppSettings
 
         /// <summary>转换模式首选视频编码器名（空表示自动优选 h264_mf → libopenh264 → 硬件编码器）。</summary>
         public string ConversionVideoEncoder { get; set; } = string.Empty;
+
+        /// <summary>Windows 播放器兼容模式：强制 H.264/yuv420p/BT.709、AAC-LC 128 kbps、moov 前置。</summary>
+        // 新增键不升 CurrentVersion（ADR-038）：缺键默认关闭。
+        public bool ConversionCompatibilityMode { get; set; }
 
     /// <summary>转换模式上次使用的输出目录（空表示未选）。</summary>
     public string ConversionOutputDirectory { get; set; } = string.Empty;
@@ -103,6 +107,15 @@ public sealed class AppSettings
             };
         }
 
+    /// <summary>预览画质档位归一化：只接受 auto/high/medium/fast，其它一律 auto（旧 int 三档键按缺失处理）。</summary>
+    public static string NormalizePreviewQualityMode(string? value) => (value ?? string.Empty).Trim().ToLowerInvariant() switch
+    {
+        "high" => "high",
+        "medium" => "medium",
+        "fast" => "fast",
+        _ => "auto"
+    };
+
     /// <summary>克隆一份，避免外部改到已保存的实例。</summary>
     public AppSettings Clone()
     {
@@ -113,7 +126,7 @@ public sealed class AppSettings
             IncludeMaterialJson = IncludeMaterialJson,
             TexMaxEntryMegabytes = TexMaxEntryMegabytes,
             PreviewMaxMegabytes = PreviewMaxMegabytes,
-            PreviewQuality = PreviewQuality,
+            PreviewQualityMode = PreviewQualityMode,
             Concurrency = Concurrency,
             EntryConcurrency = EntryConcurrency,
             CopyBufferMegabytes = CopyBufferMegabytes,
@@ -124,6 +137,7 @@ public sealed class AppSettings
             ConversionImageHoldMilliseconds = ConversionImageHoldMilliseconds,
             ConversionLoopCount = ConversionLoopCount,
             ConversionVideoEncoder = ConversionVideoEncoder,
+            ConversionCompatibilityMode = ConversionCompatibilityMode,
             ConversionOutputDirectory = ConversionOutputDirectory,
             AutoCheckUpdate = AutoCheckUpdate,
             AutoCheckUpdateDone = AutoCheckUpdateDone,
@@ -145,7 +159,7 @@ public sealed class AppSettings
         // 设置文件层保留 CLI 的 8192 上限；GUI 载入时再按 TexLimits.GuiMaximumMegabytes 夹到 2048 并写回。
         TexMaxEntryMegabytes = TexLimits.NormalizeMegabytes(TexMaxEntryMegabytes);
         PreviewMaxMegabytes = TexLimits.NormalizeMegabytes(PreviewMaxMegabytes, TexLimits.GuiMaximumMegabytes);
-        PreviewQuality = Math.Clamp(PreviewQuality, 0, 2);
+        PreviewQualityMode = NormalizePreviewQualityMode(PreviewQualityMode);
         Concurrency = Math.Clamp(Concurrency, 1, Math.Max(1, Environment.ProcessorCount));
         EntryConcurrency = Math.Clamp(EntryConcurrency, 1, 4);
         CopyBufferMegabytes = CopyBufferMegabytes is 1 or 4 or 8 ? CopyBufferMegabytes : 1;
@@ -260,7 +274,8 @@ public sealed class SettingsStore
             settings.IncludeMaterialJson = ReadBool(root, "includeMaterialJson", settings.IncludeMaterialJson);
             settings.TexMaxEntryMegabytes = ReadInt(root, "texMaxEntryMegabytes", settings.TexMaxEntryMegabytes);
             settings.PreviewMaxMegabytes = ReadInt(root, "previewMaxMegabytes", settings.PreviewMaxMegabytes);
-            settings.PreviewQuality = ReadInt(root, "previewQuality", settings.PreviewQuality);
+            settings.PreviewQualityMode = AppSettings.NormalizePreviewQualityMode(
+                ReadString(root, "previewQualityMode") ?? settings.PreviewQualityMode);
             settings.Concurrency = ReadInt(root, "concurrency", settings.Concurrency);
             settings.EntryConcurrency = ReadInt(root, "entryConcurrency", settings.EntryConcurrency);
             settings.CopyBufferMegabytes = ReadInt(root, "copyBufferMegabytes", settings.CopyBufferMegabytes);
@@ -273,6 +288,8 @@ public sealed class SettingsStore
 
             if (root.TryGetProperty("conversionVideoEncoder", out var conversionVideoEncoder) && conversionVideoEncoder.ValueKind == JsonValueKind.String)
                 settings.ConversionVideoEncoder = conversionVideoEncoder.GetString() ?? string.Empty;
+
+            settings.ConversionCompatibilityMode = ReadBool(root, "conversionCompatibilityMode", settings.ConversionCompatibilityMode);
 
             if (root.TryGetProperty("conversionOutputDirectory", out var conversionOutput) && conversionOutput.ValueKind == JsonValueKind.String)
                 settings.ConversionOutputDirectory = conversionOutput.GetString() ?? string.Empty;
@@ -373,7 +390,7 @@ public sealed class SettingsStore
                 writer.WriteBoolean("includeMaterialJson", normalized.IncludeMaterialJson);
                 writer.WriteNumber("texMaxEntryMegabytes", normalized.TexMaxEntryMegabytes);
                 writer.WriteNumber("previewMaxMegabytes", normalized.PreviewMaxMegabytes);
-                writer.WriteNumber("previewQuality", normalized.PreviewQuality);
+                writer.WriteString("previewQualityMode", normalized.PreviewQualityMode);
                 writer.WriteNumber("concurrency", normalized.Concurrency);
                 writer.WriteNumber("entryConcurrency", normalized.EntryConcurrency);
                 writer.WriteNumber("copyBufferMegabytes", normalized.CopyBufferMegabytes);
@@ -384,6 +401,7 @@ public sealed class SettingsStore
                 writer.WriteNumber("conversionImageHoldMilliseconds", normalized.ConversionImageHoldMilliseconds);
                 writer.WriteNumber("conversionLoopCount", normalized.ConversionLoopCount);
                 writer.WriteString("conversionVideoEncoder", normalized.ConversionVideoEncoder);
+                writer.WriteBoolean("conversionCompatibilityMode", normalized.ConversionCompatibilityMode);
                 writer.WriteString("conversionOutputDirectory", normalized.ConversionOutputDirectory);
                 writer.WriteBoolean("autoCheckUpdate", normalized.AutoCheckUpdate);
                 writer.WriteBoolean("autoCheckUpdateDone", normalized.AutoCheckUpdateDone);
@@ -437,6 +455,11 @@ public sealed class SettingsStore
         => root.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.Number && value.TryGetInt32(out var number)
             ? number
             : fallback;
+
+    private static string? ReadString(JsonElement root, string name)
+        => root.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String
+            ? value.GetString()
+            : null;
 
     private static double ReadDouble(JsonElement root, string name, double fallback)
         => root.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.Number && value.TryGetDouble(out var number)

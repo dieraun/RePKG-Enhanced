@@ -19,16 +19,33 @@ public sealed class PreviewQualitySettingsTests : IDisposable
     }
 
     [Fact]
-    public void PreviewQuality_RoundTripsAndClampsToKnownTiers()
+    public void PreviewQualityMode_RoundTripsAndRejectsUnknownValues()
     {
         var path = Path.Combine(_root, "settings.json");
         var store = new SettingsStore(path);
 
-        Assert.True(store.Save(new AppSettings {PreviewQuality = 9}));
-        Assert.Equal(2, store.Load().PreviewQuality);
-        Assert.Contains("\"previewQuality\"", File.ReadAllText(path));
+        Assert.True(store.Save(new AppSettings {PreviewQualityMode = "fast"}));
+        Assert.Equal("fast", store.Load().PreviewQualityMode);
+        Assert.Contains("\"previewQualityMode\"", File.ReadAllText(path));
 
-        Assert.True(store.Save(new AppSettings {PreviewQuality = 1}));
-        Assert.Equal(1, store.Load().PreviewQuality);
+        Assert.True(store.Save(new AppSettings {PreviewQualityMode = "Bogus"}));
+        Assert.Equal("auto", store.Load().PreviewQualityMode);
+    }
+
+    [Fact]
+    public void LegacyIntegerPreviewQualityKey_IsIgnoredAndFallsBackToAuto()
+    {
+        var path = Path.Combine(_root, "settings.json");
+        File.WriteAllText(path, """
+        {
+          "version": 6,
+          "previewQuality": 2,
+          "language": "zh"
+        }
+        """);
+
+        var loaded = new SettingsStore(path).Load();
+
+        Assert.Equal("auto", loaded.PreviewQualityMode);
     }
 }

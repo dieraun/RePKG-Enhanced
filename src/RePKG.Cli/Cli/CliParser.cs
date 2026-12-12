@@ -196,6 +196,10 @@ namespace RePKG.Cli
                         options.QueueCapacity = ParsePositiveInt(name, RequireValue(name, inlineValue, args, ref i, localizer), localizer);
                         break;
 
+                    case "--compat-mode":
+                        options.CompatibilityMode = true;
+                        break;
+
                     case "--package-dir":
                         options.PackageDirectory = ParsePackageDirectory(
                             name, RequireValue(name, inlineValue, args, ref i, localizer), localizer);

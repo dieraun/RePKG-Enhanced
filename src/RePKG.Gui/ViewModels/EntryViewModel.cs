@@ -12,12 +12,14 @@ namespace RePKG.Gui.ViewModels
     {
         private readonly ILocalizer? _localizer;
 
-        public EntryViewModel(string fullPath, long length, ILocalizer? localizer = null, long offset = 0)
+        public EntryViewModel(string fullPath, long length, ILocalizer? localizer = null, long offset = 0,
+            EntryKind? kind = null)
         {
             FullPath = fullPath;
             Length = length;
             Offset = offset;
-            Kind = EntryKinds.Classify(fullPath);
+            // 视频贴图 TEX 只看扩展名会归成图片；加载包时用头部标记显式覆盖分类（G1）。
+            Kind = kind ?? EntryKinds.Classify(fullPath);
             DisplayName = fullPath;
             _localizer = localizer;
         }

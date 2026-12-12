@@ -8,10 +8,12 @@ namespace RePKG.Muxing
     /// <param name="OutputPath">输出 mp4 路径；已存在时覆盖。</param>
     /// <param name="Quality">MPEG-4 转码质量（直通时不影响视频）。</param>
     /// <param name="AllowNoAudio">没有音频时是否仍写出只有视频轨的 MP4。</param>
+    /// <param name="CompatibilityMode">兼容模式：视频必须是 H.264，音频 AAC 128 kbps；非 H.264 源会被转码。</param>
     public sealed record Mp4ComposeRequest(
         string VideoPath,
         IReadOnlyList<string> AudioPaths,
         string OutputPath,
         Mp4EncodeQuality Quality = Mp4EncodeQuality.Medium,
-        bool AllowNoAudio = false);
+        bool AllowNoAudio = false,
+        bool CompatibilityMode = false);
 }

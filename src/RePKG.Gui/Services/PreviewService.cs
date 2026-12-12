@@ -64,13 +64,7 @@ namespace RePKG.Gui.Services
         /// <summary>媒体（视频/音频）预览解码超时：30 秒，超时按「超出媒体预览预算」处理。</summary>
         public static readonly TimeSpan MediaTimeout = TimeSpan.FromSeconds(30);
 
-        /// <summary>预览画质档位：0 原图不限制，1 高清（最长边 4096），2 均衡（最长边 2048）。</summary>
-        public static int MaxDimensionForQuality(int quality) => quality switch
-        {
-            1 => 4096,
-            2 => 2048,
-            _ => 0
-        };
+
 
         public static PreviewData Load(
             string packagePath,
@@ -80,7 +74,9 @@ namespace RePKG.Gui.Services
             long maxBytes = long.MaxValue,
             long maxDecodeBytes = PreviewDecodeBudgetBytes,
             CancellationToken cancellationToken = default,
-            int maxDimension = 0)
+            PreviewQualityMode qualityMode = PreviewQualityMode.Auto,
+            int viewportWidth = 0,
+            int viewportHeight = 0)
         {
             if (localizer == null) throw new ArgumentNullException(nameof(localizer));
 
@@ -99,7 +95,9 @@ namespace RePKG.Gui.Services
                 maxDecodeBytes,
                 localizer,
                 cancellationToken,
-                maxDimension);
+                qualityMode,
+                viewportWidth,
+                viewportHeight);
         }
 
         /// <summary>
@@ -113,7 +111,9 @@ namespace RePKG.Gui.Services
             long maxBytes = long.MaxValue,
             long maxDecodeBytes = PreviewDecodeBudgetBytes,
             CancellationToken cancellationToken = default,
-            int maxDimension = 0)
+            PreviewQualityMode qualityMode = PreviewQualityMode.Auto,
+            int viewportWidth = 0,
+            int viewportHeight = 0)
         {
             if (localizer == null) throw new ArgumentNullException(nameof(localizer));
 
@@ -135,7 +135,9 @@ namespace RePKG.Gui.Services
                 maxDecodeBytes,
                 localizer,
                 cancellationToken,
-                maxDimension);
+                qualityMode,
+                viewportWidth,
+                viewportHeight);
         }
 
         private static PreviewData LoadEntry(
@@ -147,7 +149,9 @@ namespace RePKG.Gui.Services
             long maxDecodeBytes,
             ILocalizer localizer,
             CancellationToken cancellationToken,
-            int maxDimension)
+            PreviewQualityMode qualityMode,
+            int viewportWidth,
+            int viewportHeight)
         {
             if (maxBytes <= 0)
                 maxBytes = long.MaxValue;
@@ -168,7 +172,7 @@ namespace RePKG.Gui.Services
 
                 case EntryKind.Image:
                     return LoadImage(open, fullPath, length, maxBytes, maxDecodeBytes, localizer, cancellationToken,
-                        maxDimension);
+                        qualityMode, viewportWidth, viewportHeight);
 
                 case EntryKind.Video:
                 case EntryKind.Audio:
@@ -282,7 +286,9 @@ namespace RePKG.Gui.Services
             long maxDecodeBytes,
             ILocalizer localizer,
             CancellationToken cancellationToken,
-            int maxDimension)
+            PreviewQualityMode qualityMode,
+            int viewportWidth,
+            int viewportHeight)
         {
             var extension = Path.GetExtension(fullPath);
 
@@ -296,10 +302,13 @@ namespace RePKG.Gui.Services
                 using (var stream = open())
                     stream.CopyTo(memory);
 
+                var maxDimension = PreviewMipmapPlanner.MaxDimensionForMode(qualityMode, viewportWidth, viewportHeight);
+
                 return new PreviewData(imageBytes: LimitDimension(memory.ToArray(), maxDimension));
             }
 
-            return LoadTex(open, maxBytes, maxDecodeBytes, localizer, cancellationToken, maxDimension);
+            return LoadTex(open, maxBytes, maxDecodeBytes, localizer, cancellationToken, qualityMode, viewportWidth,
+                viewportHeight);
         }
 
         private static PreviewData LoadTex(
@@ -308,8 +317,15 @@ namespace RePKG.Gui.Services
             long maxDecodeBytes,
             ILocalizer localizer,
             CancellationToken cancellationToken,
-            int maxDimension)
+            PreviewQualityMode qualityMode,
+            int viewportWidth,
+            int viewportHeight)
         {
+            var isVideoTexture = false;
+
+            using (var headerStream = open())
+                isVideoTexture = VideoTextureProbe.TryRead(headerStream, out var videoFlag) && videoFlag;
+
             ITex probe;
 
             using (var probeStream = open())
@@ -318,10 +334,12 @@ namespace RePKG.Gui.Services
 
             cancellationToken.ThrowIfCancellationRequested();
 
-            if (probe.IsVideoTexture)
+            if (isVideoTexture)
             {
                 // P0-3：视频贴图不再只给一句提示，先尝试用嵌入的 MP4 解出首帧做封面。
-                var cover = TryLoadVideoTextureCover(open, localizer, cancellationToken, maxDimension);
+                var coverMaxDimension = PreviewMipmapPlanner.MaxDimensionForMode(qualityMode, viewportWidth,
+                    viewportHeight);
+                var cover = TryLoadVideoTextureCover(open, localizer, cancellationToken, coverMaxDimension);
 
                 if (cover != null)
                     return cover;
@@ -331,11 +349,7 @@ namespace RePKG.Gui.Services
                     details: DescribeTex(probe, null, localizer));
             }
 
-            var choice = SelectMipmap(probe, maxBytes, maxDecodeBytes, maxDimension);
-
-            // 画质档位只是「用更小的 mipmap」，没有满足尺寸的级别时退回原选择，不能让预览变成不可用。
-            if (choice == null && maxDimension > 0)
-                choice = SelectMipmap(probe, maxBytes, maxDecodeBytes);
+            var choice = SelectMipmap(probe, maxBytes, maxDecodeBytes, qualityMode, viewportWidth, viewportHeight);
 
             if (choice == null)
                 return NoFittingMipmap(probe, maxBytes, maxDecodeBytes, localizer);
@@ -374,8 +388,8 @@ namespace RePKG.Gui.Services
                 MaxGifFrames = tex.IsGif ? 16 : 0
             });
 
-            // 动画 GIF 不缩放（缩放会丢掉后续帧），静态图按画质档位下采样。
-            var imageBytes = tex.IsGif ? output.ToArray() : LimitDimension(output.ToArray(), maxDimension);
+            // 动画 GIF 不缩放（缩放会丢掉后续帧）；TEX 的尺寸已经由所选 mipmap 决定，不再二次下采样。
+            var imageBytes = output.ToArray();
 
             if (choice.Value.Level > 0)
                 details = details + Environment.NewLine + localizer.Format(
@@ -487,12 +501,22 @@ namespace RePKG.Gui.Services
                 details: DescribeTex(probe, null, localizer));
         }
 
-        private static MipmapChoice? SelectMipmap(ITex tex, long maxBytes, long maxDecodeBytes, int maxDimension = 0)
+        private static MipmapChoice? SelectMipmap(
+            ITex tex,
+            long maxBytes,
+            long maxDecodeBytes,
+            PreviewQualityMode qualityMode,
+            int viewportWidth,
+            int viewportHeight)
         {
             var mipmaps = tex.FirstImage?.Mipmaps;
 
             if (mipmaps == null || mipmaps.Count == 0)
                 return null;
+
+            // 先按字节/解码预算过滤出可用级别，再按画质档位在可用级别里挑尺寸。
+            var sizes = new List<PreviewMipmapSize>();
+            var indexes = new List<int>();
 
             for (var i = 0; i < mipmaps.Count; i++)
             {
@@ -503,13 +527,22 @@ namespace RePKG.Gui.Services
                 if (stored > maxBytes || decoded > maxDecodeBytes)
                     continue;
 
-                if (maxDimension > 0 && (mipmap.Width > maxDimension || mipmap.Height > maxDimension))
-                    continue;
-
-                return new MipmapChoice(i, mipmap.Width, mipmap.Height, mipmaps.Count);
+                sizes.Add(new PreviewMipmapSize(mipmap.Width, mipmap.Height));
+                indexes.Add(i);
             }
 
-            return null;
+            if (sizes.Count == 0)
+                return null;
+
+            var choiceIndex = PreviewMipmapPlanner.ChooseIndex(sizes, qualityMode, viewportWidth, viewportHeight);
+
+            if (choiceIndex < 0 || choiceIndex >= sizes.Count)
+                choiceIndex = 0;
+
+            var level = indexes[choiceIndex];
+            var chosen = mipmaps[level];
+
+            return new MipmapChoice(level, chosen.Width, chosen.Height, mipmaps.Count);
         }
 
         private static long EstimateDecodedBytes(int width, int height)

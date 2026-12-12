@@ -67,6 +67,10 @@ namespace RePKG.Tests.Gui
 
             public Task<PackageConflictChoice> ResolvePackageConflictAsync(string proposedName, string existingDirectory)
                 => Task.FromResult(ConflictChoice);
+
+            public bool CompatibilityConfirmation { get; set; }
+
+            public Task<bool> ConfirmCompatibilityModeAsync() => Task.FromResult(CompatibilityConfirmation);
         }
 
         private string CreatePackage(string name, params (string Path, byte[] Bytes)[] entries)
@@ -544,6 +548,34 @@ namespace RePKG.Tests.Gui
             var batch = Path.Combine(output, "one-frames");
             Assert.True(File.Exists(Path.Combine(batch, "0001.jpg")));
             Assert.True(File.Exists(Path.Combine(batch, "0002.jpg")));
+        }
+
+        [AvaloniaFact]
+        public void Convert_CompatibilityMode_DeclinedStaysOffAndIsNotPersisted()
+        {
+            var settingsPath = Path.Combine(_root, "compat-declined.json");
+            var store = new SettingsStore(settingsPath);
+            var dialogs = new FakeDialogs { CompatibilityConfirmation = false };
+            var vm = new ConvertModeViewModel(dialogs, CreateGuiLocalizer(), store, action => action());
+
+            vm.CompatibilityMode = true;
+
+            Assert.False(vm.CompatibilityMode);
+            Assert.False(store.Load().ConversionCompatibilityMode);
+        }
+
+        [AvaloniaFact]
+        public void Convert_CompatibilityMode_ConfirmedTurnsOnAndPersists()
+        {
+            var settingsPath = Path.Combine(_root, "compat-confirmed.json");
+            var store = new SettingsStore(settingsPath);
+            var dialogs = new FakeDialogs { CompatibilityConfirmation = true };
+            var vm = new ConvertModeViewModel(dialogs, CreateGuiLocalizer(), store, action => action());
+
+            vm.CompatibilityMode = true;
+
+            Assert.True(vm.CompatibilityMode);
+            Assert.True(store.Load().ConversionCompatibilityMode);
         }
 
         private static string WritePng(string path, int width, int height)

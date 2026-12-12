@@ -60,6 +60,8 @@ namespace RePKG.Tests.Gui
 
             public Task<RePKG.Gui.Services.PackageConflictChoice> ResolvePackageConflictAsync(string proposedName, string existingDirectory)
                 => Task.FromResult(RePKG.Gui.Services.PackageConflictChoice.NewFolder);
+
+            public Task<bool> ConfirmCompatibilityModeAsync() => Task.FromResult(false);
         }
 
         private string CreateSamplePackage()

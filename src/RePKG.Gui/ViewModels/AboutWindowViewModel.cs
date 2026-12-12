@@ -79,6 +79,10 @@ namespace RePKG.Gui.ViewModels
         public string RuntimeValue => AppInfo.RuntimeDescription;
         public string NetworkLabel => _localizer.Get("about.offline");
         public string NetworkValue => _localizer.Get("about.offline.value");
+        public string CompatibilityLabel => _localizer.Get("about.compatMode");
+        public string CompatibilityValue => _settings.Load().ConversionCompatibilityMode
+            ? _localizer.Get("about.compatMode.on")
+            : _localizer.Get("about.compatMode.off");
 
         public IReadOnlyList<ThirdPartyComponentViewModel> ThirdPartyComponents { get; }
 

@@ -12,6 +12,8 @@ using System.Threading.Tasks;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using RePKG.Application.Package;
+using RePKG.Application.Texture;
+using RePKG.Core.Package;
 using RePKG.Gui.Services;
 using RePKG.Shared.Catalog;
 using RePKG.Shared.Localization;
@@ -189,6 +191,35 @@ namespace RePKG.Gui.ViewModels
             }
         }
 
+        /// <summary>
+        /// 条目分类：扩展名 + TEX 头部视频贴图标记。
+        /// 只对 .tex 多读 28 字节头部；读取失败按图片处理（坏包不应让清单打不开）。
+        /// </summary>
+        private static EntryKind ClassifyEntry(PackageFileSource source, PackageEntry entry)
+        {
+            var kind = EntryKinds.Classify(entry.FullPath);
+
+            if (kind != EntryKind.Image || !EntryKinds.IsTexExtension(entry.FullPath))
+                return kind;
+
+            try
+            {
+                using var stream = source.OpenEntry(entry);
+
+                return VideoTextureProbe.TryRead(stream, out var isVideoTexture) && isVideoTexture
+                    ? EntryKind.Video
+                    : kind;
+            }
+            catch (IOException)
+            {
+                return kind;
+            }
+            catch (InvalidDataException)
+            {
+                return kind;
+            }
+        }
+
         private PackageViewModel? LoadPackage(string path)
         {
             try
@@ -201,7 +232,8 @@ namespace RePKG.Gui.ViewModels
 
                 foreach (var entry in source.Entries)
                 {
-                    entries.Add(new EntryViewModel(entry.FullPath, entry.Length, Localizer, entry.Offset)
+                    entries.Add(new EntryViewModel(entry.FullPath, entry.Length, Localizer, entry.Offset,
+                        ClassifyEntry(source, entry))
                     {
                         IsSelected = EntrySelectionRules.IsSelectedByDefault(entry.FullPath, selectionMode, includeMaterialJson)
                     });

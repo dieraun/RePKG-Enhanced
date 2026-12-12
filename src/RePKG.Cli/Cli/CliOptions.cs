@@ -87,6 +87,10 @@ namespace RePKG.Cli
 
     public string VideoCodec { get; set; } = string.Empty;
 
+    // 待确认：与上面三个参数相同，CLI 暂无转换入口；先解析并写进 --json，等有消费者时接线。
+    /// <summary>Windows 播放器兼容模式（<c>--compat-mode</c>）。</summary>
+    public bool CompatibilityMode { get; set; }
+
         public bool Verbose { get; set; }
 
         /// <summary>只检查更新，不做任何导出（<c>--check-update</c>）。</summary>

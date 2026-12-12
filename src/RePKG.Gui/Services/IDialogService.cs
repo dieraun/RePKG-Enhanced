@@ -45,5 +45,10 @@ namespace RePKG.Gui.Services
         /// <param name="proposedName">期望的输出目录名（用于提示文案）。</param>
         /// <param name="existingDirectory">已存在的目录完整路径。</param>
         Task<PackageConflictChoice> ResolvePackageConflictAsync(string proposedName, string existingDirectory);
+
+        /// <summary>
+        /// 开启「Windows 播放器兼容模式」前的模态确认；默认焦点在「否」，Esc 等同「否」。
+        /// </summary>
+        Task<bool> ConfirmCompatibilityModeAsync();
     }
 }

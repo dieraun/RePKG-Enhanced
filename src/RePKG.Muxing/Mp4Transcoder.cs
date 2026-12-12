@@ -26,7 +26,8 @@ namespace RePKG.Muxing
             string inputPath,
             string outputPath,
             Mp4EncodeQuality quality = Mp4EncodeQuality.Medium,
-            CancellationToken cancellationToken = default)
+            CancellationToken cancellationToken = default,
+            bool compatibilityMode = false)
         {
             if (string.IsNullOrWhiteSpace(inputPath))
                 throw new ArgumentException("输入视频路径不能为空。", nameof(inputPath));
@@ -91,7 +92,9 @@ namespace RePKG.Muxing
                 if (fps < 1 || fps > 240)
                     fps = 30;
 
-                encoder = new Mp4Encoder(outputPath, sourceWidth, sourceHeight, fps, quality);
+                encoder = new Mp4Encoder(
+                    outputPath, sourceWidth, sourceHeight, fps, quality,
+                    compatibilityMode: compatibilityMode);
 
                 packet = ffmpeg.av_packet_alloc();
                 frame = ffmpeg.av_frame_alloc();

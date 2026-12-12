@@ -18,13 +18,27 @@ namespace RePKG.Gui.Views
             InitializeComponent();
         }
 
+        /// <summary>预览区尺寸变化时把实际像素尺寸告诉 VM（自适应档位据此挑 mipmap）。</summary>
+        private void OnPreviewPanelSizeChanged(object? sender, SizeChangedEventArgs e)
+        {
+            if (DataContext is not PreviewModeViewModel vm || sender is not Control control)
+                return;
+
+            var scaling = TopLevel.GetTopLevel(control)?.RenderScaling ?? 1d;
+            vm.UpdatePreviewViewport(
+                (int) Math.Round(control.Bounds.Width * scaling),
+                (int) Math.Round(control.Bounds.Height * scaling));
+        }
+
         /// <summary>
         /// 预览框里的图片/视频首帧点击后用独立窗口按原始像素显示；
         /// 从 vm.PreviewImageBytes 重新解码，避免与会被下一次预览释放的 Bitmap 共享生命周期。
+        /// G3：拖动平移、滚轮缩放、双击在「适应窗口 / 100%」间切换；
+        /// 图片区域内的点击与拖动不关闭窗口，只有关闭按钮、Esc 与遮罩空白处可关闭。
         /// </summary>
         private void OnPreviewImageTapped(object? sender, TappedEventArgs e)
         {
-            if (DataContext is not PreviewModeViewModel vm || vm.PreviewImageBytes is not {Length: > 0} bytes)
+            if (DataContext is not PreviewModeViewModel vm || vm.PreviewImageBytes is not { Length: > 0 } bytes)
                 return;
 
             var owner = TopLevel.GetTopLevel(this) as Window;
@@ -45,26 +59,114 @@ namespace RePKG.Gui.Views
 
             using var stream = new MemoryStream(bytes);
             var bitmap = new Bitmap(stream);
+
+            var scale = new ScaleTransform(1, 1);
+            var translate = new TranslateTransform();
             var image = new Image
             {
                 Source = bitmap,
-                Stretch = Stretch.None,
-                HorizontalAlignment = HorizontalAlignment.Center,
-                VerticalAlignment = VerticalAlignment.Center
+                Stretch = Stretch.Uniform,
+                RenderTransformOrigin = RelativePoint.Center,
+                RenderTransform = new TransformGroup { Children = { scale, translate } }
             };
-            var scroll = new ScrollViewer
+
+            var hint = new TextBlock
             {
-                Content = image,
-                HorizontalScrollBarVisibility = ScrollBarVisibility.Auto,
-                VerticalScrollBarVisibility = ScrollBarVisibility.Auto
+                Text = vm.ZoomControlsHint,
+                FontSize = 12,
+                Foreground = Brushes.White,
+                Opacity = 0.75,
+                HorizontalAlignment = HorizontalAlignment.Center,
+                VerticalAlignment = VerticalAlignment.Bottom,
+                Margin = new Thickness(0, 0, 0, 12),
+                IsHitTestVisible = false
             };
+
+            // 遮罩用半透明底色，图片留白不再是一块突兀纯黑（G2 黑边观感）。
+            var root = new Grid
+            {
+                Background = new SolidColorBrush(Color.FromArgb(0xE6, 0x1E, 0x1E, 0x1E)),
+                Children = { image, hint }
+            };
+
             var window = new Window
             {
                 Title = vm.ZoomTitle,
                 Width = width,
                 Height = height,
                 WindowStartupLocation = WindowStartupLocation.CenterOwner,
-                Content = scroll
+                Content = root,
+                Background = new SolidColorBrush(Color.FromArgb(0xE6, 0x1E, 0x1E, 0x1E))
+            };
+
+            var dragging = false;
+            var lastPoint = default(Point);
+
+            image.PointerPressed += (_, args) =>
+            {
+                var point = args.GetCurrentPoint(image);
+
+                if (!point.Properties.IsLeftButtonPressed)
+                    return;
+
+                // 双击：适应窗口（scale=1）与 100% 之间切换；拖动不会被当成关闭。
+                if (args.ClickCount == 2)
+                {
+                    var fit = ComputeFitScale(bitmap, image.Bounds);
+                    var target = Math.Abs(scale.ScaleX - 1d) < 0.01d ? 1d / fit : 1d;
+
+                    scale.ScaleX = target;
+                    scale.ScaleY = target;
+                    translate.X = 0;
+                    translate.Y = 0;
+                    args.Handled = true;
+
+                    return;
+                }
+
+                dragging = true;
+                lastPoint = args.GetPosition(root);
+                args.Pointer.Capture(image);
+                args.Handled = true;
+            };
+
+            image.PointerMoved += (_, args) =>
+            {
+                if (!dragging)
+                    return;
+
+                var point = args.GetPosition(root);
+                translate.X += point.X - lastPoint.X;
+                translate.Y += point.Y - lastPoint.Y;
+                lastPoint = point;
+                args.Handled = true;
+            };
+
+            image.PointerReleased += (_, args) =>
+            {
+                if (!dragging)
+                    return;
+
+                dragging = false;
+                args.Pointer.Capture(null);
+                args.Handled = true;
+            };
+
+            image.PointerWheelChanged += (_, args) =>
+            {
+                var factor = Math.Pow(1.15, args.Delta.Y);
+                var target = Math.Clamp(scale.ScaleX * factor, 0.05d, 20d);
+
+                scale.ScaleX = target;
+                scale.ScaleY = target;
+                args.Handled = true;
+            };
+
+            // 只有点在遮罩空白（root 自身）才关闭；图片区域内的点击交给上面的处理器。
+            root.PointerPressed += (_, args) =>
+            {
+                if (ReferenceEquals(args.Source, root))
+                    window.Close();
             };
 
             window.KeyDown += (_, args) =>
@@ -75,14 +177,19 @@ namespace RePKG.Gui.Views
                 args.Handled = true;
                 window.Close();
             };
-            scroll.PointerPressed += (_, args) =>
-            {
-                args.Handled = true;
-                window.Close();
-            };
             window.Closed += (_, _) => bitmap.Dispose();
 
             window.Show(owner);
+            window.Focus();
+        }
+
+        /// <summary>适应窗口时的缩放系数：1 表示整图可见，1/fit 表示 100% 原始像素。</summary>
+        private static double ComputeFitScale(Bitmap bitmap, Rect bounds)
+        {
+            if (bounds.Width <= 0 || bounds.Height <= 0)
+                return 1d;
+
+            return Math.Min(bounds.Width / bitmap.PixelSize.Width, bounds.Height / bitmap.PixelSize.Height);
         }
     }
 }

@@ -45,6 +45,7 @@ namespace RePKG.Muxing
         private readonly int _bitRate;
         private readonly string? _preferredEncoder;
         private readonly int _frameHoldMilliseconds;
+        private readonly bool _compatibilityMode;
 
         private string _encoderName = string.Empty;
         private bool _isH264;
@@ -80,7 +81,8 @@ namespace RePKG.Muxing
             int fps,
             Mp4EncodeQuality quality = Mp4EncodeQuality.Medium,
             string? preferredEncoder = null,
-            int frameHoldMilliseconds = 0)
+            int frameHoldMilliseconds = 0,
+            bool compatibilityMode = false)
         {
             if (string.IsNullOrWhiteSpace(outputPath))
                 throw new ArgumentException("输出路径不能为空。", nameof(outputPath));
@@ -98,6 +100,7 @@ namespace RePKG.Muxing
             _fps = fps;
             _preferredEncoder = string.IsNullOrWhiteSpace(preferredEncoder) ? null : preferredEncoder.Trim();
             _frameHoldMilliseconds = frameHoldMilliseconds > 0 ? frameHoldMilliseconds : 0;
+            _compatibilityMode = compatibilityMode;
 
             if (_width < 2 || _height < 2)
                 throw new ArgumentOutOfRangeException(nameof(width), "视频宽高至少为 2 像素。");
@@ -143,6 +146,9 @@ namespace RePKG.Muxing
         /// <summary>自动优选全部失败、回退到 MPEG-4 Part 2 时为 true（调用方可据此提示播放兼容性）。</summary>
         public bool UsedCodecFallback => _usedCodecFallback;
 
+        /// <summary>兼容模式下无法设置 High profile、退回 Baseline 时为 true。</summary>
+        public bool UsedBaselineProfile { get; private set; }
+
         /// <summary>已送入编码器的帧数。</summary>
         public long FrameCount => _frameIndex;
 
@@ -156,6 +162,10 @@ namespace RePKG.Muxing
         private void Initialize()
         {
             var attempts = BuildEncoderAttempts();
+
+            // 兼容模式必须走 H.264；找不到可用编码器时直接失败，绝不静默回退到 MPEG-4 Part 2。
+            if (_compatibilityMode && attempts.Count == 0)
+                throw new Mp4ComposeException("兼容模式需要 H.264 编码器，但原生库没有可用的 H.264 编码器。");
 
             foreach (var attempt in attempts)
             {
@@ -176,6 +186,7 @@ namespace RePKG.Muxing
                 _encoderName = attempt.Name;
                 _isH264 = attempt.IsH264;
                 _usedCodecFallback = attempt.IsFallback;
+                UsedBaselineProfile = attempt.IsH264 && attempt.Profile == H264ProfileBaseline;
                 break;
             }
 
@@ -251,6 +262,10 @@ namespace RePKG.Muxing
 
                 var isH264 = IsH264Name(_preferredEncoder);
 
+                // 兼容模式只允许 H.264：显式指定 mpeg4 时明确报错，而不是悄悄换成别的编码器。
+                if (_compatibilityMode && !isH264)
+                    throw new Mp4ComposeException("兼容模式只支持 H.264 编码器，当前指定的是：" + _preferredEncoder);
+
                 attempts.Add(new EncoderAttempt { Codec = codec, Name = _preferredEncoder, IsH264 = isH264 });
 
                 // 显式指定的编码器也要支持 High → Baseline 的降级重试。
@@ -270,6 +285,9 @@ namespace RePKG.Muxing
                 attempts.Add(new EncoderAttempt { Codec = codec, Name = name, IsH264 = true });
                 attempts.Add(new EncoderAttempt { Codec = codec, Name = name, IsH264 = true, Profile = H264ProfileBaseline });
             }
+
+            if (_compatibilityMode)
+                return attempts;
 
             var mpeg4 = ffmpeg.avcodec_find_encoder(AVCodecID.AV_CODEC_ID_MPEG4);
 

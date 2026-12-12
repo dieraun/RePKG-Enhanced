@@ -12,6 +12,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using RePKG.Application.Texture;
 using RePKG.Gui.Services;
 using RePKG.Muxing;
 using RePKG.Shared.Conversion;
@@ -49,6 +50,7 @@ namespace RePKG.Gui.ViewModels
             _imageHoldMilliseconds = Math.Clamp(saved.ConversionImageHoldMilliseconds, 20, 10000);
             _loopCount = Math.Clamp(saved.ConversionLoopCount, 1, 10);
             _videoEncoder = saved.ConversionVideoEncoder ?? string.Empty;
+            _compatibilityMode = saved.ConversionCompatibilityMode;
             _suspendPersist = false;
 
             Items.CollectionChanged += OnItemsChanged;
@@ -86,6 +88,10 @@ namespace RePKG.Gui.ViewModels
         private int _loopCount = 1;
 
         private string _videoEncoder = string.Empty;
+
+        /// <summary>Windows 播放器兼容模式（默认关；打开前必须二次确认）。</summary>
+        [ObservableProperty]
+        private bool _compatibilityMode;
 
         [ObservableProperty]
         private bool _isBusy;
@@ -329,6 +335,7 @@ namespace RePKG.Gui.ViewModels
                     ImageHoldMilliseconds,
                     LoopCount,
                     _videoEncoder,
+                    CompatibilityMode,
                     ct));
         }
 
@@ -347,6 +354,7 @@ namespace RePKG.Gui.ViewModels
                     AudioPaths(),
                     OutputDirectory,
                     Quality,
+                    CompatibilityMode,
                     ct));
         }
 
@@ -485,6 +493,26 @@ namespace RePKG.Gui.ViewModels
         private IReadOnlyList<string> AudioPaths()
             => Items.Where(item => item.Kind == ConvertItemKind.Audio).Select(item => item.Path).ToArray();
 
+        private static ConvertItemKind? ClassifyTex(string path)
+        {
+            try
+            {
+                using var stream = File.OpenRead(path);
+
+                return VideoTextureProbe.TryRead(stream, out var isVideoTexture) && isVideoTexture
+                    ? ConvertItemKind.Video
+                    : null;
+            }
+            catch (IOException)
+            {
+                return null;
+            }
+            catch (UnauthorizedAccessException)
+            {
+                return null;
+            }
+        }
+
         private static ConvertItemKind? Classify(string path)
         {
             var extension = Path.GetExtension(path);
@@ -498,6 +526,11 @@ namespace RePKG.Gui.ViewModels
 
             if (string.Equals(extension, ".mp4", StringComparison.OrdinalIgnoreCase))
                 return ConvertItemKind.Video;
+
+            // G1：视频贴图 TEX 不得归成图片序列；按视频素材归类，交给转换引擎明确报错。
+            // 待确认：转换引擎目前只接受 .mp4 作为视频源，若后续支持 TEX 内嵌 MP4 需在此改为解包后输入。
+            if (string.Equals(extension, ".tex", StringComparison.OrdinalIgnoreCase))
+                return ClassifyTex(path);
 
             // P1-3：与导出/合成共用 AudioFormats，wav/flac/aac/m4a 同样可参与转换。
             if (AudioFormats.IsSupported(extension))
@@ -555,6 +588,50 @@ namespace RePKG.Gui.ViewModels
 
         partial void OnOutputDirectoryChanged(string value) => PersistSettings();
 
+        partial void OnCompatibilityModeChanged(bool value)
+        {
+            if (_suspendPersist)
+                return;
+
+            if (!value)
+            {
+                PersistSettings();
+
+                return;
+            }
+
+            // 打开是危险动作：先把开关回弹到关，用户确认后才真正生效并落盘。
+            _ = ConfirmCompatibilityModeAsync();
+        }
+
+        private async Task ConfirmCompatibilityModeAsync()
+        {
+            _suspendPersist = true;
+            try
+            {
+                CompatibilityMode = false;
+            }
+            finally
+            {
+                _suspendPersist = false;
+            }
+
+            if (!await _dialogs.ConfirmCompatibilityModeAsync().ConfigureAwait(true))
+                return;
+
+            _suspendPersist = true;
+            try
+            {
+                CompatibilityMode = true;
+            }
+            finally
+            {
+                _suspendPersist = false;
+            }
+
+            PersistSettings();
+        }
+
         private void PersistSettings()
         {
             if (_suspendPersist)
@@ -568,6 +645,7 @@ namespace RePKG.Gui.ViewModels
             settings.ConversionImageHoldMilliseconds = Math.Clamp(ImageHoldMilliseconds, 20, 10000);
             settings.ConversionLoopCount = Math.Clamp(LoopCount, 1, 10);
             settings.ConversionVideoEncoder = _videoEncoder;
+            settings.ConversionCompatibilityMode = CompatibilityMode;
             settings.ConversionOutputDirectory = OutputDirectory;
             _settings.Save(settings);
         }

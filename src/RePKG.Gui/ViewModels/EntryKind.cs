@@ -33,6 +33,10 @@ namespace RePKG.Gui.ViewModels
             ".mp4", ".webm", ".mov", ".mkv", ".avi"
         };
 
+        /// <summary>是否 TEX 容器扩展名（大小写不敏感）。</summary>
+        public static bool IsTexExtension(string? fullPath)
+            => string.Equals(Path.GetExtension(fullPath), ".tex", StringComparison.OrdinalIgnoreCase);
+
         public static EntryKind Classify(string fullPath)
         {
             var extension = Path.GetExtension(fullPath);

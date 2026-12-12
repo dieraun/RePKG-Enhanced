@@ -238,6 +238,7 @@ namespace RePKG.Shared.Conversion
             int holdMilliseconds = 0,
             int loops = 1,
             string? preferredEncoder = null,
+            bool compatibilityMode = false,
             CancellationToken cancellationToken = default)
         {
             if (imagePaths == null) throw new ArgumentNullException(nameof(imagePaths));
@@ -274,7 +275,7 @@ namespace RePKG.Shared.Conversion
 
                 if (audio.Count == 0)
                 {
-                    EncodeImagesToMp4(batch!, target, framesPerSecond, quality, holdMilliseconds, loops, preferredEncoder, cancellationToken);
+                    EncodeImagesToMp4(batch!, target, framesPerSecond, quality, holdMilliseconds, loops, preferredEncoder, compatibilityMode, cancellationToken);
                 }
                 else
                 {
@@ -284,9 +285,9 @@ namespace RePKG.Shared.Conversion
 
                     try
                     {
-                        EncodeImagesToMp4(batch!, tempVideo, framesPerSecond, quality, holdMilliseconds, loops, preferredEncoder, cancellationToken);
+                        EncodeImagesToMp4(batch!, tempVideo, framesPerSecond, quality, holdMilliseconds, loops, preferredEncoder, compatibilityMode, cancellationToken);
                         var composed = Mp4Composer.Compose(
-                            new Mp4ComposeRequest(tempVideo, audio, target, quality, AllowNoAudio: false),
+                            new Mp4ComposeRequest(tempVideo, audio, target, quality, AllowNoAudio: false, CompatibilityMode: compatibilityMode),
                             cancellationToken);
 
                         if (composed.AudioPackets > 0)
@@ -303,6 +304,9 @@ namespace RePKG.Shared.Conversion
 
                 if (overwritten)
                     batch!.Notes.Add(new ConversionMessage("gui.convert.note.overwritten", Mp4FileName));
+
+                if (compatibilityMode)
+                    ApplyFastStart(target, batch!.Notes);
 
                 return ConversionOutcome.Ok(target, new FileInfo(target).Length, 1, batch!.Notes);
             }
@@ -323,6 +327,7 @@ namespace RePKG.Shared.Conversion
             IReadOnlyList<string> audioPaths,
             string outputDirectory,
             Mp4EncodeQuality quality,
+            bool compatibilityMode = false,
             CancellationToken cancellationToken = default)
         {
             if (string.IsNullOrWhiteSpace(videoPath))
@@ -359,7 +364,7 @@ namespace RePKG.Shared.Conversion
 
                 var overwritten = File.Exists(target);
                 var result = Mp4Composer.Compose(
-                    new Mp4ComposeRequest(videoPath, audio, target, quality, AllowNoAudio: false),
+                    new Mp4ComposeRequest(videoPath, audio, target, quality, AllowNoAudio: false, CompatibilityMode: compatibilityMode),
                     cancellationToken);
 
                 var notes = new List<ConversionMessage>();
@@ -372,6 +377,9 @@ namespace RePKG.Shared.Conversion
 
                 if (result.AudioPackets > 0)
                     notes.Add(new ConversionMessage("gui.convert.note.audioAttached"));
+
+                if (compatibilityMode)
+                    ApplyFastStart(target, notes);
 
                 return ConversionOutcome.Ok(target, new FileInfo(target).Length, 1, notes);
             }
@@ -474,6 +482,7 @@ namespace RePKG.Shared.Conversion
             int holdMilliseconds,
             int loops,
             string? preferredEncoder,
+            bool compatibilityMode,
             CancellationToken cancellationToken)
         {
             using var encoder = new Mp4Encoder(
@@ -483,7 +492,8 @@ namespace RePKG.Shared.Conversion
                 framesPerSecond,
                 quality,
                 preferredEncoder,
-                holdMilliseconds);
+                holdMilliseconds,
+                compatibilityMode);
 
             // ImageFrameCodec 输出 RGBA；编码器的 EncodeBgra 入口按 BGRA 解释字节，必须先换序，
             // 否则红蓝通道互换（图片没色偏、合成视频色偏的根因之一）。
@@ -507,11 +517,22 @@ namespace RePKG.Shared.Conversion
             if (encoder.UsedCodecFallback)
                 batch.Notes.Add(new ConversionMessage("gui.convert.note.codecFallback", encoder.EncoderName));
 
+            // 兼容模式要求 High profile；编码器不接受时退回 Baseline，必须让用户看到。
+            if (compatibilityMode && encoder.UsedBaselineProfile)
+                batch.Notes.Add(new ConversionMessage("gui.convert.note.compatBaseline"));
+
             if (encoder.Cropped)
                 batch.Notes.Add(new ConversionMessage(
                     "gui.convert.note.cropped",
                     batch.Width + "×" + batch.Height,
                     encoder.Width + "×" + encoder.Height));
+        }
+
+        /// <summary>兼容模式：把 moov 移到 mdat 之前（faststart），失败只提示、不丢产物。</summary>
+        private static void ApplyFastStart(string target, List<ConversionMessage> notes)
+        {
+            if (!Mp4FastStart.TryRelocate(target, out var error))
+                notes.Add(new ConversionMessage("gui.convert.note.fastStartFailed", error ?? string.Empty));
         }
 
         private static void CopyRgbaToBgra(byte[] rgba, byte[] bgra)
