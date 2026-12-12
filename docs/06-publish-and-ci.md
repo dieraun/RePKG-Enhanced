@@ -351,3 +351,15 @@ RePKG.Tests.Gui      15 passed
 - **附件实测**：`RePKG-Enhanced-Gui-win64.zip` 72,571,495 B；`RePKG-Enhanced-Cli-win64.zip` 62,753,167 B；`SHA256SUMS.txt` 190 B。
 - **CI 产物 SHA-256**：GUI zip `8fd2fb8b3613d1a3e93b7ecee13c371e7e7391eb1957c343ea938ba83a41d7ca`，CLI zip `a0288b2730ab39eccc907d4367faea6aef5256a34a6dc34a08063fae86f6f282`；与 Release 资产的 `digest` 字段及 `SHA256SUMS.txt` 逐字符一致。
 - **测试**：本地 Release Rebuild 0 error / 5 个既有 xUnit1051 警告；五套测试 403 项全绿（43 / 271 / 32 / 43 / 14）；CI「单元测试」步骤同样通过。
+
+---
+
+## 10. v4.1.0 发布验证（已回填）
+
+- **触发**：tag `v4.1.0` → `e7baa94`（`release: v4.1.0 版本号、发布说明与 README 截图`），Run [48986313677](https://github.com/dieraun/RePKG-Enhanced/actions/runs/48986313677) 于 2026-12-12T14:35:36Z 启动、14:39:21Z 完成，结论 `success`；唯一作业「Windows x64（NativeAOT 单文件）」（job 150670491624）于 14:39:20Z 完成。
+- **版本**：本地 Release 构建的 `repkg --version` 输出 `repkg 4.1.0`；`Directory.Build.props` 为 `4.1.0` / `4.1.0.0`；`AssemblyName` 与 `RuntimeIdentifier=win-x64` 未改。GUI 关于页同步显示 4.1.0。
+- **Release**：标题 `RePKG-Enhanced v4.1.0 — GUI`，只挂三个附件（两个 win64 zip + `SHA256SUMS.txt`），不再有裸 exe；发布说明已补充「v4.1.0 主要变化」11 条。`releases/latest` 已指向 v4.1.0。
+- **附件实测**：`RePKG-Enhanced-Gui-win64.zip` 101,274,778 B；`RePKG-Enhanced-Cli-win64.zip` 62,789,775 B；`SHA256SUMS.txt` 190 B。
+- **CI 产物 SHA-256**：GUI zip `3e16afb1fa8c60f2eed3adcd31a06af769db7aeb3ab03baa2904bdd0234a8024`，CLI zip `b1ae093bb47df9603c59aa0f2f68455693865225d4abf4282b8d6e5ab90229cc`；与 Release 资产的 `digest` 字段及 `SHA256SUMS.txt` 逐字符一致（按约定只下载 `SHA256SUMS.txt` 比对，未拉取两个 zip）。
+- **测试**：本地 Release Rebuild 0 error / 5 个既有 xUnit1051 警告；五套测试 469 项全绿（Shared 304 / Tests 44 / Cli 38 / Gui 64 / Muxing 19）；CI「单元测试」步骤同样通过。
+
