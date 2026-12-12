@@ -205,6 +205,14 @@ namespace RePKG.Gui.Services
         {
             try
             {
+                // P0-3：本地文件（独立预览或已导出的视频）用系统默认程序打开，等同双击。
+                if (!string.IsNullOrWhiteSpace(url) && File.Exists(url))
+                {
+                    Process.Start(new ProcessStartInfo(url) { UseShellExecute = true });
+
+                    return Task.CompletedTask;
+                }
+
                 if (Uri.TryCreate(url, UriKind.Absolute, out var uri))
                     return _owner.Launcher.LaunchUriAsync(uri);
             }

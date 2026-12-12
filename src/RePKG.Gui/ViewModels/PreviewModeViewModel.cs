@@ -14,8 +14,10 @@ using System.Threading;
 using System.Threading.Tasks;
 using Avalonia.Media.Imaging;
 using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
 using RePKG.Gui.Services;
 using RePKG.Shared.Export;
+using RePKG.Shared.IO;
 using RePKG.Shared.Localization;
 using RePKG.Shared.Settings;
 
@@ -29,6 +31,8 @@ namespace RePKG.Gui.ViewModels
         private CancellationTokenSource? _previewCts;
         private int _previewVersion;
         private bool _rebuildingTree;
+        private byte[]? _framePng;
+        private string? _standalonePath;
 
         public PreviewModeViewModel(IDialogService dialogs, ILocalizer localizer, Action<Action> post)
             : this(dialogs, localizer, SettingsStore.InMemory(), post)
@@ -87,6 +91,14 @@ namespace RePKG.Gui.ViewModels
 
         [ObservableProperty]
         private string? _packageInfoText;
+
+        /// <summary>当前预览是否是视频首帧封面（P0-3：只给封面，不做内联播放）。</summary>
+        [ObservableProperty]
+        private bool _hasVideoCover;
+
+        /// <summary>首帧能否导出成 PNG（待确认：只有独立文件才有同目录可写，包内条目暂不导出）。</summary>
+        [ObservableProperty]
+        private bool _canExportFirstFrame;
 
         [ObservableProperty]
         private bool _fastMode;
@@ -163,6 +175,10 @@ namespace RePKG.Gui.ViewModels
             PreviewText = null;
             PreviewNote = null;
             PreviewDetails = null;
+            _framePng = null;
+            _standalonePath = null;
+            HasVideoCover = false;
+            CanExportFirstFrame = false;
 
             UpdateInfo();
 
@@ -179,18 +195,27 @@ namespace RePKG.Gui.ViewModels
             _previewCts = cts;
             var token = cts.Token;
             var packagePath = SelectedPackage.Path;
+            var standalone = SelectedPackage.IsStandalone;
             var maxBytes = TexLimits.BytesFromMegabytes(PreviewMaxMegabytes, TexLimits.GuiMaximumMegabytes);
 
             try
             {
                 var data = await Task.Run(
-                        () => PreviewService.Load(packagePath, entry.FullPath, entry.Kind, Localizer, maxBytes,
-                            PreviewService.PreviewDecodeBudgetBytes, token),
+                        () => standalone
+                            ? PreviewService.LoadStandalone(packagePath, entry.Kind, Localizer, maxBytes,
+                                PreviewService.PreviewDecodeBudgetBytes, token)
+                            : PreviewService.Load(packagePath, entry.FullPath, entry.Kind, Localizer, maxBytes,
+                                PreviewService.PreviewDecodeBudgetBytes, token),
                         token)
                     .ConfigureAwait(true);
 
                 if (version != _previewVersion || token.IsCancellationRequested)
                     return;
+
+                _framePng = data.FramePng;
+                _standalonePath = standalone ? packagePath : null;
+                HasVideoCover = data.FramePng != null;
+                CanExportFirstFrame = data.FramePng != null && _standalonePath != null;
 
                 PreviewText = data.Text;
                 PreviewNote = data.Note;
@@ -226,6 +251,123 @@ namespace RePKG.Gui.ViewModels
             _previewCts?.Cancel();
             _previewCts?.Dispose();
             _previewCts = null;
+        }
+
+        /// <summary>
+        /// P0-3：把拖入的单个媒体文件当虚拟包加载（.mp4/.png/.tex），预览页路径列显示「独立文件」。
+        /// 只读元数据，不解码；预览由 SelectedEntry 变化触发。
+        /// </summary>
+        public Task LoadSingleFileAsync(string path)
+        {
+            if (string.IsNullOrWhiteSpace(path))
+                return Task.CompletedTask;
+
+            var fullPath = Path.GetFullPath(path);
+            var existing = Packages.FirstOrDefault(package =>
+                package.IsStandalone && string.Equals(package.Path, fullPath, StringComparison.OrdinalIgnoreCase));
+
+            if (existing != null)
+            {
+                SelectedPackage = existing;
+
+                return Task.CompletedTask;
+            }
+
+            if (!File.Exists(fullPath))
+            {
+                SetStatus("gui.status.readFailed",
+                    $"{Path.GetFileName(path)} — {Localizer.Get("gui.preview.entryMissing")}");
+
+                return Task.CompletedTask;
+            }
+
+            var info = new FileInfo(fullPath);
+            var name = Path.GetFileName(fullPath);
+            var entry = new EntryViewModel(name, info.Length, Localizer);
+            var package = new PackageViewModel(fullPath, name, new[] { entry }, info.Length, Localizer, null,
+                info.LastWriteTime, Localizer.Get("gui.preview.standaloneFile"), isStandalone: true);
+
+            Packages.Add(package);
+            OnPropertyChanged(nameof(PackageCountText));
+            OnPropertyChanged(nameof(HasPackages));
+
+            SelectedPackage = package;
+            SelectedEntry = entry;
+
+            OnPackagesChanged();
+
+            return Task.CompletedTask;
+        }
+
+        /// <summary>P0-3：拖入的非 pkg 文件里 .mp4/.png/.tex 走单文件预览，其余提示不支持。</summary>
+        protected override async Task OnDroppedFilesAsync(IReadOnlyList<string> files)
+        {
+            foreach (var file in files)
+            {
+                var extension = Path.GetExtension(file);
+
+                if (string.Equals(extension, ".mp4", StringComparison.OrdinalIgnoreCase) ||
+                    string.Equals(extension, ".png", StringComparison.OrdinalIgnoreCase) ||
+                    string.Equals(extension, ".tex", StringComparison.OrdinalIgnoreCase))
+                {
+                    await LoadSingleFileAsync(file);
+                }
+                else
+                {
+                    SetStatus("gui.status.unsupportedFile", Path.GetFileName(file));
+                }
+            }
+        }
+
+        /// <summary>
+        /// P0-3：把当前预览的视频首帧写成同目录同名 .png（走 AtomicFileWriter，提交后才出现目标文件）。
+        /// </summary>
+        [RelayCommand]
+        private async Task ExportFirstFrameAsync()
+        {
+            var frame = _framePng;
+            var source = _standalonePath;
+
+            if (frame == null || string.IsNullOrEmpty(source))
+                return;
+
+            var target = Path.ChangeExtension(source, ".png");
+
+            try
+            {
+                await Task.Run(() =>
+                    {
+                        using var writer = AtomicFileWriter.Create(target);
+                        writer.Stream.Write(frame, 0, frame.Length);
+                        writer.Commit();
+                    })
+                    .ConfigureAwait(true);
+
+                PreviewNote = Localizer.Format("gui.preview.exportFirstFrameDone", target);
+                Dialogs.RevealInFileManager(target);
+            }
+            catch (Exception ex)
+            {
+                PreviewNote = Localizer.Format("gui.preview.exportFirstFrameFailed", ex.Message);
+            }
+        }
+
+        /// <summary>
+        /// P0-3：用系统默认程序打开当前文件；包内条目还没有落盘文件，只提示先导出。
+        /// </summary>
+        [RelayCommand]
+        private async Task OpenWithSystemPlayerAsync()
+        {
+            var path = _standalonePath;
+
+            if (!string.IsNullOrEmpty(path) && File.Exists(path))
+            {
+                await Dialogs.OpenExternalAsync(path).ConfigureAwait(true);
+
+                return;
+            }
+
+            PreviewNote = Localizer.Get("gui.preview.openExternalUnavailable");
         }
 
         private void UpdateInfo()

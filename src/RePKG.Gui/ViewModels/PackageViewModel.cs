@@ -21,9 +21,13 @@ namespace RePKG.Gui.ViewModels
             long packageSize,
             ILocalizer? localizer = null,
             string? author = null,
-            System.DateTime? modified = null)
+            System.DateTime? modified = null,
+            string? pathText = null,
+            bool isStandalone = false)
         {
             Path = path;
+            _pathText = string.IsNullOrWhiteSpace(pathText) ? null : pathText;
+            IsStandalone = isStandalone;
             Title = string.IsNullOrWhiteSpace(title) ? null : title!.Trim();
             Author = string.IsNullOrWhiteSpace(author) ? null : author!.Trim();
             Modified = modified;
@@ -37,7 +41,12 @@ namespace RePKG.Gui.ViewModels
             RefreshSelectionState();
         }
 
+        private readonly string? _pathText;
+
         public string Path { get; }
+
+        /// <summary>是否为拖入的单个文件（虚拟包，不对应真实 pkg）。</summary>
+        public bool IsStandalone { get; }
 
         /// <summary>project.json 的 title（可能为空）。</summary>
         public string? Title { get; }
@@ -71,7 +80,8 @@ namespace RePKG.Gui.ViewModels
         public string Summary => _localizer?.Format("gui.package.summary", EntryCount, ByteSize.Format(TotalBytes))
                                  ?? $"{EntryCount} 个条目 · {ByteSize.Format(TotalBytes)}";
 
-        public string PathText => Path;
+        /// <summary>路径列文案：独立文件虚拟包显示「独立文件」，其余显示 pkg 路径。</summary>
+        public string PathText => _pathText ?? Path;
 
         [ObservableProperty]
         private bool? _isSelected = true;

@@ -2,6 +2,7 @@
 // 预览服务：TEX 按预览上限挑选可解码的 mipmap 级别；视频只解首帧、音频只做波形；
 // 文本最多读 64 KiB；原生库缺失时返回提示而不是抛栈。
 // 预览只在用户点选条目时发生，每次只读一个条目 → 内存与 pkg 体积无关。
+// P0-3：新增独立文件预览（拖入 .mp4/.png/.tex 时不构造 pkg）与视频/音频 512 MB / 30 秒预算。
 
 using System;
 using System.Collections.Generic;
@@ -24,12 +25,18 @@ namespace RePKG.Gui.Services
 {
     public sealed class PreviewData
     {
-        public PreviewData(byte[]? imageBytes = null, string? text = null, string? note = null, string? details = null)
+        public PreviewData(
+            byte[]? imageBytes = null,
+            string? text = null,
+            string? note = null,
+            string? details = null,
+            byte[]? framePng = null)
         {
             ImageBytes = imageBytes;
             Text = text;
             Note = note;
             Details = details;
+            FramePng = framePng;
         }
 
         public byte[]? ImageBytes { get; }
@@ -38,6 +45,9 @@ namespace RePKG.Gui.Services
 
         /// <summary>信息栏补充（尺寸/时长/编码/降级级别等），已按当前语言生成。</summary>
         public string? Details { get; }
+
+        /// <summary>视频首帧 PNG（视频或视频贴图预览成功时非空），供「导出首帧 PNG」直接复用。</summary>
+        public byte[]? FramePng { get; }
     }
 
     public static class PreviewService
@@ -46,6 +56,13 @@ namespace RePKG.Gui.Services
 
         /// <summary>预览解码内存预算：512 MB（按 RGBA 峰值估算，与预览字节上限独立）。</summary>
         public const long PreviewDecodeBudgetBytes = 512L * 1024 * 1024;
+
+        // 待确认：P0-3 §3 要求「单独预算：视频 512 MB、解码超时 30 秒」，未给出具体常量名，这里按文档数值落地。
+        /// <summary>媒体（视频/音频）预览字节上限：512 MB，超过直接放弃解码。</summary>
+        public const long MaxMediaBytes = 512L * 1024 * 1024;
+
+        /// <summary>媒体（视频/音频）预览解码超时：30 秒，超时按「超出媒体预览预算」处理。</summary>
+        public static readonly TimeSpan MediaTimeout = TimeSpan.FromSeconds(30);
 
         public static PreviewData Load(
             string packagePath,
@@ -58,57 +75,112 @@ namespace RePKG.Gui.Services
         {
             if (localizer == null) throw new ArgumentNullException(nameof(localizer));
 
-            if (maxBytes <= 0)
-                maxBytes = long.MaxValue;
-
-            if (maxDecodeBytes <= 0)
-                maxDecodeBytes = PreviewDecodeBudgetBytes;
-
             using var source = PackageFileSource.Open(packagePath);
             var entry = source.FindEntry(fullPath);
 
             if (entry == null)
                 return new PreviewData(note: localizer.Get("gui.preview.entryMissing"));
 
+            return LoadEntry(
+                () => source.OpenEntry(entry),
+                entry.FullPath,
+                entry.Length,
+                kind,
+                maxBytes,
+                maxDecodeBytes,
+                localizer,
+                cancellationToken);
+        }
+
+        /// <summary>
+        /// 预览一个独立文件（拖入的 .mp4/.png/.tex）：不构造 pkg，直接从文件流读。
+        /// 失败语义与包内条目一致（原生库缺失/解码失败/超预算 三类提示）。
+        /// </summary>
+        public static PreviewData LoadStandalone(
+            string filePath,
+            EntryKind kind,
+            ILocalizer localizer,
+            long maxBytes = long.MaxValue,
+            long maxDecodeBytes = PreviewDecodeBudgetBytes,
+            CancellationToken cancellationToken = default)
+        {
+            if (localizer == null) throw new ArgumentNullException(nameof(localizer));
+
+            if (string.IsNullOrWhiteSpace(filePath))
+                throw new ArgumentException("文件路径为空", nameof(filePath));
+
+            var info = new FileInfo(filePath);
+
+            if (!info.Exists)
+                return new PreviewData(note: localizer.Get("gui.preview.entryMissing"));
+
+            return LoadEntry(
+                () => new FileStream(filePath, FileMode.Open, FileAccess.Read, FileShare.Read, 64 * 1024,
+                    FileOptions.SequentialScan),
+                info.Name,
+                info.Length,
+                kind,
+                maxBytes,
+                maxDecodeBytes,
+                localizer,
+                cancellationToken);
+        }
+
+        private static PreviewData LoadEntry(
+            Func<Stream> open,
+            string fullPath,
+            long length,
+            EntryKind kind,
+            long maxBytes,
+            long maxDecodeBytes,
+            ILocalizer localizer,
+            CancellationToken cancellationToken)
+        {
+            if (maxBytes <= 0)
+                maxBytes = long.MaxValue;
+
+            if (maxDecodeBytes <= 0)
+                maxDecodeBytes = PreviewDecodeBudgetBytes;
+
             cancellationToken.ThrowIfCancellationRequested();
 
             switch (kind)
             {
                 case EntryKind.Text:
-                    if (entry.Length > maxBytes)
-                        return TooLarge(entry.Length, maxBytes, localizer);
+                    if (length > maxBytes)
+                        return TooLarge(length, maxBytes, localizer);
 
-                    using (var stream = source.OpenEntry(entry))
-                        return new PreviewData(text: ReadText(stream, entry.Length, localizer));
+                    using (var stream = open())
+                        return new PreviewData(text: ReadText(stream, length, localizer));
 
                 case EntryKind.Image:
-                    return LoadImage(source, entry, maxBytes, maxDecodeBytes, localizer, cancellationToken);
+                    return LoadImage(open, fullPath, length, maxBytes, maxDecodeBytes, localizer, cancellationToken);
 
                 case EntryKind.Video:
                 case EntryKind.Audio:
-                    return LoadMedia(source, entry, localizer, cancellationToken);
+                    return LoadMedia(open, fullPath, length, localizer, cancellationToken);
 
                 default:
-                    return LoadBinary(source, entry, maxBytes, localizer);
+                    return LoadBinary(open, length, maxBytes, localizer);
             }
         }
 
         private static PreviewData LoadBinary(
-            PackageFileSource source,
-            PackageEntry entry,
+            Func<Stream> open,
+            long length,
             long maxBytes,
             ILocalizer localizer)
         {
-            if (entry.Length > maxBytes)
-                return TooLarge(entry.Length, maxBytes, localizer);
+            if (length > maxBytes)
+                return TooLarge(length, maxBytes, localizer);
 
-            if (entry.Length == 0)
+            if (length == 0)
                 return new PreviewData(note: localizer.Get("gui.preview.empty"));
 
-            var take = (int) Math.Min(entry.Length, 64);
+            var take = (int) Math.Min(length, 64);
             var buffer = new byte[take];
 
-            using (var stream = source.OpenEntry(entry))
+            using (var stream = open())
             {
                 var read = 0;
 
@@ -128,7 +200,7 @@ namespace RePKG.Gui.Services
 
             return new PreviewData(
                 text: HexDump(buffer),
-                details: localizer.Format("gui.preview.binaryHead", FormatBytes(entry.Length)));
+                details: localizer.Format("gui.preview.binaryHead", FormatBytes(length)));
         }
 
         private static string HexDump(byte[] bytes)
@@ -189,33 +261,34 @@ namespace RePKG.Gui.Services
         }
 
         private static PreviewData LoadImage(
-            PackageFileSource source,
-            PackageEntry entry,
+            Func<Stream> open,
+            string fullPath,
+            long length,
             long maxBytes,
             long maxDecodeBytes,
             ILocalizer localizer,
             CancellationToken cancellationToken)
         {
-            var extension = Path.GetExtension(entry.FullPath);
+            var extension = Path.GetExtension(fullPath);
 
             if (!string.Equals(extension, ".tex", StringComparison.OrdinalIgnoreCase))
             {
-                if (entry.Length > maxBytes)
-                    return TooLarge(entry.Length, maxBytes, localizer);
+                if (length > maxBytes)
+                    return TooLarge(length, maxBytes, localizer);
 
                 using var memory = new MemoryStream();
-                using (var stream = source.OpenEntry(entry))
+
+                using (var stream = open())
                     stream.CopyTo(memory);
 
                 return new PreviewData(imageBytes: memory.ToArray());
             }
 
-            return LoadTex(source, entry, maxBytes, maxDecodeBytes, localizer, cancellationToken);
+            return LoadTex(open, maxBytes, maxDecodeBytes, localizer, cancellationToken);
         }
 
         private static PreviewData LoadTex(
-            PackageFileSource source,
-            PackageEntry entry,
+            Func<Stream> open,
             long maxBytes,
             long maxDecodeBytes,
             ILocalizer localizer,
@@ -223,16 +296,24 @@ namespace RePKG.Gui.Services
         {
             ITex probe;
 
-            using (var probeStream = source.OpenEntry(entry))
+            using (var probeStream = open())
                 probe = TexReader.Create(long.MaxValue, decompressMipmaps: false, maxDecodeBytes: 0,
                     mipmapLevel: null, readMipmapBytes: false).ReadFrom(probeStream, leaveOpen: true);
 
             cancellationToken.ThrowIfCancellationRequested();
 
             if (probe.IsVideoTexture)
+            {
+                // P0-3：视频贴图不再只给一句提示，先尝试用嵌入的 MP4 解出首帧做封面。
+                var cover = TryLoadVideoTextureCover(open, localizer, cancellationToken);
+
+                if (cover != null)
+                    return cover;
+
                 return new PreviewData(
                     note: localizer.Get("gui.preview.videoTexture"),
                     details: DescribeTex(probe, null, localizer));
+            }
 
             var choice = SelectMipmap(probe, maxBytes, maxDecodeBytes);
 
@@ -245,7 +326,7 @@ namespace RePKG.Gui.Services
 
             try
             {
-                using var texStream = source.OpenEntry(entry);
+                using var texStream = open();
                 tex = TexReader.Create(maxBytes, decompressMipmaps: true, maxDecodeBytes: maxDecodeBytes,
                     mipmapLevel: choice.Value.Level, readMipmapBytes: true).ReadFrom(texStream, leaveOpen: true);
             }
@@ -281,6 +362,57 @@ namespace RePKG.Gui.Services
                 details = details + Environment.NewLine + localizer.Get("gui.preview.gifInfo");
 
             return new PreviewData(imageBytes: output.ToArray(), details: details);
+        }
+
+        /// <summary>
+        /// 视频贴图：从 TEX 里取出嵌入的 MP4 字节，解首帧转 PNG 做封面。
+        /// 原生库缺失/解码失败/超时都返回 null（调用方退回「只显示文件信息」的提示），不抛异常。
+        /// </summary>
+        private static PreviewData? TryLoadVideoTextureCover(
+            Func<Stream> open,
+            ILocalizer localizer,
+            CancellationToken cancellationToken)
+        {
+            try
+            {
+                ITex videoTex;
+
+                using (var stream = open())
+                    videoTex = TexReader.Create(long.MaxValue, decompressMipmaps: false, maxDecodeBytes: 0,
+                        mipmapLevel: null, readMipmapBytes: true).ReadFrom(stream, leaveOpen: true);
+
+                using var video = new MemoryStream();
+                new TexToImageConverter().WriteTo(videoTex, video);
+
+                if (video.Length == 0)
+                    return null;
+
+                video.Position = 0;
+
+                MediaPreviewResult result;
+
+                using (var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken))
+                {
+                    timeout.CancelAfter(MediaTimeout);
+                    result = MediaPreview.Load(video, ".mp4", timeout.Token);
+                }
+
+                if (!result.NativeAvailable || result.FrameBgra is not {Length: > 0} ||
+                    result.FrameWidth <= 0 || result.FrameHeight <= 0)
+                    return null;
+
+                var png = EncodeBgra(result.FrameBgra, result.FrameWidth, result.FrameHeight);
+
+                return new PreviewData(imageBytes: png, details: DescribeMedia(result, localizer), framePng: png);
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch
+            {
+                return null;
+            }
         }
 
         private static PreviewData NoFittingMipmap(
@@ -374,15 +506,34 @@ namespace RePKG.Gui.Services
         }
 
         private static PreviewData LoadMedia(
-            PackageFileSource source,
-            PackageEntry entry,
+            Func<Stream> open,
+            string fullPath,
+            long length,
             ILocalizer localizer,
             CancellationToken cancellationToken)
         {
+            if (length > MaxMediaBytes)
+                return new PreviewData(note: localizer.Format(
+                    "gui.preview.budgetExceeded", FormatMegabytes(MaxMediaBytes)));
+
             MediaPreviewResult result;
 
-            using (var stream = source.OpenEntry(entry))
-                result = MediaPreview.Load(stream, Path.GetExtension(entry.FullPath), cancellationToken);
+            using (var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken))
+            {
+                timeout.CancelAfter(MediaTimeout);
+
+                try
+                {
+                    using var stream = open();
+                    result = MediaPreview.Load(stream, Path.GetExtension(fullPath), timeout.Token);
+                }
+                catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+                {
+                    // 超时单独成类：既不是「原生库缺失」，也不是「解码失败」。
+                    return new PreviewData(note: localizer.Format(
+                        "gui.preview.budgetExceeded", FormatMegabytes(MaxMediaBytes)));
+                }
+            }
 
             if (!result.NativeAvailable)
                 return new PreviewData(note: localizer.Format(
@@ -396,13 +547,19 @@ namespace RePKG.Gui.Services
                     "gui.preview.mediaFailed", result.Error ?? localizer.Get("gui.preview.mediaNoFrame")));
 
             byte[]? image = null;
+            byte[]? framePng = null;
 
             if (hasFrame)
+            {
                 image = EncodeBgra(result.FrameBgra!, result.FrameWidth, result.FrameHeight);
+                framePng = image;
+            }
             else if (hasWaveform)
+            {
                 image = EncodeWaveform(result.Waveform!);
+            }
 
-            return new PreviewData(imageBytes: image, details: DescribeMedia(result, localizer));
+            return new PreviewData(imageBytes: image, details: DescribeMedia(result, localizer), framePng: framePng);
         }
 
         private static string DescribeMedia(MediaPreviewResult result, ILocalizer localizer)
@@ -426,9 +583,10 @@ namespace RePKG.Gui.Services
             if (duration <= TimeSpan.Zero)
                 return localizer.Get("gui.preview.unknown");
 
+            // TimeSpan 自定义格式里冒号必须转义，否则 FormatCustomized 会抛 FormatException。
             return duration.TotalHours >= 1
-                ? duration.ToString(@"h:mm:ss", CultureInfo.InvariantCulture)
-                : duration.ToString(@"m:ss", CultureInfo.InvariantCulture);
+                ? duration.ToString(@"h\:mm\:ss", CultureInfo.InvariantCulture)
+                : duration.ToString(@"m\:ss", CultureInfo.InvariantCulture);
         }
 
         private static byte[] EncodeBgra(byte[] bgra, int width, int height)

@@ -39,6 +39,20 @@
                      IsVisible="{CompiledBinding PreviewText, Converter={x:Static conv:ObjectConverters.IsNotNull}}" />
             <TextBlock Text="{CompiledBinding PreviewNote}" TextWrapping="Wrap" Opacity="0.75"
                        IsVisible="{CompiledBinding PreviewNote, Converter={x:Static conv:ObjectConverters.IsNotNull}}" />
+            <StackPanel VerticalAlignment="Bottom" HorizontalAlignment="Center" Spacing="6" Margin="0,0,0,8"
+                        IsVisible="{CompiledBinding HasVideoCover}">
+              <Border Background="{DynamicResource SystemControlBackgroundChromeMediumLowBrush}"
+                      CornerRadius="4" Padding="8,4" HorizontalAlignment="Center">
+                <TextBlock Text="{DynamicResource gui.preview.coverNote}" FontSize="12" TextWrapping="Wrap" />
+              </Border>
+              <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Center">
+                <Button Content="{DynamicResource gui.preview.openExternal}"
+                        Command="{CompiledBinding OpenWithSystemPlayerCommand}" />
+                <Button Content="{DynamicResource gui.preview.exportFirstFrame}"
+                        Command="{CompiledBinding ExportFirstFrameCommand}"
+                        IsVisible="{CompiledBinding CanExportFirstFrame}" />
+              </StackPanel>
+            </StackPanel>
           </Panel>
         </DockPanel>
       </Border>

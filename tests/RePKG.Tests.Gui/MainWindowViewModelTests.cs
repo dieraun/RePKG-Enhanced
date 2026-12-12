@@ -11,7 +11,9 @@ using RePKG.Gui.Localization;
 using RePKG.Gui.Services;
 using RePKG.Gui.ViewModels;
 using RePKG.Shared.Catalog;
+using RePKG.Shared.Conversion;
 using RePKG.Shared.Export;
+using RePKG.Muxing;
 using RePKG.Shared.Localization;
 using RePKG.Shared.Settings;
 using RePKG.TestSupport;
@@ -722,6 +724,72 @@ namespace RePKG.Tests.Gui
             Assert.DoesNotContain("4F", vm.PreviewText);
             Assert.NotNull(vm.PreviewDetails);
             Assert.Contains("64 字节", vm.PreviewDetails);
+        }
+
+        [Fact]
+        public void Preview_MediaBudgetConstants_MatchSpec()
+        {
+            Assert.Equal(512L * 1024 * 1024, PreviewService.MaxMediaBytes);
+            Assert.Equal(30d, PreviewService.MediaTimeout.TotalSeconds);
+        }
+
+        [AvaloniaFact]
+        public async Task Preview_DroppedSingleFile_LoadsAsVirtualPackage()
+        {
+            var png = WritePng(Path.Combine(_root, "standalone.png"), 8, 8);
+
+            var vm = new PreviewModeViewModel(new FakeDialogs(), CreateGuiLocalizer(), action => action());
+
+            await vm.HandleDroppedAsync(new[] { png });
+
+            var package = Assert.Single(vm.Packages);
+            Assert.True(package.IsStandalone);
+            Assert.Equal("独立文件", package.PathText);
+            Assert.Equal("standalone.png", Assert.Single(vm.VisibleEntries).FullPath);
+            Assert.False(vm.HasVideoCover);
+
+            await WaitForPreviewAsync(vm);
+
+            Assert.NotNull(vm.PreviewImage);
+            Assert.Null(vm.PreviewText);
+
+            vm.Dispose();
+        }
+
+        [AvaloniaFact]
+        public async Task Preview_StandaloneVideo_ShowsCoverAndExportsFirstFrame()
+        {
+            Assert.SkipUnless(Mp4Composer.IsAvailable, "本机没有 av*.dll，跳过视频预览用例。");
+
+            var frames = Path.Combine(_root, "video-frames");
+            Directory.CreateDirectory(frames);
+            var frame = WritePng(Path.Combine(frames, "a.png"), 16, 16);
+            var output = Path.Combine(_root, "video-out");
+
+            var result = ConversionEngine.ImagesToMp4(new[] { frame }, Array.Empty<string>(), output,
+                30, Mp4EncodeQuality.Medium, 1000, 1);
+            Assert.True(result.Success, result.Detail);
+            var video = result.OutputPath!;
+
+            var vm = new PreviewModeViewModel(new FakeDialogs(), CreateGuiLocalizer(), action => action());
+            await vm.LoadSingleFileAsync(video);
+            await WaitForPreviewAsync(vm);
+
+            Assert.True(vm.HasVideoCover, vm.PreviewNote ?? vm.PreviewText ?? "no note");
+            Assert.True(vm.CanExportFirstFrame);
+            Assert.NotNull(vm.PreviewImage);
+            Assert.NotNull(vm.PreviewDetails);
+
+            var exported = Path.ChangeExtension(video, ".png");
+
+            Assert.False(File.Exists(exported));
+
+            await vm.ExportFirstFrameCommand.ExecuteAsync(null);
+
+            Assert.True(File.Exists(exported));
+            Assert.Contains("首帧已导出", vm.PreviewNote);
+
+            vm.Dispose();
         }
     }
 }

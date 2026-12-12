@@ -87,6 +87,7 @@ namespace RePKG.Gui.ViewModels
         public async Task HandleDroppedAsync(IReadOnlyList<string> paths)
         {
             var packages = new List<string>();
+            var files = new List<string>();
 
             foreach (var path in paths)
             {
@@ -94,14 +95,32 @@ namespace RePKG.Gui.ViewModels
                 {
                     packages.AddRange(CollectPackages(path, Recursive));
                 }
-                else if (File.Exists(path) &&
-                         string.Equals(Path.GetExtension(path), ".pkg", StringComparison.OrdinalIgnoreCase))
+                else if (File.Exists(path))
                 {
-                    packages.Add(path);
+                    if (string.Equals(Path.GetExtension(path), ".pkg", StringComparison.OrdinalIgnoreCase))
+                        packages.Add(path);
+                    else
+                        files.Add(path);
                 }
             }
 
-            await LoadAsync(packages);
+            if (packages.Count > 0 || files.Count == 0)
+                await LoadAsync(packages);
+
+            if (files.Count > 0)
+                await OnDroppedFilesAsync(files);
+        }
+
+        /// <summary>
+        /// 拖入的非 pkg 文件（P0-3）：预览模式把它们当独立文件打开；其它模式默认提示不支持，
+        /// 不再静默忽略。
+        /// </summary>
+        protected virtual Task OnDroppedFilesAsync(IReadOnlyList<string> files)
+        {
+            foreach (var file in files)
+                SetStatus("gui.status.unsupportedFile", Path.GetFileName(file));
+
+            return Task.CompletedTask;
         }
 
         public static IEnumerable<string> CollectPackages(string directory, bool recursive)
