@@ -7,6 +7,7 @@ using Avalonia.Input;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Media.Imaging;
+using Avalonia.Threading;
 using RePKG.Gui.ViewModels;
 
 namespace RePKG.Gui.Views
@@ -104,11 +105,40 @@ namespace RePKG.Gui.Views
             nav.Children.Add(prevButton);
             nav.Children.Add(nextButton);
 
+            // 第三轮补充：切图时高质量解码要等（贴图大、机器慢更明显），
+            // 用一个半透明遮罩盖住整块预览区，避免用户以为按钮没反应或程序挂了。
+            var loadingPanel = new StackPanel
+            {
+                HorizontalAlignment = HorizontalAlignment.Center,
+                VerticalAlignment = VerticalAlignment.Center,
+                Spacing = 10
+            };
+            loadingPanel.Children.Add(new TextBlock
+            {
+                Text = vm.Localizer.Get("gui.preview.zoomLoading"),
+                Foreground = Brushes.White,
+                FontSize = 13,
+                HorizontalAlignment = HorizontalAlignment.Center
+            });
+            loadingPanel.Children.Add(new ProgressBar
+            {
+                IsIndeterminate = true,
+                Width = 180,
+                Height = 4,
+                HorizontalAlignment = HorizontalAlignment.Center
+            });
+            var loadingOverlay = new Border
+            {
+                Background = new SolidColorBrush(Color.FromArgb(0xB4, 0x10, 0x10, 0x10)),
+                IsVisible = false,
+                Child = loadingPanel
+            };
+
             // 遮罩用半透明底色，图片留白不再是一块突兀纯黑（G2 黑边观感）。
             var root = new Grid
             {
                 Background = new SolidColorBrush(Color.FromArgb(0xE6, 0x1E, 0x1E, 0x1E)),
-                Children = { image, hint, nav }
+                Children = { image, hint, nav, loadingOverlay }
             };
 
             var window = new Window
@@ -191,6 +221,33 @@ namespace RePKG.Gui.Views
                     window.Close();
             };
 
+            // 120ms 后再显示，避免小图秒开时闪一下遮罩。
+            var loadingDelay = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(120) };
+            var loadingWanted = false;
+
+            loadingDelay.Tick += (_, _) =>
+            {
+                loadingDelay.Stop();
+
+                if (loadingWanted)
+                    loadingOverlay.IsVisible = true;
+            };
+
+            void SetLoading(bool loading)
+            {
+                loadingWanted = loading;
+
+                if (!loading)
+                {
+                    loadingDelay.Stop();
+                    loadingOverlay.IsVisible = false;
+
+                    return;
+                }
+
+                loadingDelay.Start();
+            }
+
             void SyncNavigation()
             {
                 prevButton.IsEnabled = vm.FindNeighbourImage(-1) != null;
@@ -200,6 +257,13 @@ namespace RePKG.Gui.Views
             // 切换条目后 PreviewImageBytes 会异步变化，窗口内同步换图并复位缩放。
             void OnViewModelPropertyChanged(object? _, System.ComponentModel.PropertyChangedEventArgs args)
             {
+                if (args.PropertyName == nameof(PreviewModeViewModel.IsPreviewLoading))
+                {
+                    SetLoading(vm.IsPreviewLoading);
+
+                    return;
+                }
+
                 if (args.PropertyName != nameof(PreviewModeViewModel.PreviewImageBytes) ||
                     vm.PreviewImageBytes is not { Length: > 0 } next)
                     return;
@@ -217,11 +281,20 @@ namespace RePKG.Gui.Views
                 translate.Y = 0;
                 window.Title = vm.ZoomTitle;
 
+                SetLoading(false);
                 SyncNavigation();
             }
 
-            prevButton.Click += (_, _) => vm.GoToNeighbourImage(-1);
-            nextButton.Click += (_, _) => vm.GoToNeighbourImage(1);
+            prevButton.Click += (_, _) =>
+            {
+                if (vm.GoToNeighbourImage(-1))
+                    SetLoading(vm.IsPreviewLoading);
+            };
+            nextButton.Click += (_, _) =>
+            {
+                if (vm.GoToNeighbourImage(1))
+                    SetLoading(vm.IsPreviewLoading);
+            };
 
             SyncNavigation();
             vm.PropertyChanged += OnViewModelPropertyChanged;
@@ -238,12 +311,16 @@ namespace RePKG.Gui.Views
                     // A4：左右方向键在图片之间翻页。
                     case Key.Left:
                         args.Handled = true;
-                        vm.GoToNeighbourImage(-1);
+
+                        if (vm.GoToNeighbourImage(-1))
+                            SetLoading(vm.IsPreviewLoading);
 
                         return;
                     case Key.Right:
                         args.Handled = true;
-                        vm.GoToNeighbourImage(1);
+
+                        if (vm.GoToNeighbourImage(1))
+                            SetLoading(vm.IsPreviewLoading);
 
                         return;
                 }
@@ -251,6 +328,7 @@ namespace RePKG.Gui.Views
 
             window.Closed += (_, _) =>
             {
+                loadingDelay.Stop();
                 vm.PropertyChanged -= OnViewModelPropertyChanged;
 
                 (image.Source as Bitmap)?.Dispose();

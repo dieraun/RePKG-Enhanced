@@ -65,7 +65,10 @@ namespace RePKG.Shared.Paths
             return NextFreeDirectory(outputRoot, name);
         }
 
-        /// <summary>解析转换批次目录：目录已存在时追加 " (2)"、" (3)"…</summary>
+        /// <summary>
+        /// 解析转换批次目录：同名目录里如果只有本程序自己生成的产物，就直接复用（覆盖），
+        /// 否则追加 " (2)"、" (3)"…——避免同一批图每转一次就多一个 "-frames (2)" 目录。
+        /// </summary>
         public static string ResolveBatchDirectory(string outputRoot, string batchBaseName)
         {
             var name = string.IsNullOrWhiteSpace(batchBaseName) ? "output" : batchBaseName;
@@ -74,9 +77,97 @@ namespace RePKG.Shared.Paths
             if (!Directory.Exists(baseDirectory))
                 return baseDirectory;
 
-            // 待确认：T1 任务卡要求批次名重复得 "名称 (2)"，而 P0-4 验收里另有「同一批次重复执行只覆盖自身子目录」的
-            // 说法；两处要求互相冲突，此处先按任务卡给出的测试用例实现（只追加序号，不复用已有批次目录）。
-            return NextFreeDirectory(outputRoot, name);
+            return IsOwnBatchDirectory(baseDirectory) ? baseDirectory : NextFreeDirectory(outputRoot, name);
+        }
+
+        /// <summary>复用批次目录前清掉上一轮留下的产物，避免旧的 0007.jpg 混进新一批。</summary>
+        public static void CleanBatchDirectory(string batchDirectory)
+        {
+            if (!Directory.Exists(batchDirectory))
+                return;
+
+            var directoryName = Path.GetFileName(Path.TrimEndingDirectorySeparator(batchDirectory));
+
+            foreach (var path in Directory.EnumerateFileSystemEntries(batchDirectory))
+            {
+                if (Directory.Exists(path))
+                    continue;
+
+                if (!IsBatchArtifact(directoryName, Path.GetFileName(path)))
+                    continue;
+
+                try
+                {
+                    File.Delete(path);
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    // 删不掉就让后面的覆盖写兜底，不因此中断转换。
+                }
+            }
+        }
+
+        private static bool IsOwnBatchDirectory(string directory)
+        {
+            try
+            {
+                var directoryName = Path.GetFileName(Path.TrimEndingDirectorySeparator(directory));
+
+                foreach (var path in Directory.EnumerateFileSystemEntries(directory))
+                {
+                    if (Directory.Exists(path))
+                        return false;
+
+                    if (!IsBatchArtifact(directoryName, Path.GetFileName(path)))
+                        return false;
+                }
+
+                return true;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                return false;
+            }
+        }
+
+        /// <summary>
+        /// 本程序在批次目录里可能产出的文件名：source.gif / source.mp4 / 0001.jpg|png / manifest.json；
+        /// 另有按目录名派生的两种：音频合流写 &lt;目录名&gt;.mp4（如 clip-audio/clip-audio.mp4），
+        /// 目录合成写 &lt;去掉 -compose 的名字&gt;.mp4（如 scene-compose/scene.mp4）。
+        /// </summary>
+        private static bool IsBatchArtifact(string directoryName, string fileName)
+        {
+            if (string.Equals(fileName, "source.gif", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(fileName, "source.mp4", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(fileName, "manifest.json", StringComparison.OrdinalIgnoreCase))
+                return true;
+
+            var extension = Path.GetExtension(fileName);
+
+            var stemName = Path.GetFileNameWithoutExtension(fileName);
+
+            if (string.Equals(extension, ".mp4", StringComparison.OrdinalIgnoreCase)
+                && (string.Equals(stemName, directoryName, StringComparison.OrdinalIgnoreCase)
+                    || (directoryName.EndsWith("-compose", StringComparison.OrdinalIgnoreCase)
+                        && string.Equals(stemName, directoryName[..^"-compose".Length], StringComparison.OrdinalIgnoreCase))))
+                return true;
+
+            if (!string.Equals(extension, ".jpg", StringComparison.OrdinalIgnoreCase)
+                && !string.Equals(extension, ".png", StringComparison.OrdinalIgnoreCase))
+                return false;
+
+            var stem = Path.GetFileNameWithoutExtension(fileName);
+
+            if (stem.Length != 4)
+                return false;
+
+            foreach (var c in stem)
+            {
+                if (!char.IsAsciiDigit(c))
+                    return false;
+            }
+
+            return true;
         }
 
         /// <summary>把来源 pkg 的特征写入 <paramref name="packageDirectory"/> 下的指纹文件（原子写）。</summary>

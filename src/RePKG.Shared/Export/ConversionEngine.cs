@@ -10,6 +10,7 @@ using System.Threading;
 using RePKG.Application.Texture.Gif;
 using RePKG.Muxing;
 using RePKG.Shared.Export;
+using RePKG.Shared.IO;
 using RePKG.Shared.Paths;
 using System.Text.RegularExpressions;
 
@@ -118,6 +119,7 @@ namespace RePKG.Shared.Conversion
                 var batchDirectory = PackageOutputPlanner.ResolveBatchDirectory(outputDirectory, BuildImageBatchName(batch!));
 
                 Directory.CreateDirectory(batchDirectory);
+                PackageOutputPlanner.CleanBatchDirectory(batchDirectory);
 
                 var written = new List<string>(batch!.Paths.Count);
                 long bytes = 0;
@@ -127,18 +129,14 @@ namespace RePKG.Shared.Conversion
                     cancellationToken.ThrowIfCancellationRequested();
 
                     var target = Path.Combine(batchDirectory, (i + 1).ToString("D4") + ".jpg");
-                    var partial = target + ".partial";
                     var overwritten = File.Exists(target);
                     var frame = ImageFrameCodec.Decode(batch.Paths[i]);
 
-                    try
+                    // 统一走 AtomicFileWriter：先写临时文件再原子替换，掉电不会留下半截 JPG。
+                    using (var writer = AtomicFileWriter.Create(target))
                     {
-                        ImageFrameCodec.WriteJpeg(partial, frame, JpegQuality);
-                        File.Move(partial, target, overwrite: true);
-                    }
-                    finally
-                    {
-                        TryDelete(partial);
+                        ImageFrameCodec.WriteJpeg(writer.Stream, frame, JpegQuality);
+                        writer.Commit();
                     }
 
                     written.Add(target);
@@ -187,15 +185,16 @@ namespace RePKG.Shared.Conversion
                 var batchDirectory = PackageOutputPlanner.ResolveBatchDirectory(outputDirectory, BuildImageBatchName(batch!));
 
                 Directory.CreateDirectory(batchDirectory);
+                PackageOutputPlanner.CleanBatchDirectory(batchDirectory);
 
                 var target = Path.Combine(batchDirectory, GifFileName);
-                var partial = target + ".partial";
                 var overwritten = File.Exists(target);
 
-                try
+                // 先把 GIF trailer 写完（writer 释放时写 0x3B），再 Commit 原子改名；
+                // 顺序颠倒会在 Commit 关流后继续写入而报「Cannot access a closed Stream」。
+                using (var atomic = AtomicFileWriter.Create(target))
                 {
-                    using (var stream = new FileStream(partial, FileMode.Create, FileAccess.Write, FileShare.None))
-                    using (var writer = new GifSequenceWriter(stream, batch!.Width, batch.Height, delayMilliseconds))
+                    using (var writer = new GifSequenceWriter(atomic.Stream, batch!.Width, batch.Height, delayMilliseconds))
                     {
                         foreach (var path in batch.Paths)
                         {
@@ -205,11 +204,7 @@ namespace RePKG.Shared.Conversion
                         }
                     }
 
-                    File.Move(partial, target, overwrite: true);
-                }
-                finally
-                {
-                    TryDelete(partial);
+                    atomic.Commit();
                 }
 
                 if (overwritten)

@@ -116,7 +116,13 @@ namespace RePKG.Tests.Gui
             Assert.Equal("dieraun", about.AuthorValue);
             Assert.Equal("https://github.com/dieraun/RePKG-Enhanced", about.RepositoryValue);
             Assert.Contains("MIT", about.LicenseValue);
-            Assert.Contains("Windows", about.BuildValue);
+            // BuildValue 的形状是「系统名 · 架构」：Windows 上必然含 Windows，
+            // Linux/macOS 上跑测试时不该因此判红（项目本身 Windows-only）。
+            Assert.False(string.IsNullOrWhiteSpace(about.BuildValue));
+            Assert.Contains("·", about.BuildValue);
+
+            if (OperatingSystem.IsWindows())
+                Assert.Contains("Windows", about.BuildValue);
             Assert.False(string.IsNullOrWhiteSpace(about.InformationalValue));
 
             Assert.Equal("关于 RePKG-Enhanced", about.Title);

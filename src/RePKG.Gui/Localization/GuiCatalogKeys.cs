@@ -98,6 +98,7 @@ namespace RePKG.Gui.Localization
             ("gui.preview.zoomPrev", "上一张", "Previous"),
             ("gui.preview.zoomNext", "下一张", "Next"),
             ("gui.preview.fitNote", "适应窗口显示", "Fits the window"),
+            ("gui.preview.zoomLoading", "正在载入下一张…", "Loading next image…"),
             ("gui.preview.zoomControls", "拖动平移 · 滚轮缩放 · 双击切换 100%/适应窗口 · Esc 关闭", "Drag to pan · scroll to zoom · double-click toggles 100%/fit · Esc to close"),
             ("gui.preview.quality", "预览画质", "Preview quality"),
             ("gui.preview.quality.tip", "自适应按预览区大小挑选最接近的 mipmap；其余三档固定选最大/中间/最小可用级别", "Auto picks the mipmap closest to the preview area; the other tiers pick the largest/middle/smallest available level"),

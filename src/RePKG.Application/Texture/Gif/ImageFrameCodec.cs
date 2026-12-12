@@ -87,6 +87,28 @@ namespace RePKG.Application.Texture.Gif
             return new ImageFrame(codec.Info.Width, codec.Info.Height, rgba);
         }
 
+        /// <summary>把一帧 RGBA 编码成 JPG 写入流（供 AtomicFileWriter 使用，不自己开文件）。</summary>
+        public static void WriteJpeg(Stream stream, ImageFrame frame, int quality)
+        {
+            if (stream == null) throw new ArgumentNullException(nameof(stream));
+            if (frame == null) throw new ArgumentNullException(nameof(frame));
+
+            var info = new SKImageInfo(
+                frame.Width,
+                frame.Height,
+                SKColorType.Rgba8888,
+                SKAlphaType.Unpremul);
+
+            using var bitmap = new SKBitmap(info);
+            frame.Rgba.CopyTo(bitmap.GetPixelSpan());
+
+            using var image = SKImage.FromBitmap(bitmap);
+            var data = image.Encode(SKEncodedImageFormat.Jpeg, Math.Clamp(quality, 0, 100))
+                ?? throw new InvalidDataException("JPG 编码失败");
+
+            data.SaveTo(stream);
+        }
+
         /// <summary>把一帧 RGBA 写成 JPG；quality 直接传给 Skia（0-100）。</summary>
         public static void WriteJpeg(string path, ImageFrame frame, int quality)
         {

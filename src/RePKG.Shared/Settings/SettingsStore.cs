@@ -5,6 +5,7 @@ using System.Buffers;
 using System.Collections.Generic;
 using System.IO;
 using System.Text.Json;
+using RePKG.Shared.IO;
 using System.Text.Json.Nodes;
 using RePKG.Shared.Catalog;
 using RePKG.Shared.Export;
@@ -421,10 +422,13 @@ public sealed class SettingsStore
                 writer.WriteEndObject();
             }
 
-            temporary = _filePath + "." + Guid.NewGuid().ToString("N").Substring(0, 8) + ".tmp";
-            File.WriteAllBytes(temporary, buffer.WrittenSpan.ToArray());
-            File.Move(temporary, _filePath, overwrite: true);
-            temporary = null;
+            // 走项目统一的原子写：先写同目录临时文件、显式 flushToDisk，再原子改名。
+            // 之前这里是自己 WriteAllBytes + Move，掉电时 settings.json 可能变 0 字节。
+            using (var writer = AtomicFileWriter.Create(_filePath))
+            {
+                writer.Stream.Write(buffer.WrittenSpan);
+                writer.Commit();
+            }
             return true;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException)

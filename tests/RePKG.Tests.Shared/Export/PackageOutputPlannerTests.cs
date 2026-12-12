@@ -78,15 +78,59 @@ public sealed class PackageOutputPlannerTests : IDisposable
     }
 
     [Fact]
-    public void ResolveBatchDirectory_AppendsSuffixWhenBatchExists()
+    public void ResolveBatchDirectory_ReusesDirectoryThatOnlyHoldsOwnArtifacts()
     {
         var first = PackageOutputPlanner.ResolveBatchDirectory(_root, "p43_3_ori-frames");
         Directory.CreateDirectory(first);
+        File.WriteAllText(Path.Combine(first, "source.gif"), "old");
+        File.WriteAllText(Path.Combine(first, "0001.jpg"), "old");
 
         var second = PackageOutputPlanner.ResolveBatchDirectory(_root, "p43_3_ori-frames");
 
-        Assert.Equal(Path.Combine(_root, "p43_3_ori-frames"), first);
+        Assert.Equal(first, second);
+    }
+
+    [Fact]
+    public void ResolveBatchDirectory_AppendsSuffixWhenForeignFileExists()
+    {
+        var first = PackageOutputPlanner.ResolveBatchDirectory(_root, "p43_3_ori-frames");
+        Directory.CreateDirectory(first);
+        File.WriteAllText(Path.Combine(first, "我的笔记.txt"), "keep me");
+
+        var second = PackageOutputPlanner.ResolveBatchDirectory(_root, "p43_3_ori-frames");
+
         Assert.Equal(Path.Combine(_root, "p43_3_ori-frames (2)"), second);
+    }
+
+    [Theory]
+    [InlineData("clip-audio", "clip-audio.mp4")]
+    [InlineData("scene-compose", "scene.mp4")]
+    [InlineData("p43_3_ori-frames", "source.mp4")]
+    public void ResolveBatchDirectory_ReusesAudioAndComposeOutputs(string directoryName, string fileName)
+    {
+        var directory = Path.Combine(_root, directoryName);
+        Directory.CreateDirectory(directory);
+        File.WriteAllText(Path.Combine(directory, fileName), "old");
+
+        var second = PackageOutputPlanner.ResolveBatchDirectory(_root, directoryName);
+
+        Assert.Equal(directory, second);
+    }
+
+    [Fact]
+    public void CleanBatchDirectory_RemovesOwnArtifactsOnly()
+    {
+        var directory = Path.Combine(_root, "frames");
+        Directory.CreateDirectory(directory);
+        File.WriteAllText(Path.Combine(directory, "0001.jpg"), "x");
+        File.WriteAllText(Path.Combine(directory, "source.mp4"), "x");
+        File.WriteAllText(Path.Combine(directory, "notes.txt"), "keep");
+
+        PackageOutputPlanner.CleanBatchDirectory(directory);
+
+        Assert.False(File.Exists(Path.Combine(directory, "0001.jpg")));
+        Assert.False(File.Exists(Path.Combine(directory, "source.mp4")));
+        Assert.True(File.Exists(Path.Combine(directory, "notes.txt")));
     }
 
     private string CreatePackage(string fileName, int size)
