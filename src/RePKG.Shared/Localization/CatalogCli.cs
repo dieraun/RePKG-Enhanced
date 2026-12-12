@@ -47,6 +47,9 @@ internal static class CatalogCli
         "\n" +
         "约定：\n" +
         "  每个 pkg 导出到 <输出根>/<pkg 名>；-n 时用 project.json 的 title。\n" +
+        "  同名包不会互相覆盖：目录已存在且不是同一个包时追加 (2)、(3)…（--package-dir suffix 一律新建）。\n" +
+        "  -s/--singledir 只压平单个包内部的目录结构，不合并多个包；GUI 不提供该开关。\n" +
+        "  转换批次产物（GUI 转换页）写入独立子目录：<首图名>-frames、<视频名>-audio、<目录名>-compose。\n" +
         "  仅在你主动使用 --check-update 时联网，其余时间完全离线。\n";
 
     private const string HelpEnglish =
@@ -90,6 +93,9 @@ internal static class CatalogCli
         "\n" +
         "Notes:\n" +
         "  Each pkg is extracted into <output root>/<pkg name>; -n uses the project.json title.\n" +
+        "  Same-named packages never overwrite each other: an existing directory that is not the same package becomes name (2), name (3), ... (--package-dir suffix always creates a new numbered directory).\n" +
+        "  -s/--singledir flattens only the inside of one package and never merges packages; the GUI has no such toggle.\n" +
+        "  Conversion batches (GUI Convert tab) go into their own subdirectories: <first image>-frames, <video>-audio, <folder>-compose.\n" +
         "  The tool is offline unless you explicitly run --check-update.\n";
 
     internal static void Register(LocalizationCatalog catalog)

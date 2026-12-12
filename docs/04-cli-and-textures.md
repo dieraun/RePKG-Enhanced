@@ -85,7 +85,7 @@
 2. **跳过判定分两处**：非转换条目在队列层用 `File.Exists(target)` 判（便宜）；转换条目的目标扩展名要解析 TEX 头才知道（`.png` / `.gif` / `.mp4`），由转换器自己判并返回 `ConversionResult.Skip`。
 3. **GIF 不物化全部帧**：`GifFrameEnumerator` 逐帧合成 → 量化 → 写 LZW → 立刻释放位图；内存 ≈ 单帧 RGBA + 索引 + 调色板，与动画帧数脱钩（原版 ImageSharp 路径是 帧数 × W × H × 4）。
 4. **图片编码仍需要整帧在内存**：单条 TEX 的默认上限 300 MB（`TexLimits.DefaultMegabytes`），自 3.0 起可经 CLI `--tex-max-entry-mb` 配到 32–8192 MB、GUI 上限控件只到 32–2048 MB；超过上限的条目不再让整包失败，而是原样导出 `.tex` 并计入 `SkippedTexLimit`（ADR-026）。判定按每条 TEX 的原始字节做（多 mipmap 总和大、单级不超的条目也会降级为 raw `.tex`）；解码前还会按 `width * height * 4` 累计估算，超过 `min(1 GB, 可用物理内存/2)` 同样降级并记录原因。转换路径的内存天花板由这个上限决定，而不是由 pkg 体积决定；≥1 GB 的大文件门禁因此只用非 TEX 条目（阶段 0 - Q3）。
-5. **每包一个输出子目录**：`<输出根>/<pkg 名>`（`-n` 用 `project.json` 的 title），批量提取不会互相覆盖；title 经 `SafePath.TryResolve` 校验，非法则 `FileNameSanitizer.Flatten`。
+5. **每包一个输出子目录**：`<输出根>/<pkg 名>`（`-n` 用 `project.json` 的 title），批量提取不会互相覆盖；title 经 `SafePath.TryResolve` 校验，非法则 `FileNameSanitizer.Flatten`。目录已存在时按 `.repkg-package.json` 指纹（`source`/`size`/`mtimeUtcTicks`）判断是否是同一个包：三项全等则复用，否则追加 ` (2)`、` (3)`…；`--package-dir suffix` 一律新建。`-s/--singledir` 只压平单包内部结构、不合并多个包，GUI 不提供该开关。转换批次产物另行落在 `<首图名去尾部序号>-frames/`、`<视频名>-audio/`、`<目录名>-compose/`，重名再追加 ` (2)`。
 6. **退出码**：`0` 全成功 / `1` 有失败项 / `2` 参数错误 / `130` 用户取消。`tex` 子命令的「超限跳过」与「目标已存在跳过」同样计入 `1`，脚本不能把未转换当成功（4.1.0 / P1-1）。批量里坏包只影响自己那一个 job（`FatalError`），汇总里 `Failed>0` → 1。
 7. **不做 interactive 子模式**（Q7）：`--help` 里也不提。
 

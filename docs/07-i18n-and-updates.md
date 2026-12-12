@@ -64,7 +64,7 @@ repkg --check-update            # 唯一联网的命令
 set REPKG_LANG=en               # 环境变量（优先级低于 --lang，高于 settings.json）
 ```
 
-`--version` 输出 `repkg 2.0.0`；退出码语义不变：`0` 成功、`1` 部分失败、`2` 用法错误、`130` 用户取消。
+阶段 7 当时 `--version` 输出 `repkg 2.0.0`（当前版本以 `Directory.Build.props` 为准）；退出码语义不变：`0` 成功、`1` 部分失败、`2` 用法错误、`130` 用户取消。
 
 ## 5. 构建卫生（磁盘占用）
 

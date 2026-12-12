@@ -216,6 +216,8 @@ out\
     export-log.jsonl            # per-entry event log (written by default)
 ```
 
+Each package goes into its own directory (`<output root>/<pkg name>`, or the `title` from `project.json` with `-n`). Same-named packages never merge: if the directory already exists and was not written by RePKG-Enhanced for this same package (source file, size and mtime all match), the next one becomes `wallpaper (2)`, `wallpaper (3)`, …; re-extracting the same package reuses its directory. `--package-dir suffix` forces a new numbered directory on every run. `-s/--singledir` still flattens only the *inside* of one package and never merges packages; the GUI does not offer that toggle. Conversion batches (GUI **Convert** tab) write into their own subdirectories under the chosen output directory: `<first image without its trailing index>-frames\`, `<video>-audio\` and `<folder>-compose\`, with ` (2)` added on collision.
+
 ---
 
 ## GUI
