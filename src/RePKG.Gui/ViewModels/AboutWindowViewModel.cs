@@ -52,8 +52,7 @@ namespace RePKG.Gui.ViewModels
                 new ThirdPartyComponentViewModel("FFmpeg.AutoGen", "LGPL-3.0", "https://github.com/Ruslan-B/FFmpeg.AutoGen"),
                 new ThirdPartyComponentViewModel("FFmpeg shared libraries (av*.dll)", "LGPL-3.0-or-later", AppInfo.FfmpegSourceUrl),
                 new ThirdPartyComponentViewModel("Inter", "OFL-1.1", "https://github.com/rsms/inter"),
-                new ThirdPartyComponentViewModel("Source Han Sans / Noto Sans CJK", "OFL-1.1", "https://github.com/adobe-fonts/source-han-sans"),
-                new ThirdPartyComponentViewModel("Maple Mono CN", "OFL-1.1", "https://github.com/subframe7536/maple-font")
+                new ThirdPartyComponentViewModel("Source Han Sans / Noto Sans CJK", "OFL-1.1", "https://github.com/adobe-fonts/source-han-sans")
             };
 
             _localizer.LanguageChanged += OnLanguageChanged;

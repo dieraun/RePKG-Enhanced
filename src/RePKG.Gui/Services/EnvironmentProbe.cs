@@ -74,8 +74,9 @@ namespace RePKG.Gui.Services
             return new[]
             {
                 CheckFont("Inter", "https://github.com/rsms/inter", fontAvailable),
-                CheckFont("Noto Sans CJK SC", "https://github.com/notofonts/noto-cjk", fontAvailable),
-                CheckFont("Maple Mono CN", "https://github.com/subframe7536/maple-font", fontAvailable)
+                // 实际随包分发的是 Adobe Source Han Sans SC（App.axaml 里的族名），
+                // "Noto Sans CJK SC" 是上游同名分支、族名不同，按它探测会误报缺失。
+                CheckFont("Source Han Sans SC", "https://github.com/adobe-fonts/source-han-sans", fontAvailable)
             };
         }
 
