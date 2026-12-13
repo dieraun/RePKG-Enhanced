@@ -3,7 +3,9 @@
 using System;
 using System.Buffers;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
+using System.Text;
 using System.Text.Json;
 using RePKG.Shared.IO;
 using System.Text.Json.Nodes;
@@ -47,8 +49,15 @@ public sealed class AppSettings
     /// <summary>PNG zlib 等级（1 快 / 6 / 9 小）。</summary>
     public int PngCompressionLevel { get; set; } = 1;
 
-    /// <summary>转换模式质量：0 高 / 1 中 / 2 低（默认中）。</summary>
-    public int ConversionQuality { get; set; } = 1;
+    /// <summary>
+    /// 转换模式质量（0-8，与 <c>Mp4EncodeQuality</c> 的取值一致）：
+    /// 0 最低 / 1 极低 / 2 低 / 3 中等偏下 / 4 均衡 / 5 中等偏上 / 6 高 / 7 极高 / 8 最高。
+    /// 默认 4（均衡）。v6 之前的 0 高 / 1 中 / 2 低 由迁移链改写。
+    /// </summary>
+    public int ConversionQuality { get; set; } = 4;
+
+    /// <summary>图片序列尺寸不一致时的画布策略：pad（补边，默认）/ crop（裁剪）/ reject（报错）。</summary>
+    public string ConversionFrameFitMode { get; set; } = "pad";
 
     /// <summary>转换模式帧率（默认 30）。</summary>
     public int ConversionFrameRate { get; set; } = 30;
@@ -108,6 +117,14 @@ public sealed class AppSettings
             };
         }
 
+    /// <summary>帧尺寸策略归一化：只接受 pad/crop/reject，非法值回落 pad。</summary>
+    public static string NormalizeFrameFitMode(string? value) => (value ?? string.Empty).Trim().ToLowerInvariant() switch
+    {
+        "crop" => "crop",
+        "reject" => "reject",
+        _ => "pad"
+    };
+
     /// <summary>预览画质档位归一化：只接受 auto/high/medium/fast，缺失或非法一律 high（默认高质量）。</summary>
     public static string NormalizePreviewQualityMode(string? value) => (value ?? string.Empty).Trim().ToLowerInvariant() switch
     {
@@ -166,7 +183,8 @@ public sealed class AppSettings
         EntryConcurrency = Math.Clamp(EntryConcurrency, 1, 4);
         CopyBufferMegabytes = CopyBufferMegabytes is 1 or 4 or 8 ? CopyBufferMegabytes : 1;
         PngCompressionLevel = PngCompressionLevel is 1 or 6 or 9 ? PngCompressionLevel : 1;
-        ConversionQuality = Math.Clamp(ConversionQuality, 0, 2);
+        ConversionQuality = Math.Clamp(ConversionQuality, 0, 8);
+        ConversionFrameFitMode = NormalizeFrameFitMode(ConversionFrameFitMode);
         ConversionFrameRate = Math.Clamp(ConversionFrameRate, 1, 120);
         ConversionGifDelayMilliseconds = Math.Clamp(ConversionGifDelayMilliseconds, 20, 500);
         ConversionImageHoldMilliseconds = Math.Clamp(ConversionImageHoldMilliseconds, 20, 10000);
@@ -197,9 +215,9 @@ public sealed class SettingsStore
     public const string FileName = "settings.json";
 
     /// <summary>当前写出的设置版本（读取兼容更早的版本）。</summary>
-    // 待确认：P0-2 §1 要求本次升版本并写迁移，13.3 明确「新增键不升 CurrentVersion（缺键走默认值）」；
-    // 两者冲突时按 13.3 执行，因此只追加键、不改版本号；该策略已固化为 docs/DECISIONS.md 的 ADR-038。
-    public const int CurrentVersion = 6;
+    // ADR-038：只有语义变化才升版本。v6 → v7 是质量档从 3 档改成 9 档（同一数值的含义变了），
+    // 属于必须迁移的情况，所以这里升到 7，并在 Migrate 的 case 6 里重映射旧下标（ADR-039）。
+    public const int CurrentVersion = 7;
 
     /// <summary>默认设置目录（<c>%APPDATA%RePKG-Enhanced</c>）。</summary>
     public static string DefaultDirectory
@@ -248,7 +266,8 @@ public sealed class SettingsStore
             var json = File.ReadAllText(_filePath);
 
             // 旧文件缺 version 时按 0 处理；只有低于当前版本才走迁移链，更高版本（用户降级）原样读取。
-            if (JsonNode.Parse(json) is JsonObject rootNode)
+            // 设置文件带 // 注释（便于用户手改），所以解析要跳过注释并容忍尾逗号。
+            if (JsonNode.Parse(json, nodeOptions: null, DocumentOptions) is JsonObject rootNode)
             {
                 var savedVersion = ReadVersion(rootNode);
 
@@ -259,7 +278,7 @@ public sealed class SettingsStore
                 }
             }
 
-            using var document = JsonDocument.Parse(json);
+            using var document = JsonDocument.Parse(json, DocumentOptions);
             var root = document.RootElement;
             var settings = new AppSettings();
 
@@ -283,6 +302,8 @@ public sealed class SettingsStore
             settings.CopyBufferMegabytes = ReadInt(root, "copyBufferMegabytes", settings.CopyBufferMegabytes);
             settings.PngCompressionLevel = ReadInt(root, "pngCompressionLevel", settings.PngCompressionLevel);
             settings.ConversionQuality = ReadInt(root, "conversionQuality", settings.ConversionQuality);
+            settings.ConversionFrameFitMode = AppSettings.NormalizeFrameFitMode(
+                ReadString(root, "conversionFrameFitMode") ?? settings.ConversionFrameFitMode);
             settings.ConversionFrameRate = ReadInt(root, "conversionFrameRate", settings.ConversionFrameRate);
             settings.ConversionGifDelayMilliseconds = ReadInt(root, "conversionGifDelayMilliseconds", settings.ConversionGifDelayMilliseconds);
             settings.ConversionImageHoldMilliseconds = ReadInt(root, "conversionImageHoldMilliseconds", settings.ConversionImageHoldMilliseconds);
@@ -352,11 +373,35 @@ public sealed class SettingsStore
         {
             switch (version)
             {
-                // 占位：case N 负责 vN → vN+1 的改写。v1..v5 → v6 全部是新增键，缺键走默认值，无需改写。
+                // v6 → v7：质量档从 3 档扩到 9 档，旧的 0 高 / 1 中 / 2 低 必须重映射，
+                // 否则老用户的「高」会变成新的「最低」。其余键缺省即默认值。
+                case 6:
+                    RemapLegacyQuality(root);
+                    break;
                 default:
                     break;
             }
         }
+    }
+
+    /// <summary>v6 的 3 档质量（0 高 / 1 中 / 2 低）→ v7 的 9 档下标（6 高 / 4 均衡 / 2 低）。</summary>
+    private static void RemapLegacyQuality(JsonObject root)
+    {
+        if (!root.TryGetPropertyValue("conversionQuality", out var node) ||
+            node is not JsonValue value ||
+            !value.TryGetValue<int>(out var legacy))
+            return;
+
+        var mapped = legacy switch
+        {
+            0 => 6,
+            1 => 4,
+            2 => 2,
+            _ => -1
+        };
+
+        if (mapped >= 0)
+            root["conversionQuality"] = mapped;
     }
 
     /// <summary>写入设置（先写临时文件再替换，避免半截文件）。返回是否成功。</summary>
@@ -370,8 +415,6 @@ public sealed class SettingsStore
             return false;
         }
 
-        string? temporary = null;
-
         try
         {
             var directory = System.IO.Path.GetDirectoryName(_filePath);
@@ -381,52 +424,13 @@ public sealed class SettingsStore
             }
 
             var normalized = settings.Normalize();
-            var buffer = new ArrayBufferWriter<byte>(256);
-
-            using (var writer = new Utf8JsonWriter(buffer, new JsonWriterOptions { Indented = true }))
-            {
-                writer.WriteStartObject();
-                writer.WriteNumber("version", CurrentVersion);
-                writer.WriteString("language", AppLanguages.ToSettingValue(normalized.Language));
-                writer.WriteString("defaultSelection", EntrySelectionRules.ToSettingValue(normalized.DefaultSelection));
-                writer.WriteBoolean("includeMaterialJson", normalized.IncludeMaterialJson);
-                writer.WriteNumber("texMaxEntryMegabytes", normalized.TexMaxEntryMegabytes);
-                writer.WriteNumber("previewMaxMegabytes", normalized.PreviewMaxMegabytes);
-                writer.WriteString("previewQualityMode", normalized.PreviewQualityMode);
-                writer.WriteNumber("concurrency", normalized.Concurrency);
-                writer.WriteNumber("entryConcurrency", normalized.EntryConcurrency);
-                writer.WriteNumber("copyBufferMegabytes", normalized.CopyBufferMegabytes);
-                writer.WriteNumber("pngCompressionLevel", normalized.PngCompressionLevel);
-                writer.WriteNumber("conversionQuality", normalized.ConversionQuality);
-                writer.WriteNumber("conversionFrameRate", normalized.ConversionFrameRate);
-                writer.WriteNumber("conversionGifDelayMilliseconds", normalized.ConversionGifDelayMilliseconds);
-                writer.WriteNumber("conversionImageHoldMilliseconds", normalized.ConversionImageHoldMilliseconds);
-                writer.WriteNumber("conversionLoopCount", normalized.ConversionLoopCount);
-                writer.WriteString("conversionVideoEncoder", normalized.ConversionVideoEncoder);
-                writer.WriteBoolean("conversionCompatibilityMode", normalized.ConversionCompatibilityMode);
-                writer.WriteString("conversionOutputDirectory", normalized.ConversionOutputDirectory);
-                writer.WriteBoolean("autoCheckUpdate", normalized.AutoCheckUpdate);
-                writer.WriteBoolean("autoCheckUpdateDone", normalized.AutoCheckUpdateDone);
-                writer.WriteBoolean("fastMode", normalized.FastMode);
-                writer.WriteBoolean("composeMp4", normalized.ComposeMp4);
-                writer.WriteNumber("packagePaneWidth", normalized.PackagePaneWidth);
-                writer.WriteNumber("entryPaneWidth", normalized.EntryPaneWidth);
-                writer.WriteNumber("previewPaneWidth", normalized.PreviewPaneWidth);
-
-                writer.WriteStartArray("recentDirectories");
-
-                foreach (var recent in normalized.RecentDirectories)
-                    writer.WriteStringValue(recent);
-
-                writer.WriteEndArray();
-                writer.WriteEndObject();
-            }
+            var text = BuildDocument(normalized);
 
             // 走项目统一的原子写：先写同目录临时文件、显式 flushToDisk，再原子改名。
             // 之前这里是自己 WriteAllBytes + Move，掉电时 settings.json 可能变 0 字节。
             using (var writer = AtomicFileWriter.Create(_filePath))
             {
-                writer.Stream.Write(buffer.WrittenSpan);
+                writer.Stream.Write(new System.Text.UTF8Encoding(encoderShouldEmitUTF8Identifier: false).GetBytes(text));
                 writer.Commit();
             }
             return true;
@@ -435,20 +439,161 @@ public sealed class SettingsStore
         {
             return false;
         }
-        finally
+    }
+
+    private static readonly JsonDocumentOptions DocumentOptions = new()
+    {
+        CommentHandling = JsonCommentHandling.Skip,
+        AllowTrailingCommas = true
+    };
+
+    /// <summary>
+    /// 生成带注释的设置文件：每个键上面一行 // 说明，用户可以直接照着改。
+    /// 注释是 JSONC 风格，程序自己读的时候会跳过（见 <see cref="DocumentOptions"/>）。
+    /// </summary>
+    private static string BuildDocument(AppSettings settings)
+    {
+        var entries = new List<(string? Comment, string Text)>();
+
+        void Add(string? comment, string key, string rawJson)
+            => entries.Add((comment, "  \"" + key + "\": " + rawJson));
+
+        Add("设置版本，程序自动维护，不建议手改。 / Settings schema version, maintained by the app; do not edit.", "version", CurrentVersion.ToString(CultureInfo.InvariantCulture));
+        Add("界面语言 system / zh / en。 / UI language: system / zh / en.",
+            "language", Quote(AppLanguages.ToSettingValue(settings.Language)));
+        Add("解包默认勾选 media / recommended / text / audio / other / all / none。 / Default selection for unpacking.",
+            "defaultSelection", Quote(EntrySelectionRules.ToSettingValue(settings.DefaultSelection)));
+        Add("解包时是否导出材质 JSON。 / Export material JSON together with textures.",
+            "includeMaterialJson", Json(settings.IncludeMaterialJson));
+        Add("单条 TEX 转换上限 MB（32–8192），超过就原样导出 .tex。 / Per-TEX conversion limit in MB.",
+            "texMaxEntryMegabytes", Json(settings.TexMaxEntryMegabytes));
+        Add("预览上限 MB（32–2048）。 / Preview size limit in MB.",
+            "previewMaxMegabytes", Json(settings.PreviewMaxMegabytes));
+        Add("预览画质 auto / high / medium / fast。 / Preview quality.",
+            "previewQualityMode", Quote(settings.PreviewQualityMode));
+        Add("同时导出的包数量（1–8）。 / Packages exported in parallel.",
+            "concurrency", Json(settings.Concurrency));
+        Add("包内条目并行数（1–4）。 / Entry parallelism inside a package.",
+            "entryConcurrency", Json(settings.EntryConcurrency));
+        Add("拷贝缓冲 MB：1 / 4 / 8。 / Copy buffer size in MB.",
+            "copyBufferMegabytes", Json(settings.CopyBufferMegabytes));
+        Add("PNG 压缩等级 1 快 / 6 / 9 小。 / PNG compression level.",
+            "pngCompressionLevel", Json(settings.PngCompressionLevel));
+        Add("转换质量 0 最低 … 4 均衡 … 8 最高。 / Conversion quality: 0 lowest … 8 maximum.",
+            "conversionQuality", Json(settings.ConversionQuality));
+        Add("尺寸不一致时 pad 补黑边 / crop 裁剪填满 / reject 报错。 / Frame fit mode when sizes differ.",
+            "conversionFrameFitMode", Quote(settings.ConversionFrameFitMode));
+        Add("转换帧率（1–120）。 / Conversion frame rate.",
+            "conversionFrameRate", Json(settings.ConversionFrameRate));
+        Add("GIF 每帧延时毫秒（20–500）。 / GIF frame delay in ms.",
+            "conversionGifDelayMilliseconds", Json(settings.ConversionGifDelayMilliseconds));
+        Add("图片序列每帧停留毫秒（20–10000）。 / Hold time per image in ms.",
+            "conversionImageHoldMilliseconds", Json(settings.ConversionImageHoldMilliseconds));
+        Add("循环次数（1–10）。 / Loop count.",
+            "conversionLoopCount", Json(settings.ConversionLoopCount));
+        Add("指定视频编码器，留空自动挑选。 / Preferred video encoder; empty = auto.",
+            "conversionVideoEncoder", Quote(settings.ConversionVideoEncoder));
+        Add("Windows 播放器兼容模式（已知不稳定，验收看 VLC / MPC-BE）。 / Windows player compatibility mode.",
+            "conversionCompatibilityMode", Json(settings.ConversionCompatibilityMode));
+        Add("转换页输出目录，留空表示每次手选。 / Output folder for conversion; empty = ask every time.",
+            "conversionOutputDirectory", Quote(settings.ConversionOutputDirectory));
+        Add("启动时自动检查更新。 / Check for updates on startup.",
+            "autoCheckUpdate", Json(settings.AutoCheckUpdate));
+        Add("是否已完成首启检查，程序自动维护。 / First-run update check flag, managed by the app.",
+            "autoCheckUpdateDone", Json(settings.AutoCheckUpdateDone));
+        Add("快速模式。 / Fast mode.",
+            "fastMode", Json(settings.FastMode));
+        Add("解包后是否合成 MP4。 / Compose MP4 after unpacking.",
+            "composeMp4", Json(settings.ComposeMp4));
+        Add("三栏宽度像素，拖动分隔条自动写回。 / Pane widths in px, saved when you drag the splitters.",
+            "packagePaneWidth", Json(Math.Round(settings.PackagePaneWidth, 1)));
+        Add(null, "entryPaneWidth", Json(Math.Round(settings.EntryPaneWidth, 1)));
+        Add(null, "previewPaneWidth", Json(Math.Round(settings.PreviewPaneWidth, 1)));
+        Add("最近打开的目录，程序自动维护。 / Recent folders, managed by the app.",
+            "recentDirectories", BuildStringArray(settings.RecentDirectories));
+
+        var builder = new StringBuilder();
+        builder.AppendLine("// RePKG-Enhanced 设置文件 / Settings (UTF-8)");
+        builder.AppendLine("// 可以直接用记事本修改；以 // 开头的行是注释，程序读写时会忽略。");
+        builder.AppendLine("// Edit with Notepad if you like: lines starting with // are comments and ignored by the app.");
+        builder.AppendLine("// 删掉某个键 = 使用默认值，越界数值会被自动夹紧。 / Delete a key to fall back to its default; out-of-range values are clamped.");
+        builder.AppendLine("// 改坏了删掉整个文件即可，下次启动会重新生成。 / If it breaks, delete the file and a fresh one is generated.");
+        builder.AppendLine("{");
+
+        for (var i = 0; i < entries.Count; i++)
         {
-            if (temporary != null)
+            var (comment, text) = entries[i];
+
+            if (!string.IsNullOrEmpty(comment))
+                builder.Append("  // ").AppendLine(comment);
+
+            builder.Append(text).AppendLine(i == entries.Count - 1 ? string.Empty : ",");
+        }
+
+        builder.AppendLine("}");
+        return builder.ToString();
+    }
+
+    private static string Json(bool value) => value ? "true" : "false";
+
+    private static string Json(int value) => value.ToString(CultureInfo.InvariantCulture);
+
+    private static string Json(double value) => value.ToString("0.#", CultureInfo.InvariantCulture);
+
+    private static string Quote(string? value) => "\"" + Escape(value ?? string.Empty) + "\"";
+
+    /// <summary>字符串数组；自己拼是为了不触发 JsonSerializer 的裁剪/AOT 警告。</summary>
+    private static string BuildStringArray(IEnumerable<string> values)
+    {
+        var builder = new StringBuilder("[");
+        var first = true;
+
+        foreach (var value in values)
+        {
+            if (!first)
+                builder.Append(", ");
+
+            builder.Append(Quote(value));
+            first = false;
+        }
+
+        return builder.Append(']').ToString();
+    }
+
+    /// <summary>最小 JSON 转义：引号、反斜杠、换行、制表符与控制字符。</summary>
+    private static string Escape(string value)
+    {
+        var builder = new StringBuilder(value.Length + 8);
+
+        foreach (var c in value)
+        {
+            switch (c)
             {
-                try
-                {
-                    File.Delete(temporary);
-                }
-                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-                {
-                    // 清理临时文件失败不影响主流程。
-                }
+                case '"':
+                    builder.Append("\\\"");
+                    break;
+                case '\\':
+                    builder.Append("\\\\");
+                    break;
+                case '\n':
+                    builder.Append("\\n");
+                    break;
+                case '\r':
+                    builder.Append("\\r");
+                    break;
+                case '\t':
+                    builder.Append("\\t");
+                    break;
+                default:
+                    if (c < ' ')
+                        builder.Append("\\u").Append(((int)c).ToString("x4", CultureInfo.InvariantCulture));
+                    else
+                        builder.Append(c);
+                    break;
             }
         }
+
+        return builder.ToString();
     }
 
     private static bool ReadBool(JsonElement root, string name, bool fallback)

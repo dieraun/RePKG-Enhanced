@@ -66,7 +66,11 @@ namespace RePKG.Tests.Shared.Export
             var first = WritePng(Path.Combine(input, "first.png"), 8, 8, SKColors.Red);
             var second = WritePng(Path.Combine(input, "second.png"), 8, 6, SKColors.Blue);
 
-            var result = ConversionEngine.ImagesToJpeg(new[] { first, second }, Path.Combine(_root, "out"));
+            var result = ConversionEngine.ImagesToJpeg(
+                new[] { first, second },
+                Path.Combine(_root, "out"),
+                default,
+                FrameFitMode.Reject);
 
             Assert.False(result.Success);
             var error = Assert.Single(result.Errors);
@@ -75,6 +79,52 @@ namespace RePKG.Tests.Shared.Export
             Assert.Equal("8×6", error.Arguments[1]);
             Assert.Contains("first.png", error.Arguments[2]);
             Assert.Equal("8×8", error.Arguments[3]);
+        }
+
+        [Fact]
+        public void ImagesToJpeg_PadsMismatchedFramesToFirstFrameCanvas()
+        {
+            // 第一张 8×8 是基准，第二张 8×6 会被等比缩放后居中补黑边，输出全是 8×8。
+            var input = Path.Combine(_root, "in");
+            var output = Path.Combine(_root, "out");
+            Directory.CreateDirectory(input);
+            var first = WritePng(Path.Combine(input, "a.png"), 8, 8, SKColors.Red);
+            var second = WritePng(Path.Combine(input, "b.png"), 8, 6, SKColors.Blue);
+
+            var result = ConversionEngine.ImagesToJpeg(new[] { first, second }, output);
+
+            Assert.True(result.Success, Describe(result));
+            Assert.Contains(result.Notes, note => note.Key == "gui.convert.note.sizePadded");
+
+            using var codec = SKCodec.Create(Path.Combine(output, "a-frames-jpg", "0002.jpg"));
+            Assert.NotNull(codec);
+            Assert.Equal(8, codec!.Info.Width);
+            Assert.Equal(8, codec.Info.Height);
+        }
+
+        [Fact]
+        public void ImagesToGif_CropsMismatchedFramesWhenAsked()
+        {
+            var input = Path.Combine(_root, "in");
+            var output = Path.Combine(_root, "out");
+            Directory.CreateDirectory(input);
+            var first = WritePng(Path.Combine(input, "a.png"), 10, 10, SKColors.Red);
+            var second = WritePng(Path.Combine(input, "b.png"), 20, 10, SKColors.Blue);
+
+            var result = ConversionEngine.ImagesToGif(
+                new[] { first, second },
+                output,
+                100,
+                default,
+                FrameFitMode.Crop);
+
+            Assert.True(result.Success, Describe(result));
+            Assert.Contains(result.Notes, note => note.Key == "gui.convert.note.sizeCropped");
+
+            using var codec = SKCodec.Create(Path.Combine(output, "a-frames-gif", ConversionEngine.GifFileName));
+            Assert.NotNull(codec);
+            Assert.Equal(10, codec!.Info.Width);
+            Assert.Equal(10, codec.Info.Height);
         }
 
         [Fact]
@@ -171,7 +221,7 @@ namespace RePKG.Tests.Shared.Export
             var result = ConversionEngine.ComposeDirectory(
                 Path.Combine(_root, "missing"),
                 Path.Combine(_root, "out"),
-                Mp4EncodeQuality.Medium);
+                Mp4EncodeQuality.Balanced);
 
             Assert.False(result.Success);
             Assert.Contains(result.Errors, e => e.Key == "gui.convert.error.missingDirectory");
@@ -194,7 +244,7 @@ namespace RePKG.Tests.Shared.Export
                 Array.Empty<string>(),
                 output,
                 30,
-                Mp4EncodeQuality.Medium);
+                Mp4EncodeQuality.Balanced);
 
             Assert.True(result.Success, Describe(result));
             Assert.Equal(1, result.FileCount);
@@ -235,7 +285,7 @@ namespace RePKG.Tests.Shared.Export
                 Array.Empty<string>(),
                 output,
                 30,
-                Mp4EncodeQuality.Medium);
+                Mp4EncodeQuality.Balanced);
 
             Assert.True(result.Success, Describe(result));
             Assert.Equal(1, result.FileCount);
@@ -268,7 +318,7 @@ namespace RePKG.Tests.Shared.Export
                 Array.Empty<string>(),
                 output,
                 30,
-                Mp4EncodeQuality.Medium,
+                Mp4EncodeQuality.Balanced,
                 1000);
 
             Assert.True(result.Success, Describe(result));
@@ -298,7 +348,7 @@ namespace RePKG.Tests.Shared.Export
                 Array.Empty<string>(),
                 output,
                 30,
-                Mp4EncodeQuality.Medium,
+                Mp4EncodeQuality.Balanced,
                 1000,
                 3);
 
@@ -329,7 +379,7 @@ namespace RePKG.Tests.Shared.Export
                 Array.Empty<string>(),
                 output,
                 30,
-                Mp4EncodeQuality.Medium,
+                Mp4EncodeQuality.Balanced,
                 500,
                 1,
                 null,
@@ -390,7 +440,7 @@ namespace RePKG.Tests.Shared.Export
                 new[] { audio },
                 output,
                 30,
-                Mp4EncodeQuality.Medium);
+                Mp4EncodeQuality.Balanced);
 
             Assert.True(result.Success, Describe(result));
             var target = Path.Combine(output, "a-frames-mp4", ConversionEngine.Mp4FileName);
@@ -417,7 +467,7 @@ namespace RePKG.Tests.Shared.Export
                 input,
                 new[] { Fixture("sample-audio.ogg") },
                 _root,
-                Mp4EncodeQuality.Medium);
+                Mp4EncodeQuality.Balanced);
 
             Assert.True(result.Success, Describe(result));
             var target = Path.Combine(_root, "clip-audio", "clip-audio.mp4");
@@ -445,7 +495,7 @@ namespace RePKG.Tests.Shared.Export
             File.Copy(Fixture("sample-video.mp4"), Path.Combine(input, "materials", "movie.mp4"));
             File.Copy(Fixture("sample-audio.ogg"), Path.Combine(input, "sounds", "bgm.ogg"));
 
-            var result = ConversionEngine.ComposeDirectory(input, output, Mp4EncodeQuality.Medium);
+            var result = ConversionEngine.ComposeDirectory(input, output, Mp4EncodeQuality.Balanced);
 
             Assert.True(result.Success, Describe(result));
             var target = Path.Combine(output, "scene-compose", "scene.mp4");
@@ -472,7 +522,7 @@ namespace RePKG.Tests.Shared.Export
                 video,
                 new[] { audio },
                 Path.Combine(_root, "wav-out"),
-                Mp4EncodeQuality.Medium);
+                Mp4EncodeQuality.Balanced);
 
             Assert.True(result.Success, Describe(result));
 
@@ -494,7 +544,7 @@ namespace RePKG.Tests.Shared.Export
             File.Copy(Fixture("sample-video.mp4"), Path.Combine(input, "movie.mp4"));
             WriteWav(Path.Combine(input, "sounds", "song.wav"));
 
-            var result = ConversionEngine.ComposeDirectory(input, output, Mp4EncodeQuality.Medium);
+            var result = ConversionEngine.ComposeDirectory(input, output, Mp4EncodeQuality.Balanced);
 
             Assert.True(result.Success, Describe(result));
 
@@ -519,7 +569,7 @@ namespace RePKG.Tests.Shared.Export
             File.Copy(Fixture("sample-audio.ogg"), Path.Combine(input, "sounds", "bgm.ogg"));
             File.WriteAllBytes(Path.Combine(input, "sounds", "voice.wma"), new byte[] { 1, 2, 3, 4 });
 
-            var result = ConversionEngine.ComposeDirectory(input, output, Mp4EncodeQuality.Medium);
+            var result = ConversionEngine.ComposeDirectory(input, output, Mp4EncodeQuality.Balanced);
 
             Assert.True(result.Success, Describe(result));
             var note = Assert.Single(result.Notes, n => n.Key == "gui.convert.note.audioSkipped");
@@ -542,7 +592,7 @@ namespace RePKG.Tests.Shared.Export
                 Array.Empty<string>(),
                 output,
                 30,
-                Mp4EncodeQuality.Medium,
+                Mp4EncodeQuality.Balanced,
                 holdMilliseconds: 200);
 
             Assert.True(result.Success, Describe(result));

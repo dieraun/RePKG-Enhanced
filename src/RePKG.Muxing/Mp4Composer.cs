@@ -240,9 +240,11 @@ namespace RePKG.Muxing
         private static int GetAudioBitRate(Mp4EncodeQuality quality)
             => quality switch
             {
+                Mp4EncodeQuality.Maximum or Mp4EncodeQuality.VeryHigh => 256_000,
                 Mp4EncodeQuality.High => 192_000,
-                Mp4EncodeQuality.Low => 96_000,
-                _ => 160_000
+                Mp4EncodeQuality.AboveMedium => 160_000,
+                Mp4EncodeQuality.Balanced or Mp4EncodeQuality.BelowMedium => 128_000,
+                _ => 96_000
             };
 
         private static (int VideoPackets, int AudioPackets, TimeSpan Duration) Mux(

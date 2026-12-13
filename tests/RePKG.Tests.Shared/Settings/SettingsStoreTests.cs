@@ -27,6 +27,52 @@ namespace RePKG.Tests.Shared.Settings
 
         private string SettingsPath => Path.Combine(_root, "settings.json");
 
+        // 设置文件带 // 注释，测试里解析也要跳过注释。
+        private static readonly JsonDocumentOptions Lenient = new()
+        {
+            CommentHandling = JsonCommentHandling.Skip,
+            AllowTrailingCommas = true
+        };
+
+        [Fact]
+        public void Save_WritesReadableCommentsAndStillLoadsBack()
+        {
+            var store = new SettingsStore(SettingsPath);
+
+            Assert.True(store.Save(new AppSettings { ConversionFrameRate = 45, ConversionOutputDirectory = @"D:\输出" }));
+
+            var text = File.ReadAllText(SettingsPath);
+
+            Assert.Contains("// RePKG-Enhanced 设置文件", text);
+            Assert.Contains("// 转换帧率", text);
+            Assert.Contains(@"""D:\\输出""", text);
+
+            var loaded = new SettingsStore(SettingsPath).Load();
+
+            Assert.Equal(45, loaded.ConversionFrameRate);
+            Assert.Equal(@"D:\输出", loaded.ConversionOutputDirectory);
+        }
+
+        [Fact]
+        public void Load_HandEditedFileWithCommentsAndTrailingComma_StillWorks()
+        {
+            File.WriteAllText(
+                SettingsPath,
+                """
+                // 我自己改的
+                {
+                  "version": 7, // 版本
+                  "conversionQuality": 6,
+                  "conversionFrameFitMode": "crop",
+                }
+                """);
+
+            var loaded = new SettingsStore(SettingsPath).Load();
+
+            Assert.Equal(6, loaded.ConversionQuality);
+            Assert.Equal("crop", loaded.ConversionFrameFitMode);
+        }
+
         [Fact]
         public void SaveThenLoad_RoundTripsLanguage()
         {
@@ -108,7 +154,7 @@ namespace RePKG.Tests.Shared.Settings
 
             Assert.True(store.Save(new AppSettings()));
 
-            using (var document = JsonDocument.Parse(File.ReadAllText(SettingsPath)))
+            using (var document = JsonDocument.Parse(File.ReadAllText(SettingsPath), Lenient))
             {
                 var root = document.RootElement;
 
@@ -174,7 +220,7 @@ namespace RePKG.Tests.Shared.Settings
 
             var loaded = store.Load();
 
-            Assert.Equal(2, loaded.ConversionQuality);
+            Assert.Equal(8, loaded.ConversionQuality);
             Assert.Equal(120, loaded.ConversionFrameRate);
             Assert.Equal(20, loaded.ConversionGifDelayMilliseconds);
         }
@@ -223,7 +269,7 @@ namespace RePKG.Tests.Shared.Settings
             Assert.True(loaded.FastMode);
             Assert.Equal(TexLimits.DefaultMegabytes, loaded.PreviewMaxMegabytes);
             Assert.Equal(1, loaded.EntryConcurrency);
-            Assert.Equal(1, loaded.ConversionQuality);
+            Assert.Equal(4, loaded.ConversionQuality);
             Assert.True(loaded.AutoCheckUpdate);
             Assert.False(loaded.AutoCheckUpdateDone);
 
@@ -239,7 +285,7 @@ namespace RePKG.Tests.Shared.Settings
             Assert.True(reloaded.FastMode);
             Assert.True(reloaded.AutoCheckUpdate);
 
-            using var document = JsonDocument.Parse(File.ReadAllText(SettingsPath));
+            using var document = JsonDocument.Parse(File.ReadAllText(SettingsPath), Lenient);
             Assert.Equal(SettingsStore.CurrentVersion, document.RootElement.GetProperty("version").GetInt32());
         }
 
@@ -279,6 +325,65 @@ namespace RePKG.Tests.Shared.Settings
             Assert.Equal(TexLimits.MaximumMegabytes, loaded.TexMaxEntryMegabytes);
         }
 
+        [Theory]
+        [InlineData(0, 6)]
+        [InlineData(1, 4)]
+        [InlineData(2, 2)]
+        public void Load_LegacyVersionSixQuality_IsRemappedToNineTierScale(int legacy, int expected)
+        {
+            // v4.1.0 的 3 档：0 高 / 1 中 / 2 低。升到 v7 后同一数值含义变了，必须重映射，
+            // 否则老用户选的「高」会变成新的「最低」。
+            File.WriteAllText(
+                SettingsPath,
+                """
+                {
+                  "version": 6,
+                  "conversionQuality": %LEGACY%
+                }
+                """.Replace("%LEGACY%", legacy.ToString(CultureInfo.InvariantCulture)));
+
+            var loaded = new SettingsStore(SettingsPath).Load();
+
+            Assert.Equal(expected, loaded.ConversionQuality);
+        }
+
+        [Fact]
+        public void Load_VersionSeven_DoesNotRemapQualityTwice()
+        {
+            // 已经是 v7 的文件再打开一次，质量不能被迁移链再改一遍。
+            File.WriteAllText(
+                SettingsPath,
+                """
+                {
+                  "version": 7,
+                  "conversionQuality": 2,
+                  "conversionFrameFitMode": "crop"
+                }
+                """);
+
+            var loaded = new SettingsStore(SettingsPath).Load();
+
+            Assert.Equal(2, loaded.ConversionQuality);
+            Assert.Equal("crop", loaded.ConversionFrameFitMode);
+        }
+
+        [Fact]
+        public void Load_UnknownFrameFitMode_FallsBackToPad()
+        {
+            File.WriteAllText(
+                SettingsPath,
+                """
+                {
+                  "version": 7,
+                  "conversionFrameFitMode": "Stretch"
+                }
+                """);
+
+            var loaded = new SettingsStore(SettingsPath).Load();
+
+            Assert.Equal("pad", loaded.ConversionFrameFitMode);
+        }
+
         [Fact]
         public void Load_LegacyVersionThreeWithoutNewKeys_UsesDefaultsAndSavesCurrentVersion()
         {
@@ -303,11 +408,11 @@ namespace RePKG.Tests.Shared.Settings
             Assert.Equal(1000, loaded.ConversionImageHoldMilliseconds);
             Assert.Equal(1, loaded.ConversionLoopCount);
             Assert.Equal(string.Empty, loaded.ConversionVideoEncoder);
-            Assert.Equal(1, loaded.ConversionQuality);
+            Assert.Equal(4, loaded.ConversionQuality);
 
             Assert.True(store.Save(loaded));
 
-            using var document = JsonDocument.Parse(File.ReadAllText(SettingsPath));
+            using var document = JsonDocument.Parse(File.ReadAllText(SettingsPath), Lenient);
             Assert.Equal(SettingsStore.CurrentVersion, document.RootElement.GetProperty("version").GetInt32());
             Assert.Equal(AppLanguage.English, new SettingsStore(SettingsPath).Load().Language);
         }

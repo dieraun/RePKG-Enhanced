@@ -87,6 +87,61 @@ namespace RePKG.Application.Texture.Gif
             return new ImageFrame(codec.Info.Width, codec.Info.Height, rgba);
         }
 
+        /// <summary>
+        /// 把一帧缩放/补齐到目标画布：<paramref name="crop"/> 为 false 时等比缩放后居中补黑边，
+        /// 为 true 时等比放大后居中裁剪填满。尺寸已一致时原样返回，不做多余拷贝。
+        /// </summary>
+        public static ImageFrame Fit(ImageFrame frame, int width, int height, bool crop)
+        {
+            if (frame == null) throw new ArgumentNullException(nameof(frame));
+
+            if (width <= 0 || height <= 0)
+                throw new ArgumentOutOfRangeException(nameof(width), "画布宽高必须大于 0。");
+
+            if (frame.Width == width && frame.Height == height)
+                return frame;
+
+            var sourceInfo = new SKImageInfo(frame.Width, frame.Height, SKColorType.Rgba8888, SKAlphaType.Unpremul);
+
+            using var source = new SKBitmap(sourceInfo);
+            frame.Rgba.CopyTo(source.GetPixelSpan());
+
+            var targetInfo = new SKImageInfo(width, height, SKColorType.Rgba8888, SKAlphaType.Unpremul);
+
+            using var target = new SKBitmap(targetInfo);
+
+            using (var canvas = new SKCanvas(target))
+            {
+                canvas.Clear(SKColors.Black);
+
+                // crop：取较大的比例，保证两边都盖满画布；否则取较小的比例，保证整图放得下。
+                var scale = crop
+                    ? Math.Max((float)width / frame.Width, (float)height / frame.Height)
+                    : Math.Min((float)width / frame.Width, (float)height / frame.Height);
+
+                var drawWidth = frame.Width * scale;
+                var drawHeight = frame.Height * scale;
+                var left = (width - drawWidth) / 2f;
+                var top = (height - drawHeight) / 2f;
+
+                using var image = SKImage.FromBitmap(source);
+                // 采样方式由 SKSamplingOptions 指定；SKFilterQuality 已标记过时，别再用。
+                using var paint = new SKPaint { IsAntialias = true };
+
+                canvas.DrawImage(
+                    image,
+                    new SKRect(left, top, left + drawWidth, top + drawHeight),
+                    new SKSamplingOptions(SKFilterMode.Linear, SKMipmapMode.Linear),
+                    paint);
+            }
+
+            var pixels = target.GetPixelSpan();
+            var rgba = new byte[pixels.Length];
+            pixels.CopyTo(rgba);
+
+            return new ImageFrame(width, height, rgba);
+        }
+
         /// <summary>把一帧 RGBA 编码成 JPG 写入流（供 AtomicFileWriter 使用，不自己开文件）。</summary>
         public static void WriteJpeg(Stream stream, ImageFrame frame, int quality)
         {

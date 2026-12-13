@@ -50,5 +50,21 @@ namespace RePKG.Gui.Services
         /// 开启「Windows 播放器兼容模式」前的模态确认；默认焦点在「否」，Esc 等同「否」。
         /// </summary>
         Task<bool> ConfirmCompatibilityModeAsync();
+
+        /// <summary>
+        /// 选择保存文件的位置（错误输出导出用）；取消返回 null。
+        /// 默认实现返回 null，老测试里的假对话框无需改动。
+        /// </summary>
+        Task<string?> PickSaveFileAsync(string suggestedFileName, string extension)
+            => Task.FromResult<string?>(null);
+
+        /// <summary>把文本放进系统剪贴板（错误输出「复制全部」）。默认实现什么都不做。</summary>
+        Task SetClipboardTextAsync(string text) => Task.CompletedTask;
+
+        /// <summary>
+        /// 打开「配置检测」小窗口。默认实现什么都不做（无 UI 测试环境）。
+        /// <paramref name="outputDirectory"/> 只用来算输出盘剩余空间，不写任何设置。
+        /// </summary>
+        Task ShowHardwareCheckAsync(string? outputDirectory = null) => Task.CompletedTask;
     }
 }

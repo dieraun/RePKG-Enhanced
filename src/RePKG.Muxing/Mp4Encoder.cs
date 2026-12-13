@@ -6,12 +6,38 @@ using FFmpeg.AutoGen;
 
 namespace RePKG.Muxing
 {
-    /// <summary>MPEG-4 Part 2 视频编码质量档位（与 5.2 的 qscale 对应）。</summary>
+    /// <summary>
+    /// 视频编码质量档位，从低到高共 9 档（与界面下拉顺序一致，数值直接当 SelectedIndex 用）。
+    /// H.264 走码率、MPEG-4 Part 2 兜底走 qscale，两套参数都随档位单调变化。
+    /// </summary>
     public enum Mp4EncodeQuality
     {
-        High,
-        Medium,
-        Low
+        /// <summary>最低：只求能看，体积优先。</summary>
+        Lowest = 0,
+
+        /// <summary>极低</summary>
+        VeryLow = 1,
+
+        /// <summary>低</summary>
+        Low = 2,
+
+        /// <summary>中等偏下</summary>
+        BelowMedium = 3,
+
+        /// <summary>均衡（默认）</summary>
+        Balanced = 4,
+
+        /// <summary>中等偏上</summary>
+        AboveMedium = 5,
+
+        /// <summary>高</summary>
+        High = 6,
+
+        /// <summary>极高</summary>
+        VeryHigh = 7,
+
+        /// <summary>最高：画质优先，码率与文件体积最大。</summary>
+        Maximum = 8
     }
 
     /// <summary>
@@ -79,7 +105,7 @@ namespace RePKG.Muxing
             int width,
             int height,
             int fps,
-            Mp4EncodeQuality quality = Mp4EncodeQuality.Medium,
+            Mp4EncodeQuality quality = Mp4EncodeQuality.Balanced,
             string? preferredEncoder = null,
             int frameHoldMilliseconds = 0,
             bool compatibilityMode = false)
@@ -105,21 +131,19 @@ namespace RePKG.Muxing
             if (_width < 2 || _height < 2)
                 throw new ArgumentOutOfRangeException(nameof(width), "视频宽高至少为 2 像素。");
 
-            switch (quality)
+            // 9 档：qscale 越小画质越好（MPEG-4 兜底用），码率随档位单调上升（H.264 用）。
+            (_qscale, _bitRate) = quality switch
             {
-                case Mp4EncodeQuality.High:
-                    _qscale = 2;
-                    _bitRate = 8_000_000;
-                    break;
-                case Mp4EncodeQuality.Low:
-                    _qscale = 8;
-                    _bitRate = 2_000_000;
-                    break;
-                default:
-                    _qscale = 5;
-                    _bitRate = 4_000_000;
-                    break;
-            }
+                Mp4EncodeQuality.Maximum => (1, 16_000_000),
+                Mp4EncodeQuality.VeryHigh => (2, 12_000_000),
+                Mp4EncodeQuality.High => (3, 8_000_000),
+                Mp4EncodeQuality.AboveMedium => (4, 6_000_000),
+                Mp4EncodeQuality.Balanced => (5, 4_000_000),
+                Mp4EncodeQuality.BelowMedium => (6, 3_000_000),
+                Mp4EncodeQuality.Low => (8, 2_000_000),
+                Mp4EncodeQuality.VeryLow => (12, 1_500_000),
+                _ => (18, 1_000_000)
+            };
 
             try
             {

@@ -13,6 +13,7 @@ using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Layout;
 using Avalonia.Media;
+using Avalonia.Input.Platform;
 using Avalonia.Platform.Storage;
 using RePKG.Gui.ViewModels;
 using RePKG.Gui.Views;
@@ -199,6 +200,48 @@ namespace RePKG.Gui.Services
             await window.ShowDialog(_owner).ConfigureAwait(true);
 
             return choice;
+        }
+
+        public async Task<string?> PickSaveFileAsync(string suggestedFileName, string extension)
+        {
+            if (!_owner.IsVisible)
+                return null;
+
+            var file = await _owner.StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
+            {
+                Title = suggestedFileName,
+                SuggestedFileName = suggestedFileName,
+                DefaultExtension = extension.TrimStart('.'),
+                FileTypeChoices = new[]
+                {
+                    new FilePickerFileType(extension.TrimStart('.').ToUpperInvariant())
+                    {
+                        Patterns = new[] { "*" + (extension.StartsWith('.') ? extension : "." + extension) }
+                    }
+                }
+            }).ConfigureAwait(true);
+
+            return file?.TryGetLocalPath();
+        }
+
+        public async Task SetClipboardTextAsync(string text)
+        {
+            var clipboard = _owner.Clipboard;
+
+            if (clipboard == null)
+                return;
+
+            await clipboard.SetTextAsync(text ?? string.Empty).ConfigureAwait(true);
+        }
+
+        public async Task ShowHardwareCheckAsync(string? outputDirectory = null)
+        {
+            if (!_owner.IsVisible)
+                return;
+
+            var window = new HardwareCheckWindow(_localizer, outputDirectory);
+
+            await window.ShowDialog(_owner).ConfigureAwait(true);
         }
 
         public async Task<bool> ConfirmCompatibilityModeAsync()

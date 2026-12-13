@@ -6,6 +6,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -77,6 +78,37 @@ namespace RePKG.Gui.ViewModels
         public string BuildValue => _localizer.Format("about.build.value", AppInfo.OperatingSystem, AppInfo.Architecture);
         public string RuntimeLabel => _localizer.Get("about.runtime");
         public string RuntimeValue => AppInfo.RuntimeDescription;
+        public string ConfigLabel => _localizer.Get("about.config");
+        public string ConfigOpenText => _localizer.Get("about.config.open");
+        public string ConfigHint => _localizer.Get("about.config.hint");
+
+        /// <summary>设置文件真实路径；内存模式（测试）下也照常显示。</summary>
+        public string ConfigPath => _settings.FilePath;
+
+        /// <summary>用系统默认程序打开设置文件：不存在就先按当前内存值写一份带注释的。</summary>
+        [RelayCommand]
+        private async Task OpenConfigAsync()
+        {
+            try
+            {
+                if (!File.Exists(_settings.FilePath))
+                    _settings.Save(_settings.Load());
+
+                if (!File.Exists(_settings.FilePath))
+                {
+                    // 内存模式或磁盘不可写：不要假装打开成功。
+                    UpdateStatus = _localizer.Format("gui.error.exportFailed", _settings.FilePath);
+                    return;
+                }
+
+                await _openExternal(_settings.FilePath).ConfigureAwait(true);
+            }
+            catch (Exception ex)
+            {
+                UpdateStatus = _localizer.Format("gui.error.exportFailed", ex.Message);
+            }
+        }
+
         public string NetworkLabel => _localizer.Get("about.offline");
         public string NetworkValue => _localizer.Get("about.offline.value");
         public string CompatibilityLabel => _localizer.Get("about.compatMode");

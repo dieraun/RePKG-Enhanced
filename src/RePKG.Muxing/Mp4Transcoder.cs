@@ -25,7 +25,7 @@ namespace RePKG.Muxing
         public static Mp4TranscodeResult Transcode(
             string inputPath,
             string outputPath,
-            Mp4EncodeQuality quality = Mp4EncodeQuality.Medium,
+            Mp4EncodeQuality quality = Mp4EncodeQuality.Balanced,
             CancellationToken cancellationToken = default,
             bool compatibilityMode = false)
         {

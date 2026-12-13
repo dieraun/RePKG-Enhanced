@@ -2,9 +2,9 @@ using Avalonia.Controls;
 
 namespace RePKG.Gui.Views
 {
-    public partial class AboutView : UserControl
+    public partial class EnvironmentCheckView : UserControl
     {
-        public AboutView()
+        public EnvironmentCheckView()
         {
             InitializeComponent();
         }

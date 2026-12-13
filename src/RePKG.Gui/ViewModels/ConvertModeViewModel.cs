@@ -16,6 +16,7 @@ using RePKG.Application.Texture;
 using RePKG.Gui.Services;
 using RePKG.Muxing;
 using RePKG.Shared.Conversion;
+using RePKG.Shared.Diagnostics;
 using RePKG.Shared.Localization;
 using RePKG.Shared.Settings;
 using AudioFormats = RePKG.Shared.Export.AudioFormats;
@@ -44,13 +45,19 @@ namespace RePKG.Gui.ViewModels
             var saved = _settings.Load();
             _suspendPersist = true;
             _outputDirectory = saved.ConversionOutputDirectory ?? string.Empty;
-            _qualityIndex = Math.Clamp(saved.ConversionQuality, 0, 2);
+            _qualityIndex = Math.Clamp(saved.ConversionQuality, 0, 8);
             _frameRate = Math.Clamp(saved.ConversionFrameRate, 1, 120);
             _gifDelay = Math.Clamp(saved.ConversionGifDelayMilliseconds, 20, 500);
             _imageHoldMilliseconds = Math.Clamp(saved.ConversionImageHoldMilliseconds, 20, 10000);
             _loopCount = Math.Clamp(saved.ConversionLoopCount, 1, 10);
             _videoEncoder = saved.ConversionVideoEncoder ?? string.Empty;
             _compatibilityMode = saved.ConversionCompatibilityMode;
+            _frameFitIndex = AppSettings.NormalizeFrameFitMode(saved.ConversionFrameFitMode) switch
+            {
+                "crop" => 1,
+                "reject" => 2,
+                _ => 0
+            };
             _suspendPersist = false;
 
             Items.CollectionChanged += OnItemsChanged;
@@ -69,9 +76,13 @@ namespace RePKG.Gui.ViewModels
         [ObservableProperty]
         private string _outputDirectory = string.Empty;
 
-        /// <summary>0 高 / 1 中 / 2 低，与 Mp4EncodeQuality 的数值一致。</summary>
+        /// <summary>0 最低 … 8 最高，与 Mp4EncodeQuality 的数值一致。</summary>
         [ObservableProperty]
-        private int _qualityIndex = 1;
+        private int _qualityIndex = 4;
+
+        /// <summary>尺寸不一致时的画布策略：0 补边 / 1 裁剪 / 2 报错。</summary>
+        [ObservableProperty]
+        private int _frameFitIndex;
 
         [ObservableProperty]
         private int _frameRate = 30;
@@ -128,7 +139,20 @@ namespace RePKG.Gui.ViewModels
 
         public string ItemCountText => Localizer.Format("gui.convert.itemCount", ItemCount);
 
-        public Mp4EncodeQuality Quality => (Mp4EncodeQuality)Math.Clamp(QualityIndex, 0, 2);
+        public Mp4EncodeQuality Quality => (Mp4EncodeQuality)Math.Clamp(QualityIndex, 0, 8);
+
+        /// <summary>界面索引 → 内核策略（Reject 必须显式选中，默认是补边）。</summary>
+        public FrameFitMode FrameFit => FrameFitIndex switch
+        {
+            1 => FrameFitMode.Crop,
+            2 => FrameFitMode.Reject,
+            _ => FrameFitMode.Pad
+        };
+
+        /// <summary>错误区文本：整块可选中、可复制，也能一键导出。</summary>
+        public string IssuesText => Issues.Count == 0
+            ? Localizer.Get("gui.error.empty")
+            : string.Join(Environment.NewLine, Issues);
 
         /// <summary>拖放入口：按扩展名分类，未知类型进入错误区。</summary>
         public Task HandleDroppedAsync(IReadOnlyList<string> paths)
@@ -310,7 +334,7 @@ namespace RePKG.Gui.ViewModels
         {
             await RunAsync(
                 "gui.convert.working.jpg",
-                ct => ConversionEngine.ImagesToJpeg(ImagePaths(), OutputDirectory, ct));
+                ct => ConversionEngine.ImagesToJpeg(ImagePaths(), OutputDirectory, ct, FrameFit));
         }
 
         [RelayCommand(CanExecute = nameof(CanConvertImages))]
@@ -318,7 +342,7 @@ namespace RePKG.Gui.ViewModels
         {
             await RunAsync(
                 "gui.convert.working.gif",
-                ct => ConversionEngine.ImagesToGif(ImagePaths(), OutputDirectory, GifDelay, ct));
+                ct => ConversionEngine.ImagesToGif(ImagePaths(), OutputDirectory, GifDelay, ct, FrameFit));
         }
 
         [RelayCommand(CanExecute = nameof(CanConvertImages))]
@@ -336,7 +360,8 @@ namespace RePKG.Gui.ViewModels
                     LoopCount,
                     _videoEncoder,
                     CompatibilityMode,
-                    ct));
+                    ct,
+                    FrameFit));
         }
 
         [RelayCommand(CanExecute = nameof(CanMp4WithAudio))]
@@ -473,19 +498,83 @@ namespace RePKG.Gui.ViewModels
         }
 
         private string Format(ConversionMessage message)
-            => Localizer.Format(message.Key, message.Arguments.Cast<object?>().ToArray());
+        {
+            var text = Localizer.Format(message.Key, message.Arguments.Cast<object?>().ToArray());
+
+            // 参数里常常夹着异常原文（FFmpeg / 文件系统），认出类型就再补一行「→ 人话」。
+            var reason = ErrorExplainer.Classify(string.Join(" | ", message.Arguments));
+
+            return reason == null
+                ? text
+                : text + Environment.NewLine + "    → " + Localizer.Get("gui.why." + ErrorExplainer.ToKey(reason.Value));
+        }
 
         private void AddIssue(ConversionMessage message)
         {
             Issues.Add(Format(message));
             HasIssues = true;
+            OnPropertyChanged(nameof(IssuesText));
         }
 
         private void ClearIssues()
         {
             Issues.Clear();
             HasIssues = false;
+            OnPropertyChanged(nameof(IssuesText));
         }
+
+        /// <summary>「复制全部」：整段错误一次进剪贴板。</summary>
+        [RelayCommand]
+        private async Task CopyIssuesAsync()
+        {
+            if (Issues.Count == 0)
+                return;
+
+            await _dialogs.SetClipboardTextAsync(IssuesText).ConfigureAwait(true);
+            StatusText = Localizer.Get("gui.error.copied");
+        }
+
+        [RelayCommand]
+        private Task ExportIssuesLogAsync() => ExportIssuesAsync("log", "repkg-convert-errors");
+
+        [RelayCommand]
+        private Task ExportIssuesMarkdownAsync() => ExportIssuesAsync("md", "repkg-convert-errors");
+
+        /// <summary>导出错误为 LOG / Markdown；取消或写失败都只改状态文字，不抛。</summary>
+        private async Task ExportIssuesAsync(string kind, string prefix)
+        {
+            var text = IssueReport.Build(kind, "转换模式", Issues, OutputDirectory);
+            var fileName = IssueReport.SuggestFileName(prefix, kind);
+
+            string? path;
+
+            try
+            {
+                path = await _dialogs.PickSaveFileAsync(fileName, "." + kind).ConfigureAwait(true);
+            }
+            catch (Exception ex)
+            {
+                StatusText = Localizer.Format("gui.error.exportFailed", ex.Message);
+                return;
+            }
+
+            if (string.IsNullOrEmpty(path))
+                return;
+
+            try
+            {
+                await File.WriteAllTextAsync(path, text).ConfigureAwait(true);
+                StatusText = Localizer.Format("gui.error.exported", path);
+            }
+            catch (Exception ex)
+            {
+                StatusText = Localizer.Format("gui.error.exportFailed", ex.Message);
+            }
+        }
+
+        /// <summary>配置检测小窗口：只读本次运行，不写设置。</summary>
+        [RelayCommand]
+        private Task ShowHardwareCheckAsync() => _dialogs.ShowHardwareCheckAsync(OutputDirectory);
 
         private IReadOnlyList<string> ImagePaths()
             => Items.Where(item => item.Kind == ConvertItemKind.Image).Select(item => item.Path).ToArray();
@@ -576,7 +665,17 @@ namespace RePKG.Gui.ViewModels
 
         partial void OnIsBusyChanged(bool value) => NotifyActions();
 
-        partial void OnQualityIndexChanged(int value) => PersistSettings();
+        partial void OnQualityIndexChanged(int value)
+        {
+            OnPropertyChanged(nameof(Quality));
+            PersistSettings();
+        }
+
+        partial void OnFrameFitIndexChanged(int value)
+        {
+            OnPropertyChanged(nameof(FrameFit));
+            PersistSettings();
+        }
 
         partial void OnFrameRateChanged(int value) => PersistSettings();
 
@@ -641,7 +740,13 @@ namespace RePKG.Gui.ViewModels
 
             var settings = _settings.Load().Clone();
             settings.Language = Localizer.Setting;
-            settings.ConversionQuality = Math.Clamp(QualityIndex, 0, 2);
+            settings.ConversionQuality = Math.Clamp(QualityIndex, 0, 8);
+            settings.ConversionFrameFitMode = FrameFitIndex switch
+            {
+                1 => "crop",
+                2 => "reject",
+                _ => "pad"
+            };
             settings.ConversionFrameRate = Math.Clamp(FrameRate, 1, 120);
             settings.ConversionGifDelayMilliseconds = Math.Clamp(GifDelay, 20, 500);
             settings.ConversionImageHoldMilliseconds = Math.Clamp(ImageHoldMilliseconds, 20, 10000);

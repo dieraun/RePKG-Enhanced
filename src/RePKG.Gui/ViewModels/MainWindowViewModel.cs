@@ -48,6 +48,7 @@ namespace RePKG.Gui.ViewModels
             UnpackMode = new UnpackModeViewModel(dialogs, localizer, _settings, IsNewUser, dispatcher);
             ConvertMode = new ConvertModeViewModel(dialogs, localizer, _settings, dispatcher);
             About = new AboutWindowViewModel(localizer, _dialogs.OpenExternalAsync, settings: _settings);
+            Environment = new EnvironmentCheckViewModel(localizer, _dialogs.OpenExternalAsync);
 
             _localizer.LanguageChanged += OnLanguageChanged;
         }
@@ -61,6 +62,9 @@ namespace RePKG.Gui.ViewModels
         public ConvertModeViewModel ConvertMode { get; }
 
         public AboutWindowViewModel About { get; }
+
+        /// <summary>「环境检测」页（原「关于」标签页的位置；关于改为菜单里的模态窗口）。</summary>
+        public EnvironmentCheckViewModel Environment { get; }
 
         /// <summary>没有 settings.json 的新用户：只有界面首启显示「推荐」，不写回设置。</summary>
         public bool IsNewUser { get; }
@@ -125,7 +129,7 @@ namespace RePKG.Gui.ViewModels
 
             return lines.Count == 0
                 ? null
-                : string.Join(Environment.NewLine + Environment.NewLine, lines);
+                : string.Join(System.Environment.NewLine + System.Environment.NewLine, lines);
         }
 
         private void OnLanguageChanged(object? sender, EventArgs e)
@@ -167,6 +171,7 @@ namespace RePKG.Gui.ViewModels
             UnpackMode.Dispose();
             ConvertMode.Dispose();
             About.Dispose();
+            Environment.Dispose();
         }
     }
 }

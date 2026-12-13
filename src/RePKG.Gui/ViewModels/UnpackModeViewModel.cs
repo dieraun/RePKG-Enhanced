@@ -140,22 +140,83 @@ namespace RePKG.Gui.ViewModels
         [ObservableProperty]
         private bool _hasFailedEntries;
 
-        [ObservableProperty]
-        private string? _errorReportPath;
+        public bool ShowErrorSection => HasFailedEntries;
 
-        public bool HasErrorReport => !string.IsNullOrEmpty(ErrorReportPath);
-
-        public bool ShowErrorSection => HasFailedEntries || HasErrorReport;
-
-        public string ErrorReportText => string.IsNullOrEmpty(ErrorReportPath)
-            ? string.Empty
-            : Localizer.Format("gui.errorReport.path", ErrorReportPath);
-
-        partial void OnErrorReportPathChanged(string? value)
+        /// <summary>错误区文本：路径 + 原因，整块可选中复制、可导出。</summary>
+        public string IssuesText
         {
-            OnPropertyChanged(nameof(HasErrorReport));
-            OnPropertyChanged(nameof(ShowErrorSection));
-            OnPropertyChanged(nameof(ErrorReportText));
+            get
+            {
+                var lines = BuildIssueLines();
+
+                return lines.Count == 0 ? Localizer.Get("gui.error.empty") : string.Join(Environment.NewLine, lines);
+            }
+        }
+
+        /// <summary>逐条错误（导出也走这里，不再对 IssuesText 做 Split，避免原因里的换行被拆散）。</summary>
+        private List<string> BuildIssueLines()
+        {
+            var lines = new List<string>();
+
+            foreach (var entry in FailedEntries)
+            {
+                lines.Add(entry.FullPath + "  —  " + (entry.Error ?? string.Empty));
+
+                // 原始报错后面补一行「→ 人话」，原生异常/权限/磁盘满这类最常见。
+                var reason = ErrorExplainer.Classify(entry.Error);
+
+                if (reason != null)
+                    lines.Add("    → " + Localizer.Get("gui.why." + ErrorExplainer.ToKey(reason.Value)));
+            }
+
+            return lines;
+        }
+
+        [RelayCommand]
+        private async Task CopyIssuesAsync()
+        {
+            if (!HasFailedEntries)
+                return;
+
+            await Dialogs.SetClipboardTextAsync(IssuesText).ConfigureAwait(true);
+            StatusText = Localizer.Get("gui.error.copied");
+        }
+
+        [RelayCommand]
+        private Task ExportIssuesLogAsync() => ExportIssuesAsync("log");
+
+        [RelayCommand]
+        private Task ExportIssuesMarkdownAsync() => ExportIssuesAsync("md");
+
+        private async Task ExportIssuesAsync(string kind)
+        {
+            var text = IssueReport.Build(kind, "解包模式", BuildIssueLines(), OutputDirectory);
+            var fileName = IssueReport.SuggestFileName("repkg-unpack-errors", kind);
+
+            string? path;
+
+            try
+            {
+                path = await Dialogs.PickSaveFileAsync(fileName, "." + kind).ConfigureAwait(true);
+            }
+            catch (Exception ex)
+            {
+                StatusText = Localizer.Format("gui.error.exportFailed", ex.Message);
+                return;
+            }
+
+            if (string.IsNullOrEmpty(path))
+                return;
+
+            try
+            {
+                await File.WriteAllTextAsync(path, text).ConfigureAwait(true);
+                StatusText = Localizer.Format("gui.error.exported", path);
+            }
+            catch (Exception ex)
+            {
+                StatusText = Localizer.Format("gui.error.exportFailed", ex.Message);
+            }
         }
 
         /// <summary>本次导出失败条目（路径 + 原因）；错误区不自动消失。</summary>
@@ -358,7 +419,6 @@ namespace RePKG.Gui.ViewModels
             _failedResults.Clear();
             FailedEntries.Clear();
             HasFailedEntries = false;
-            ErrorReportPath = null;
             SetStatus("gui.status.exporting", targets.Count);
 
             _exportCancellation = new CancellationTokenSource();
@@ -489,10 +549,7 @@ namespace RePKG.Gui.ViewModels
                 ApplyFailedEntries(_failedResults);
 
                 if (summary.Failed > 0)
-                {
                     ProgressText = Localizer.Format("gui.status.exportFailedHint", summary.Failed);
-                    WriteExportFailureReport(_failedResults);
-                }
 
                 ProgressValue = 100;
             }
@@ -503,7 +560,12 @@ namespace RePKG.Gui.ViewModels
             catch (Exception ex)
             {
                 SetStatus("gui.status.exportFailed", ex.Message);
-                WriteErrorReport(ex);
+
+                // 不再往 errors/ 写 .log：把失败本身变成一条可见条目，原因交给统一的错误区。
+                ApplyFailedEntries(new[]
+                {
+                    new ExportEntryResult(OutputDirectory, null, 0, ExportStatus.Failed, ex.Message)
+                });
             }
             finally
             {
@@ -523,22 +585,6 @@ namespace RePKG.Gui.ViewModels
             }
         }
 
-        private void WriteExportFailureReport(IReadOnlyList<ExportEntryResult> results)
-        {
-            var detail = string.Join(
-                Environment.NewLine,
-                results.Select(result => result.FullPath + ": " + (result.Error ?? "unknown")));
-
-            WriteErrorReport(new InvalidOperationException(
-                "导出失败 " + results.Count + " 个条目" + Environment.NewLine + detail));
-        }
-
-        private void WriteErrorReport(Exception exception)
-        {
-            // 写盘失败返回空串；界面只显示实际路径，不伪造报告位置。
-            ErrorReportPath = ErrorReportWriter.Write("gui-unpack", exception, "输出目录：" + OutputDirectory);
-        }
-
         private void ApplyFailedEntries(IReadOnlyList<ExportEntryResult> results)
         {
             FailedEntries.Clear();
@@ -549,6 +595,7 @@ namespace RePKG.Gui.ViewModels
             HasFailedEntries = FailedEntries.Count > 0;
 
             OnPropertyChanged(nameof(ShowErrorSection));
+            OnPropertyChanged(nameof(IssuesText));
         }
 
         private void ApplyProgress(ExportProgress progress)

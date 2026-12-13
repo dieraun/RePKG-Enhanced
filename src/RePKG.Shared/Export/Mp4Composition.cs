@@ -185,7 +185,7 @@ namespace RePKG.Shared.Export
                 outputDirectory,
                 outputDirectory,
                 Path.GetFileName(packagePath) + ".mp4",
-                Mp4EncodeQuality.Medium,
+                Mp4EncodeQuality.Balanced,
                 cancellationToken);
         }
 
@@ -193,7 +193,7 @@ namespace RePKG.Shared.Export
         public static Mp4CompositionResult ComposeDirectory(
             string outputDirectory,
             CancellationToken cancellationToken = default)
-            => ComposeDirectory(outputDirectory, Mp4EncodeQuality.Medium, cancellationToken);
+            => ComposeDirectory(outputDirectory, Mp4EncodeQuality.Balanced, cancellationToken);
 
         /// <summary>GUI 目录合成：输出名为 &lt;目录名&gt;.mp4，可指定质量档。</summary>
         public static Mp4CompositionResult ComposeDirectory(
@@ -219,7 +219,7 @@ namespace RePKG.Shared.Export
             string outputDirectory,
             string outputFileName,
             CancellationToken cancellationToken = default)
-            => ComposeFrom(outputDirectory, outputDirectory, outputFileName, Mp4EncodeQuality.Medium, cancellationToken);
+            => ComposeFrom(outputDirectory, outputDirectory, outputFileName, Mp4EncodeQuality.Balanced, cancellationToken);
 
         /// <summary>
         /// 合成内核：在 <paramref name="sourceDirectory"/> 查找素材，把结果写到
@@ -230,7 +230,7 @@ namespace RePKG.Shared.Export
             string sourceDirectory,
             string outputDirectory,
             string outputFileName,
-            Mp4EncodeQuality quality = Mp4EncodeQuality.Medium,
+            Mp4EncodeQuality quality = Mp4EncodeQuality.Balanced,
             CancellationToken cancellationToken = default)
         {
             if (sourceDirectory == null) throw new ArgumentNullException(nameof(sourceDirectory));

@@ -10,6 +10,9 @@ namespace RePKG.Gui.Views
     public partial class ConvertModeView : UserControl
     {
         private Point _dragStart;
+        private double _issuesDragStartHeight;
+        private double _issuesDragStartY;
+        private bool _draggingIssues;
         private PointerPressedEventArgs? _dragPress;
         private ConvertItemViewModel? _dragItem;
 
@@ -100,6 +103,64 @@ namespace RePKG.Gui.Views
                 source = source.GetVisualParent();
 
             return source as ListBoxItem;
+        }
+
+        // 错误区上沿拖拽：向下拖把日志区拉高，向上拖压到最小 80。
+        // 必须把指针捕获到分隔条上，否则鼠标拖快了离开 8px 的条就收不到 Moved，界面像卡死。
+        private void OnIssuesSplitterPressed(object? sender, PointerPressedEventArgs e)
+        {
+            if (sender is not InputElement handle)
+                return;
+
+            if (!e.GetCurrentPoint(this).Properties.IsLeftButtonPressed)
+                return;
+
+            _draggingIssues = true;
+            _issuesDragStartY = e.GetPosition(this).Y;
+            _issuesDragStartHeight = IssuesHost.Bounds.Height;
+            e.Pointer.Capture(handle);
+            e.Handled = true;
+        }
+
+        private void OnIssuesSplitterMoved(object? sender, PointerEventArgs e)
+        {
+            if (!_draggingIssues)
+                return;
+
+            var delta = e.GetPosition(this).Y - _issuesDragStartY;
+            var maxHeight = Math.Max(80, Bounds.Height - 160);
+
+            IssuesHost.Height = Math.Clamp(_issuesDragStartHeight - delta, 80, maxHeight);
+            e.Handled = true;
+        }
+
+        private void OnIssuesSplitterReleased(object? sender, PointerReleasedEventArgs e)
+        {
+            EndIssuesDrag(e.Pointer);
+            e.Handled = true;
+        }
+
+        private void OnIssuesSplitterCaptureLost(object? sender, PointerCaptureLostEventArgs e)
+        {
+            _draggingIssues = false;
+        }
+
+        // 窗口被拉小时，用户先前拖大的错误区不能把上面的列表挤没。
+        private void OnViewSizeChanged(object? sender, SizeChangedEventArgs e)
+        {
+            if (IssuesHost == null)
+                return;
+
+            var maxHeight = Math.Max(80, Bounds.Height - 160);
+
+            if (IssuesHost.Height > maxHeight)
+                IssuesHost.Height = maxHeight;
+        }
+
+        private void EndIssuesDrag(IPointer? pointer)
+        {
+            _draggingIssues = false;
+            pointer?.Capture(null);
         }
 
         private void ResetDrag()

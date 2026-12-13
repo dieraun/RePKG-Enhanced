@@ -37,8 +37,8 @@
       <TabItem Header="{DynamicResource gui.tab.convert}">
         <views:ConvertModeView DataContext="{CompiledBinding ConvertMode}" Margin="0,6,0,0" />
       </TabItem>
-      <TabItem Header="{DynamicResource gui.tab.about}">
-        <views:AboutView DataContext="{CompiledBinding About}" Margin="0,6,0,0" />
+      <TabItem Header="{DynamicResource gui.tab.envcheck}">
+        <views:EnvironmentCheckView DataContext="{CompiledBinding Environment}" Margin="0,6,0,0" />
       </TabItem>
     </TabControl>
   </Grid>

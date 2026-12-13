@@ -281,3 +281,16 @@
 - **影响**：`docs/05-gui.md` 的版本号与实际一致为 6；`settings.json` 手改删掉新键、或 version 为 2/3/5 的旧文件，加载都不抛异常、值回默认，保存后统一写成 6。
 - **状态**：已定（v4.1.0 / T8，对应 P1-4）。
 
+## ADR-039 质量档 3 → 9 视为设置语义变化，升到 v7 并重映射旧下标
+
+- **决策**：`Mp4EncodeQuality` 从 `High=0 / Medium=1 / Low=2` 改为 `Lowest=0 … Balanced=4 … Maximum=8`。同一数值的含义变了（旧的 `0`「高」在新表里是「最低」），按 ADR-038 属于必须迁移的语义变化，`SettingsStore.CurrentVersion` 升到 7；`Migrate` 的 `case 6` 调 `RemapLegacyQuality`（0 高→6 高、1 中→4 均衡、2 低→2 低）。`version` 已是 7 的文件不再重映射，避免打开两次被降两档。
+- **理由**：不升版本就会让老用户静默从「高」掉到「最低」，画质断崖且难排查；只升版本不重映射同样错。新增的 `conversionFrameFitMode` 缺键走默认 `pad`，由 `NormalizeFrameFitMode` 归一，不需要额外迁移。
+- **影响**：`docs/05-gui.md` 的设置版本记为 7；`settings.json` 手写的非法 `conversionFrameFitMode` 一律回落 `pad`；CLI 没有质量入口，不受影响。
+- **状态**：已定（v4.1.0 / 第五轮）。
+
+## ADR-040 设置文件带注释（JSONC），导出失败不再自动落盘 .log
+
+- **决策**：`SettingsStore.Save` 手写输出带 `//` 注释的 JSONC——每个键上一行中文说明（语言/档位/范围/自动维护项分开写），字符串自己转义，数组自己拼；`Load` 用 `JsonDocumentOptions { CommentHandling = Skip, AllowTrailingCommas = true }` 与同一套 `JsonNode.Parse` 选项，`Migrate` 仍按 `JsonObject` 就地改写。关于页新增「配置文件」卡片，显示真实路径并用系统默认程序打开（文件不存在就先写一份）。同时**删除解包失败时自动写 `<exe>/errors/*.log` 的行为**：失败条目、原因与「→ 人话」解释全部留在 GUI 错误区，可复制、可导出 LOG/Markdown；`ErrorReportWriter` 只保留给崩溃钩子（启动期未捕获异常）与 CLI。
+- **理由**：用户要能自己改配置，注释比另写说明文档更不容易走丢；设置文件只有本程序读写，JSONC 的兼容成本为零。导出失败的 .log 与 GUI 错误区重复，且会让 exe 目录长出 `errors/` 噪音。
+- **影响**：任何解析 `settings.json` 的代码必须跳过注释（目前只有 `SettingsStore`，CLI 也走它）；`gui.errorReport.path` 文案下线；崩溃日志仍会出现在 `<exe>/errors/`，只是不再由普通导出失败触发。
+- **状态**：已定（v4.1.0 / 第五轮）。

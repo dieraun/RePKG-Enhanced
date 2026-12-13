@@ -841,7 +841,7 @@ namespace RePKG.Tests.Gui
             var output = Path.Combine(_root, "video-out");
 
             var result = ConversionEngine.ImagesToMp4(new[] { frame }, Array.Empty<string>(), output,
-                30, Mp4EncodeQuality.Medium, 1000, 1);
+                30, Mp4EncodeQuality.Balanced, 1000, 1);
             Assert.True(result.Success, result.Detail);
             var video = result.OutputPath!;
 

@@ -103,7 +103,8 @@ namespace RePKG.Shared.Conversion
         public static ConversionOutcome ImagesToJpeg(
             IReadOnlyList<string> imagePaths,
             string outputDirectory,
-            CancellationToken cancellationToken = default)
+            CancellationToken cancellationToken = default,
+            FrameFitMode fitMode = FrameFitMode.Pad)
         {
             if (imagePaths == null) throw new ArgumentNullException(nameof(imagePaths));
             if (string.IsNullOrWhiteSpace(outputDirectory))
@@ -113,7 +114,7 @@ namespace RePKG.Shared.Conversion
             {
                 cancellationToken.ThrowIfCancellationRequested();
 
-                if (!TryReadImageBatch(imagePaths, out var batch, out var errors))
+                if (!TryReadImageBatch(imagePaths, fitMode, out var batch, out var errors))
                     return ConversionOutcome.Fail(errors.ToArray());
 
                 var batchDirectory = PackageOutputPlanner.ResolveBatchDirectory(
@@ -132,7 +133,7 @@ namespace RePKG.Shared.Conversion
 
                     var target = Path.Combine(batchDirectory, (i + 1).ToString("D4") + ".jpg");
                     var overwritten = File.Exists(target);
-                    var frame = ImageFrameCodec.Decode(batch.Paths[i]);
+                    var frame = LoadFrame(batch.Paths[i], batch, fitMode);
 
                     // 统一走 AtomicFileWriter：先写临时文件再原子替换，掉电不会留下半截 JPG。
                     using (var writer = AtomicFileWriter.Create(target))
@@ -168,7 +169,8 @@ namespace RePKG.Shared.Conversion
             IReadOnlyList<string> imagePaths,
             string outputDirectory,
             int delayMilliseconds,
-            CancellationToken cancellationToken = default)
+            CancellationToken cancellationToken = default,
+            FrameFitMode fitMode = FrameFitMode.Pad)
         {
             if (imagePaths == null) throw new ArgumentNullException(nameof(imagePaths));
             if (string.IsNullOrWhiteSpace(outputDirectory))
@@ -181,7 +183,7 @@ namespace RePKG.Shared.Conversion
             {
                 cancellationToken.ThrowIfCancellationRequested();
 
-                if (!TryReadImageBatch(imagePaths, out var batch, out var errors))
+                if (!TryReadImageBatch(imagePaths, fitMode, out var batch, out var errors))
                     return ConversionOutcome.Fail(errors.ToArray());
 
                 var batchDirectory = PackageOutputPlanner.ResolveBatchDirectory(
@@ -203,7 +205,7 @@ namespace RePKG.Shared.Conversion
                         foreach (var path in batch.Paths)
                         {
                             cancellationToken.ThrowIfCancellationRequested();
-                            var frame = ImageFrameCodec.Decode(path);
+                            var frame = LoadFrame(path, batch!, fitMode);
                             writer.WriteFrame(frame.Rgba);
                         }
                     }
@@ -238,7 +240,8 @@ namespace RePKG.Shared.Conversion
             int loops = 1,
             string? preferredEncoder = null,
             bool compatibilityMode = false,
-            CancellationToken cancellationToken = default)
+            CancellationToken cancellationToken = default,
+            FrameFitMode fitMode = FrameFitMode.Pad)
         {
             if (imagePaths == null) throw new ArgumentNullException(nameof(imagePaths));
             if (audioPaths == null) throw new ArgumentNullException(nameof(audioPaths));
@@ -256,7 +259,7 @@ namespace RePKG.Shared.Conversion
             {
                 cancellationToken.ThrowIfCancellationRequested();
 
-                if (!TryReadImageBatch(imagePaths, out var batch, out var errors))
+                if (!TryReadImageBatch(imagePaths, fitMode, out var batch, out var errors))
                     return ConversionOutcome.Fail(errors.ToArray());
 
                 if (!TryReadAudioBatch(audioPaths, out var audio, out var audioErrors))
@@ -277,7 +280,7 @@ namespace RePKG.Shared.Conversion
 
                 if (audio.Count == 0)
                 {
-                    EncodeImagesToMp4(batch!, target, framesPerSecond, quality, holdMilliseconds, loops, preferredEncoder, compatibilityMode, cancellationToken);
+                    EncodeImagesToMp4(batch!, target, framesPerSecond, quality, holdMilliseconds, loops, preferredEncoder, compatibilityMode, fitMode, cancellationToken);
                 }
                 else
                 {
@@ -287,7 +290,7 @@ namespace RePKG.Shared.Conversion
 
                     try
                     {
-                        EncodeImagesToMp4(batch!, tempVideo, framesPerSecond, quality, holdMilliseconds, loops, preferredEncoder, compatibilityMode, cancellationToken);
+                        EncodeImagesToMp4(batch!, tempVideo, framesPerSecond, quality, holdMilliseconds, loops, preferredEncoder, compatibilityMode, fitMode, cancellationToken);
                         var composed = Mp4Composer.Compose(
                             new Mp4ComposeRequest(tempVideo, audio, target, quality, AllowNoAudio: false, CompatibilityMode: compatibilityMode),
                             cancellationToken);
@@ -487,6 +490,7 @@ namespace RePKG.Shared.Conversion
             int loops,
             string? preferredEncoder,
             bool compatibilityMode,
+            FrameFitMode fitMode,
             CancellationToken cancellationToken)
         {
             using var encoder = new Mp4Encoder(
@@ -509,7 +513,7 @@ namespace RePKG.Shared.Conversion
                 foreach (var path in batch.Paths)
                 {
                     cancellationToken.ThrowIfCancellationRequested();
-                    var frame = ImageFrameCodec.Decode(path);
+                    var frame = LoadFrame(path, batch, fitMode);
                     CopyRgbaToBgra(frame.Rgba, bgraBuffer);
                     encoder.EncodeBgra(bgraBuffer, frame.Width, frame.Height, frame.Width * 4, cancellationToken);
                 }
@@ -571,8 +575,21 @@ namespace RePKG.Shared.Conversion
             public List<ConversionMessage> Notes { get; } = new();
         }
 
+        /// <summary>按批次画布策略取一帧；尺寸一致时零拷贝直接返回解码结果。</summary>
+        private static ImageFrame LoadFrame(string path, ImageBatch batch, FrameFitMode fitMode)
+        {
+            var frame = ImageFrameCodec.Decode(path);
+
+            if (frame.Width == batch.Width && frame.Height == batch.Height)
+                return frame;
+
+            // Reject 在 TryReadImageBatch 里就已经拦下，这里只可能是 Pad / Crop。
+            return ImageFrameCodec.Fit(frame, batch.Width, batch.Height, fitMode == FrameFitMode.Crop);
+        }
+
         private static bool TryReadImageBatch(
             IReadOnlyList<string> imagePaths,
+            FrameFitMode fitMode,
             out ImageBatch? batch,
             out List<ConversionMessage> errors)
         {
@@ -619,6 +636,7 @@ namespace RePKG.Shared.Conversion
 
             var first = infos[0];
             var firstPath = imagePaths[0];
+            var mismatched = 0;
 
             for (var i = 1; i < infos.Count; i++)
             {
@@ -627,18 +645,37 @@ namespace RePKG.Shared.Conversion
                 if (info.Width == first.Width && info.Height == first.Height)
                     continue;
 
-                errors.Add(new ConversionMessage(
-                    "gui.convert.error.sizeMismatch",
-                    imagePaths[i],
-                    info.Width + "×" + info.Height,
-                    firstPath,
-                    first.Width + "×" + first.Height));
+                mismatched++;
+
+                // Reject 保留旧口径：逐条列出不一致的帧，用户自己决定怎么预处理。
+                if (fitMode == FrameFitMode.Reject)
+                {
+                    errors.Add(new ConversionMessage(
+                        "gui.convert.error.sizeMismatch",
+                        imagePaths[i],
+                        info.Width + "×" + info.Height,
+                        firstPath,
+                        first.Width + "×" + first.Height));
+                }
             }
 
             if (errors.Count > 0)
                 return false;
 
             batch = new ImageBatch(imagePaths, first.Width, first.Height);
+
+            if (mismatched > 0)
+            {
+                // 只记一条汇总，避免几十张图把结果区刷满。
+                batch.Notes.Add(new ConversionMessage(
+                    fitMode == FrameFitMode.Crop
+                        ? "gui.convert.note.sizeCropped"
+                        : "gui.convert.note.sizePadded",
+                    mismatched.ToString(),
+                    imagePaths[0],
+                    first.Width + "×" + first.Height));
+            }
+
             return true;
         }
 

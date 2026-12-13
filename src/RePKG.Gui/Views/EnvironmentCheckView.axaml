@@ -1,0 +1,67 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:RePKG.Gui.ViewModels"
+             x:Class="RePKG.Gui.Views.EnvironmentCheckView"
+             x:DataType="vm:EnvironmentCheckViewModel"
+             x:CompileBindings="True">
+
+  <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+    <StackPanel Spacing="10" Margin="16" MaxWidth="980" HorizontalAlignment="Left">
+
+      <StackPanel Spacing="4">
+        <TextBlock Text="{CompiledBinding Title}" FontSize="20" FontWeight="Bold" />
+        <TextBlock Text="{CompiledBinding Hint}" TextWrapping="Wrap" Opacity="0.75" />
+      </StackPanel>
+
+      <Border Classes="card">
+        <StackPanel Spacing="6">
+          <!-- 表头 -->
+          <Grid ColumnDefinitions="2*,100,3*" ColumnSpacing="12">
+            <TextBlock Text="{CompiledBinding ColumnName}" FontWeight="SemiBold" Opacity="0.7" />
+            <TextBlock Grid.Column="1" Text="{CompiledBinding ColumnStatus}" FontWeight="SemiBold" Opacity="0.7" />
+            <TextBlock Grid.Column="2" Text="{CompiledBinding ColumnRepository}" FontWeight="SemiBold" Opacity="0.7" />
+          </Grid>
+
+          <Separator />
+
+          <ItemsControl ItemsSource="{CompiledBinding Rows}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="vm:EnvironmentRowViewModel">
+                <Grid ColumnDefinitions="2*,100,3*" ColumnSpacing="12" Margin="0,4">
+                  <TextBlock Text="{CompiledBinding Name}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
+                             ToolTip.Tip="{CompiledBinding Detail}" />
+
+                  <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center"
+                              ToolTip.Tip="{CompiledBinding Detail}">
+                    <TextBlock Text="{CompiledBinding StatusGlyph}" FontWeight="Bold" />
+                    <TextBlock Text="{CompiledBinding StatusText}" Opacity="0.8" FontSize="12" VerticalAlignment="Center" />
+                  </StackPanel>
+
+                  <!-- 官方仓库地址：点了用默认浏览器打开 -->
+                  <Button Grid.Column="2"
+                          Command="{CompiledBinding OpenCommand}"
+                          HorizontalAlignment="Left"
+                          Background="Transparent"
+                          BorderThickness="0"
+                          Padding="0"
+                          MinHeight="0"
+                          Cursor="Hand"
+                          ToolTip.Tip="{CompiledBinding Url}">
+                    <TextBlock Text="{CompiledBinding Url}" FontSize="12" TextDecorations="Underline"
+                               Foreground="{DynamicResource SystemAccentColor}" TextTrimming="CharacterEllipsis" />
+                  </Button>
+                </Grid>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+
+          <Button Content="{CompiledBinding RefreshText}" Command="{CompiledBinding RefreshCommand}"
+                  IsEnabled="{CompiledBinding !IsRefreshing}"
+                  HorizontalAlignment="Left" Margin="0,6,0,0" />
+        </StackPanel>
+      </Border>
+
+      <TextBlock Text="{CompiledBinding Footer}" TextWrapping="Wrap" Opacity="0.6" FontSize="12" />
+    </StackPanel>
+  </ScrollViewer>
+</UserControl>

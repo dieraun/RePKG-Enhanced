@@ -21,7 +21,7 @@ namespace RePKG.Tests.Muxing
             var output = Path.Combine(temp.Path, "encoded.mp4");
             var frame = CreateFrame(64, 64);
 
-            using (var encoder = new Mp4Encoder(output, 64, 64, 10, Mp4EncodeQuality.Medium, "mpeg4"))
+            using (var encoder = new Mp4Encoder(output, 64, 64, 10, Mp4EncodeQuality.Balanced, "mpeg4"))
             {
                 for (var i = 0; i < 3; i++)
                     encoder.EncodeBgra(frame, 64, 64, 64 * 4);
@@ -81,7 +81,7 @@ namespace RePKG.Tests.Muxing
             var target = Path.Combine(temp.Path, "target.mp4");
             var frame = CreateFrame(48, 48);
 
-            using (var encoder = new Mp4Encoder(source, 48, 48, 10, Mp4EncodeQuality.Medium, "mpeg4"))
+            using (var encoder = new Mp4Encoder(source, 48, 48, 10, Mp4EncodeQuality.Balanced, "mpeg4"))
             {
                 for (var i = 0; i < 2; i++)
                     encoder.EncodeBgra(frame, 48, 48, 48 * 4);
