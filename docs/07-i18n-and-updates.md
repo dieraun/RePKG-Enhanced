@@ -39,13 +39,13 @@
 
 | 需求 | 实现 |
 |---|---|
-| 构建版本 / 完整版本号 | `AppInfo.Version` / `AppInfo.InformationalVersion`（阶段 7 当时 `Directory.Build.props` 的 `Version=2.0.0`；当前版本为 `4.1.0`） |
+| 构建版本 / 完整版本号 | `AppInfo.Version` / `AppInfo.InformationalVersion`（阶段 7 当时 `Directory.Build.props` 的 `Version=2.0.0`；当前版本为 `4.1.1`） |
 | 作者 / 仓库 / 许可 | `AppInfo.Author = "dieraun"`、`RepositoryUrl`、`LicenseName = "MIT"` |
 | 运行环境 | `AppInfo.RuntimeDescription`（`.NET 10.0.12 · win-x64`） |
 | 检查更新 | `UpdateChecker.CheckAsync` → `GET https://api.github.com/repos/dieraun/RePKG-Enhanced/releases/latest` |
 | 版本比较 | `SemanticVersion.IsNewer`（逐段数字比较，忽略 `-beta` 之类的后缀） |
 | 联网边界 | 首次启动自动检查一次（可在关于页关闭，成功/失败都写 `autoCheckUpdateDone`）；之后只有点「检查更新」或 `repkg --check-update` 才发请求；加载与导出全程不联网 |
-| 自动检查设置 | `settings.json` 的 `autoCheckUpdate`（默认 `true`）与 `autoCheckUpdateDone`（内部标记，默认 `false`），版本升到 6 |
+| 自动检查设置 | `settings.json` 的 `autoCheckUpdate`（默认 `true`）与 `autoCheckUpdateDone`（内部标记，默认 `false`），版本升到 7 |
 
 `UpdateChecker` 支持注入 `HttpMessageHandler`（`UpdateChecker.CreateForTesting`），
 所以更新检查的测试完全离线：正常应答、403、断网、坏 JSON 都有覆盖。

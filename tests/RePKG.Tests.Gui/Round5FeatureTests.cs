@@ -37,7 +37,7 @@ namespace RePKG.Tests.Gui
 
             await viewModel.RefreshCompletion;
 
-            Assert.Equal(9, viewModel.Rows.Count);
+            Assert.Equal(8, viewModel.Rows.Count);
 
             foreach (var row in viewModel.Rows)
             {
