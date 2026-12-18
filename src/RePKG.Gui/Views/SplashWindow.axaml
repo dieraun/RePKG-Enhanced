@@ -10,8 +10,7 @@
         Topmost="True"
         WindowDecorations="None"
         WindowStartupLocation="CenterScreen"
-        Background="#000000"
-        Opacity="0">
+        Background="#000000">
   <!-- 启动封面：一张 Rider 风格底图 + 产品名 / 版本 / 版权 / 仓库，没有进度条。 -->
   <Grid>
     <Image Source="avares://RePKG-Enhanced/Assets/Images/splash-rider.jpg"

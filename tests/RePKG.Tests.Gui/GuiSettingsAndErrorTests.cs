@@ -302,8 +302,10 @@ namespace RePKG.Tests.Gui
         public void Splash_RendersAsPlainImage()
         {
             var window = new SplashWindow(CreateLocalizer());
-            window.Opacity = 1;
+            // 不再由测试强行改 Opacity：启动封面的默认状态就必须是可显示的。
+            Assert.Equal(1d, window.Opacity);
             window.Show();
+            Assert.Equal(1d, window.Opacity);
 
             var frame = window.CaptureRenderedFrame();
             Assert.NotNull(frame);

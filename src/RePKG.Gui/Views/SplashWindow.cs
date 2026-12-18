@@ -3,8 +3,6 @@
 // 主窗口准备好后由 App 调用 Close 关闭。所有文案都走本地化，中英同步。
 
 using System;
-using Avalonia;
-using Avalonia.Animation;
 using Avalonia.Controls;
 using RePKG.Shared;
 using RePKG.Shared.Localization;
@@ -32,17 +30,9 @@ namespace RePKG.Gui.Views
             copyright.Text = localizer.Format("splash.copyright", DateTime.Now.Year);
             repository.Text = AppInfo.RepositoryUrl;
 
-            // 淡入：老机器（无独显）也能接受，180ms 不占 CPU。
-            Transitions = new Transitions
-            {
-                new DoubleTransition
-                {
-                    Property = OpacityProperty,
-                    Duration = TimeSpan.FromMilliseconds(180)
-                }
-            };
-
-            Opened += (_, _) => Opacity = 1;
+            // 启动封面必须从第一帧就是完全不透明的：不依赖 Opened 回调，也不对整窗 Opacity 做淡入。
+            // 之前 Opacity="0" + Opened 里改不透明度，在真实 Windows 桌面上窗口虽然已显示却整窗透明，用户只看到一片黑。
+            Opacity = 1;
         }
     }
 }
