@@ -11,8 +11,9 @@
         WindowDecorations="None"
         WindowStartupLocation="CenterScreen"
         Background="#000000">
-  <!-- 启动封面：一张 Rider 风格底图 + 产品名 / 版本 / 版权 / 仓库，没有进度条。 -->
-  <Grid>
+  <!-- 启动封面：一张 Rider 风格底图 + 产品名 / 版本 / 版权 / 仓库，没有进度条。
+       整窗始终不透明；淡入淡出只作用于下面这层内容，背景保持纯黑，避免原生窗口透明导致整窗不可见。 -->
+  <Grid x:Name="ContentRoot">
     <Image Source="avares://RePKG-Enhanced/Assets/Images/splash-rider.jpg"
            Stretch="UniformToFill"
            HorizontalAlignment="Center"

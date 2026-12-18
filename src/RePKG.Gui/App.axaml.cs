@@ -28,7 +28,7 @@ namespace RePKG.Gui
 
         public override void Initialize() => AvaloniaXamlLoader.Load(this);
 
-        public override void OnFrameworkInitializationCompleted()
+        public override async void OnFrameworkInitializationCompleted()
         {
             if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
             {
@@ -59,62 +59,60 @@ namespace RePKG.Gui
                 // 换语言时只刷新资源字典；视图模型自己订阅同一个事件刷新状态文案
                 localizer.LanguageChanged += (_, _) => LocalizationResources.Apply(this, localizer);
 
-                // 第六轮：先亮启动封面，再装配主窗口。主窗口以透明、不进任务栏的方式先创建，
-                // 等启动封面停留够最短时长后一起切换，避免「封面一闪而过」或白屏。
+                // 启动时序（避免冷启动丢封面的竞态）：
+                // 1. 先把启动封面设为临时的 desktop.MainWindow 并显示；它是纯黑底、原生窗口完全不透明。
+                // 2. await 淡入：交还 UI 线程，让系统先真正绘制封面，而不是在 UI 线程上同步堆主窗把它挡住。
+                // 3. 淡入完成后才构建真正的主窗口；构建期间封面保持完整可见，构建慢就自然多停留一会。
+                // 4. 完整显示至少 MinimumOpaqueHold 后淡出内容到纯黑底，再把 MainWindow 换成主窗并显示，
+                //    最后才关闭封面。先关临时主窗会被 lifetime 的关闭策略当成退出应用。
+                // 该临时 MainWindow 互换做法参考公开免费的 kivarsen/AvaloniaSplashScreenDemo；
+                // 淡入淡出使用 Avalonia 官方 Animation.RunAsync，仅作用于封面内部内容层，动画结束可 await。
                 var splash = new SplashWindow(localizer);
+                desktop.MainWindow = splash;
                 splash.Show();
 
-                MainWindow window;
+                MainWindow? window = null;
 
                 try
                 {
-                    window = new MainWindow { Opacity = 0, ShowInTaskbar = false };
-                }
-                catch
-                {
+                    await splash.PlayIntroAsync().ConfigureAwait(true);
+
+                    var holdClock = System.Diagnostics.Stopwatch.StartNew();
+                    var mainWindow = new MainWindow();
+                    window = mainWindow;
+
+                    var dialogs = new StorageDialogService(mainWindow, localizer, settings);
+                    var mainViewModel = new MainWindowViewModel(dialogs, localizer, settings);
+
+                    mainWindow.DataContext = mainViewModel;
+                    HookGlobalExceptions(mainWindow, localizer);
+
+                    var holdRemaining = SplashWindow.MinimumOpaqueHold - holdClock.Elapsed;
+
+                    if (holdRemaining > TimeSpan.Zero)
+                        await Task.Delay(holdRemaining).ConfigureAwait(true);
+
+                    await splash.PlayOutroAsync().ConfigureAwait(true);
+
+                    // 此刻封面内容已完全淡出，窗口只剩不透明纯黑底；同一轮 UI 调度内完成主窗显示与封面关闭。
+                    desktop.MainWindow = mainWindow;
+                    mainWindow.Show();
                     splash.Close();
-                    throw;
-                }
+                    mainWindow.Activate();
 
-                var dialogs = new StorageDialogService(window, localizer, settings);
-                var viewModel = new MainWindowViewModel(dialogs, localizer, settings);
-
-                window.DataContext = viewModel;
-                HookGlobalExceptions(window, localizer);
-
-                const int splashMinimumMilliseconds = 800;
-                var startupClock = System.Diagnostics.Stopwatch.StartNew();
-
-                window.Opened += async (_, _) =>
-                {
-                    try
-                    {
-                        var remaining = splashMinimumMilliseconds - (int)startupClock.ElapsedMilliseconds;
-
-                        if (remaining > 0)
-                            await Task.Delay(remaining);
-
-                        window.Opacity = 1;
-                        window.ShowInTaskbar = true;
-                        window.Activate();
-                    }
-                    finally
-                    {
-                        splash.Close();
-                    }
-
-                    viewModel.Initialize();
+                    desktop.ShutdownRequested += (_, _) => mainViewModel.Dispose();
+                    mainViewModel.Initialize();
 
                     // 启动自检（7.1-5）：原生库未加载或缺 MPEG-4/AAC 编码器时先给一次可见提示。
                     // 置灰由视图模型的能力模型负责；这里只提示一次，失败也不能影响主流程。
                     try
                     {
-                        var notice = viewModel.BuildStartupNotice();
+                        var notice = mainViewModel.BuildStartupNotice();
 
                         if (!string.IsNullOrEmpty(notice))
                         {
                             await NoticeWindow.ShowAsync(
-                                window,
+                                mainWindow,
                                 localizer.Get("gui.startupCheck.title"),
                                 notice,
                                 localizer.Get("gui.notice.ok"));
@@ -124,10 +122,15 @@ namespace RePKG.Gui
                     {
                         // 提示失败不影响主流程；全局异常钩子由 T7 补。
                     }
-                };
+                }
+                catch (Exception)
+                {
+                    if (window != null && window.IsVisible)
+                        window.Close();
 
-                desktop.MainWindow = window;
-                desktop.ShutdownRequested += (_, _) => viewModel.Dispose();
+                    splash.Close();
+                    throw;
+                }
             }
 
             base.OnFrameworkInitializationCompleted();

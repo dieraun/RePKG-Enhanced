@@ -321,6 +321,45 @@ namespace RePKG.Tests.Gui
         }
 
         [AvaloniaFact]
+        public async Task Splash_FadesInnerContentBothWaysWhileNativeWindowStaysOpaque()
+        {
+            var window = new SplashWindow(CreateLocalizer());
+            Assert.Equal(1d, window.Opacity);
+            Assert.Equal(1d, window.ContentOpacity);
+
+            window.Show();
+
+            // 原生整窗全程不透明；淡入只从内部内容层 0 开始，完成后回到 1。
+            var intro = window.PlayIntroAsync();
+            Assert.Equal(1d, window.Opacity);
+            Assert.Equal(0d, window.ContentOpacity);
+            await Task.Delay(SplashWindow.FadeInWarmup + TimeSpan.FromMilliseconds(90));
+            Assert.InRange(window.ContentOpacity, 0.001, 0.999);
+            Assert.Equal(1d, window.Opacity);
+            await intro;
+            Assert.Equal(1d, window.Opacity);
+            Assert.Equal(1d, window.ContentOpacity);
+
+            // 淡出同样只动内容层，中间必须经过半透明过渡而不能瞬间切黑；完成后窗口本身仍不透明。
+            var outro = window.PlayOutroAsync();
+            Assert.Equal(1d, window.Opacity);
+            Assert.Equal(1d, window.ContentOpacity);
+            await Task.Delay(90);
+            Assert.InRange(window.ContentOpacity, 0.001, 0.999);
+            Assert.Equal(1d, window.Opacity);
+            await outro;
+            Assert.Equal(1d, window.Opacity);
+            Assert.Equal(0d, window.ContentOpacity);
+
+            // 两段淡变必须有可感知的持续时间，且完整显示的保持时间足够看清画面。
+            Assert.InRange(SplashWindow.IntroDuration.TotalMilliseconds, 220, 360);
+            Assert.InRange(SplashWindow.OutroDuration.TotalMilliseconds, 200, 320);
+            Assert.InRange(SplashWindow.MinimumOpaqueHold.TotalMilliseconds, 450, 650);
+
+            window.Close();
+        }
+
+        [AvaloniaFact]
         public void Splash_IsPlainImageWithoutProgressBar()
         {
             var splash = new SplashWindow(CreateLocalizer());
