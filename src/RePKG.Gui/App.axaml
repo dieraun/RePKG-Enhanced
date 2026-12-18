@@ -3,212 +3,222 @@
              x:Class="RePKG.Gui.App"
              RequestedThemeVariant="Default">
   <!--
-    RePKG-Enhanced · EMBER ATELIER / 暗房纸本
-    双主题设计令牌：深色是“冷墨蓝黑底 + 杏橙余烬”，浅色是“暖象牙纸 + 赭红朱砂”。
+    RePKG-Enhanced · TIDAL ATELIER · 冷潮工作台
+    双主题设计令牌：深色取自冷潮蓝黑与松石青，浅色取自雾白银底与深青绿；借鉴公开 Tailwind CSS 色阶的明度关系。
     零新增依赖、零模糊、零重阴影；颜色/状态/形状集中在此，页面只引用 Wb* 资源。
   -->
   <Application.Resources>
     <ResourceDictionary>
       <ResourceDictionary.ThemeDictionaries>
         <ResourceDictionary x:Key="Default">
-          <SolidColorBrush x:Key="WbBgAppBrush" Color="#0B1016" />
-          <SolidColorBrush x:Key="WbBgSurfaceBrush" Color="#121923" />
-          <SolidColorBrush x:Key="WbBgSurfaceAltBrush" Color="#19222E" />
-          <SolidColorBrush x:Key="WbBgHoverBrush" Color="#202C3A" />
-          <SolidColorBrush x:Key="WbBgSelectedBrush" Color="#28384A" />
-          <SolidColorBrush x:Key="WbBorderSubtleBrush" Color="#223040" />
-          <SolidColorBrush x:Key="WbBorderStrongBrush" Color="#33475B" />
-          <SolidColorBrush x:Key="WbTextPrimaryBrush" Color="#F1F5F7" />
-          <SolidColorBrush x:Key="WbTextSecondaryBrush" Color="#B8C5CF" />
-          <SolidColorBrush x:Key="WbTextMutedBrush" Color="#7E90A0" />
-          <SolidColorBrush x:Key="WbAccentBrush" Color="#FF8A65" />
-          <SolidColorBrush x:Key="WbAccentHoverBrush" Color="#FFA487" />
-          <SolidColorBrush x:Key="WbAccentPressedBrush" Color="#E97250" />
-          <SolidColorBrush x:Key="WbOnAccentBrush" Color="#24130E" />
-          <SolidColorBrush x:Key="WbAccentSoftBrush" Color="#3A2520" />
-          <SolidColorBrush x:Key="WbLinkBrush" Color="#6FD6E3" />
-          <SolidColorBrush x:Key="WbSuccessBrush" Color="#5ED6A3" />
-          <SolidColorBrush x:Key="WbWarningBrush" Color="#F2BD62" />
-          <SolidColorBrush x:Key="WbDangerBrush" Color="#FF6B7A" />
-          <SolidColorBrush x:Key="WbDangerSoftBrush" Color="#3B2228" />
-          <SolidColorBrush x:Key="WbCanvasBrush" Color="#070B10" />
-          <SolidColorBrush x:Key="WbCanvasBorderBrush" Color="#1D2B39" />
-          <SolidColorBrush x:Key="WbHeroInkBrush" Color="#FBF5EC" />
-          <SolidColorBrush x:Key="WbHeroMutedBrush" Color="#D9C9BC" />
+          <SolidColorBrush x:Key="WbBgAppBrush" Color="#0B1220" />
+          <LinearGradientBrush x:Key="WbBackdropBrush" StartPoint="0%,0%" EndPoint="100%,100%">
+            <GradientStop Offset="0" Color="#08101D" />
+            <GradientStop Offset="0.55" Color="#0D1728" />
+            <GradientStop Offset="1" Color="#0B1D2A" />
+          </LinearGradientBrush>
+          <SolidColorBrush x:Key="WbBgSurfaceBrush" Color="#111A2B" />
+          <SolidColorBrush x:Key="WbBgSurfaceAltBrush" Color="#17253A" />
+          <SolidColorBrush x:Key="WbBgHoverBrush" Color="#20344D" />
+          <SolidColorBrush x:Key="WbBgSelectedBrush" Color="#1D4050" />
+          <SolidColorBrush x:Key="WbBorderSubtleBrush" Color="#24364D" />
+          <SolidColorBrush x:Key="WbBorderStrongBrush" Color="#3B536E" />
+          <SolidColorBrush x:Key="WbTextPrimaryBrush" Color="#F1F5F9" />
+          <SolidColorBrush x:Key="WbTextSecondaryBrush" Color="#CBD5E1" />
+          <SolidColorBrush x:Key="WbTextMutedBrush" Color="#94A3B8" />
+          <SolidColorBrush x:Key="WbAccentBrush" Color="#2DD4BF" />
+          <SolidColorBrush x:Key="WbAccentHoverBrush" Color="#5EEAD4" />
+          <SolidColorBrush x:Key="WbAccentPressedBrush" Color="#14B8A6" />
+          <SolidColorBrush x:Key="WbOnAccentBrush" Color="#042F2E" />
+          <SolidColorBrush x:Key="WbAccentSoftBrush" Color="#123C3D" />
+          <SolidColorBrush x:Key="WbLinkBrush" Color="#38BDF8" />
+          <SolidColorBrush x:Key="WbSuccessBrush" Color="#4ADE80" />
+          <SolidColorBrush x:Key="WbWarningBrush" Color="#FBBF24" />
+          <SolidColorBrush x:Key="WbDangerBrush" Color="#FB7185" />
+          <SolidColorBrush x:Key="WbDangerSoftBrush" Color="#3A1D2A" />
+          <SolidColorBrush x:Key="WbCanvasBrush" Color="#070D1A" />
+          <SolidColorBrush x:Key="WbCanvasBorderBrush" Color="#1E3048" />
+          <SolidColorBrush x:Key="WbHeroInkBrush" Color="#F8FAFC" />
+          <SolidColorBrush x:Key="WbHeroMutedBrush" Color="#C7D2E0" />
 
           <!-- 覆盖 Fluent 基础语义键，让系统控件继承同一套色彩 -->
-          <SolidColorBrush x:Key="SystemControlBackgroundAltHighBrush" Color="#0B1016" />
-          <SolidColorBrush x:Key="SystemControlBackgroundAltMediumHighBrush" Color="#0B1016" />
-          <SolidColorBrush x:Key="SystemControlBackgroundAltMediumBrush" Color="#0B1016" />
-          <SolidColorBrush x:Key="SystemControlBackgroundChromeMediumLowBrush" Color="#19222E" />
-          <SolidColorBrush x:Key="SystemControlBackgroundChromeMediumBrush" Color="#19222E" />
-          <SolidColorBrush x:Key="SystemControlBackgroundChromeLowBrush" Color="#0B1016" />
-          <SolidColorBrush x:Key="SystemControlBackgroundBaseLowBrush" Color="#121923" />
-          <SolidColorBrush x:Key="SystemControlBackgroundBaseMediumLowBrush" Color="#121923" />
-          <SolidColorBrush x:Key="SystemControlBackgroundBaseMediumBrush" Color="#19222E" />
-          <SolidColorBrush x:Key="SystemControlBackgroundBaseHighBrush" Color="#19222E" />
-          <SolidColorBrush x:Key="SystemControlBackgroundListLowBrush" Color="#121923" />
-          <SolidColorBrush x:Key="SystemControlBackgroundListMediumBrush" Color="#202C3A" />
-          <SolidColorBrush x:Key="SystemControlBackgroundListHighBrush" Color="#28384A" />
-          <SolidColorBrush x:Key="SystemControlForegroundBaseHighBrush" Color="#F1F5F7" />
-          <SolidColorBrush x:Key="SystemControlForegroundBaseMediumHighBrush" Color="#F1F5F7" />
-          <SolidColorBrush x:Key="SystemControlForegroundBaseMediumBrush" Color="#B8C5CF" />
-          <SolidColorBrush x:Key="SystemControlForegroundBaseMediumLowBrush" Color="#7E90A0" />
-          <SolidColorBrush x:Key="SystemControlForegroundBaseLowBrush" Color="#223040" />
-          <SolidColorBrush x:Key="SystemControlForegroundAltHighBrush" Color="#F1F5F7" />
-          <SolidColorBrush x:Key="SystemControlForegroundAltMediumHighBrush" Color="#F1F5F7" />
-          <SolidColorBrush x:Key="SystemControlForegroundChromeMediumBrush" Color="#B8C5CF" />
-          <SolidColorBrush x:Key="SystemControlForegroundAccentBrush" Color="#FF8A65" />
-          <SolidColorBrush x:Key="SystemControlForegroundChromeWhiteBrush" Color="#24130E" />
-          <SolidColorBrush x:Key="SystemControlHighlightAccentBrush" Color="#FF8A65" />
-          <SolidColorBrush x:Key="SystemControlHighlightAltAccentBrush" Color="#FF8A65" />
-          <SolidColorBrush x:Key="SystemControlHighlightAltBaseHighBrush" Color="#F1F5F7" />
-          <SolidColorBrush x:Key="SystemControlHighlightAltBaseMediumHighBrush" Color="#F1F5F7" />
-          <SolidColorBrush x:Key="SystemControlHighlightAltBaseMediumBrush" Color="#B8C5CF" />
-          <SolidColorBrush x:Key="SystemControlHighlightAltBaseLowBrush" Color="#33475B" />
-          <SolidColorBrush x:Key="SystemControlHighlightListAccentLowBrush" Color="#28384A" />
-          <SolidColorBrush x:Key="SystemControlHighlightListAccentMediumBrush" Color="#28384A" />
-          <SolidColorBrush x:Key="SystemControlHighlightListAccentHighBrush" Color="#28384A" />
-          <SolidColorBrush x:Key="SystemControlHighlightAltListAccentLowBrush" Color="#28384A" />
-          <SolidColorBrush x:Key="SystemControlHighlightAltListAccentMediumBrush" Color="#28384A" />
-          <SolidColorBrush x:Key="SystemControlHighlightAltListAccentHighBrush" Color="#28384A" />
-          <SolidColorBrush x:Key="SystemControlHighlightListLowBrush" Color="#202C3A" />
-          <SolidColorBrush x:Key="SystemControlHighlightListMediumBrush" Color="#202C3A" />
-          <SolidColorBrush x:Key="SystemControlHighlightListHighBrush" Color="#28384A" />
-          <SolidColorBrush x:Key="SystemControlHighlightAltListLowBrush" Color="#202C3A" />
-          <SolidColorBrush x:Key="SystemControlHighlightAltListMediumBrush" Color="#28384A" />
-          <SolidColorBrush x:Key="SystemControlHighlightAltListHighBrush" Color="#28384A" />
-          <SolidColorBrush x:Key="SystemControlHighlightChromeMediumLowBrush" Color="#202C3A" />
-          <SolidColorBrush x:Key="SystemControlHighlightChromeAltLowBrush" Color="#202C3A" />
-          <SolidColorBrush x:Key="SystemControlHighlightChromeWhiteBrush" Color="#202C3A" />
-          <SolidColorBrush x:Key="SystemControlHighlightAltChromeMediumLowBrush" Color="#202C3A" />
-          <SolidColorBrush x:Key="SystemControlHyperlinkTextBrush" Color="#6FD6E3" />
-          <SolidColorBrush x:Key="SystemControlPageTextBaseHighBrush" Color="#F1F5F7" />
-          <SolidColorBrush x:Key="SystemControlPageTextBaseMediumBrush" Color="#B8C5CF" />
-          <SolidColorBrush x:Key="SystemControlPageBackgroundBaseLowBrush" Color="#0B1016" />
-          <SolidColorBrush x:Key="SystemControlPageBackgroundChromeLowBrush" Color="#0B1016" />
-          <SolidColorBrush x:Key="SystemControlPageBackgroundAltHighBrush" Color="#0B1016" />
-          <SolidColorBrush x:Key="SystemControlPageBackgroundMediumAltMediumBrush" Color="#121923" />
-          <SolidColorBrush x:Key="SystemControlDisabledBaseMediumLowBrush" Color="#7E90A0" />
-          <SolidColorBrush x:Key="SystemControlDisabledBaseLowBrush" Color="#223040" />
-          <SolidColorBrush x:Key="SystemControlDisabledChromeDisabledLowBrush" Color="#33475B" />
-          <SolidColorBrush x:Key="SystemControlDisabledChromeDisabledHighBrush" Color="#33475B" />
-          <SolidColorBrush x:Key="SystemControlErrorTextForegroundBrush" Color="#FF6B7A" />
-          <SolidColorBrush x:Key="SystemControlFocusVisualPrimaryBrush" Color="#FF8A65" />
-          <SolidColorBrush x:Key="SystemControlFocusVisualSecondaryBrush" Color="#FF8A65" />
+          <SolidColorBrush x:Key="SystemControlBackgroundAltHighBrush" Color="#0B1220" />
+          <SolidColorBrush x:Key="SystemControlBackgroundAltMediumHighBrush" Color="#0B1220" />
+          <SolidColorBrush x:Key="SystemControlBackgroundAltMediumBrush" Color="#0B1220" />
+          <SolidColorBrush x:Key="SystemControlBackgroundChromeMediumLowBrush" Color="#17253A" />
+          <SolidColorBrush x:Key="SystemControlBackgroundChromeMediumBrush" Color="#17253A" />
+          <SolidColorBrush x:Key="SystemControlBackgroundChromeLowBrush" Color="#0B1220" />
+          <SolidColorBrush x:Key="SystemControlBackgroundBaseLowBrush" Color="#111A2B" />
+          <SolidColorBrush x:Key="SystemControlBackgroundBaseMediumLowBrush" Color="#111A2B" />
+          <SolidColorBrush x:Key="SystemControlBackgroundBaseMediumBrush" Color="#17253A" />
+          <SolidColorBrush x:Key="SystemControlBackgroundBaseHighBrush" Color="#17253A" />
+          <SolidColorBrush x:Key="SystemControlBackgroundListLowBrush" Color="#111A2B" />
+          <SolidColorBrush x:Key="SystemControlBackgroundListMediumBrush" Color="#20344D" />
+          <SolidColorBrush x:Key="SystemControlBackgroundListHighBrush" Color="#1D4050" />
+          <SolidColorBrush x:Key="SystemControlForegroundBaseHighBrush" Color="#F1F5F9" />
+          <SolidColorBrush x:Key="SystemControlForegroundBaseMediumHighBrush" Color="#F1F5F9" />
+          <SolidColorBrush x:Key="SystemControlForegroundBaseMediumBrush" Color="#CBD5E1" />
+          <SolidColorBrush x:Key="SystemControlForegroundBaseMediumLowBrush" Color="#94A3B8" />
+          <SolidColorBrush x:Key="SystemControlForegroundBaseLowBrush" Color="#24364D" />
+          <SolidColorBrush x:Key="SystemControlForegroundAltHighBrush" Color="#F1F5F9" />
+          <SolidColorBrush x:Key="SystemControlForegroundAltMediumHighBrush" Color="#F1F5F9" />
+          <SolidColorBrush x:Key="SystemControlForegroundChromeMediumBrush" Color="#CBD5E1" />
+          <SolidColorBrush x:Key="SystemControlForegroundAccentBrush" Color="#2DD4BF" />
+          <SolidColorBrush x:Key="SystemControlForegroundChromeWhiteBrush" Color="#042F2E" />
+          <SolidColorBrush x:Key="SystemControlHighlightAccentBrush" Color="#2DD4BF" />
+          <SolidColorBrush x:Key="SystemControlHighlightAltAccentBrush" Color="#2DD4BF" />
+          <SolidColorBrush x:Key="SystemControlHighlightAltBaseHighBrush" Color="#F1F5F9" />
+          <SolidColorBrush x:Key="SystemControlHighlightAltBaseMediumHighBrush" Color="#F1F5F9" />
+          <SolidColorBrush x:Key="SystemControlHighlightAltBaseMediumBrush" Color="#CBD5E1" />
+          <SolidColorBrush x:Key="SystemControlHighlightAltBaseLowBrush" Color="#3B536E" />
+          <SolidColorBrush x:Key="SystemControlHighlightListAccentLowBrush" Color="#1D4050" />
+          <SolidColorBrush x:Key="SystemControlHighlightListAccentMediumBrush" Color="#1D4050" />
+          <SolidColorBrush x:Key="SystemControlHighlightListAccentHighBrush" Color="#1D4050" />
+          <SolidColorBrush x:Key="SystemControlHighlightAltListAccentLowBrush" Color="#1D4050" />
+          <SolidColorBrush x:Key="SystemControlHighlightAltListAccentMediumBrush" Color="#1D4050" />
+          <SolidColorBrush x:Key="SystemControlHighlightAltListAccentHighBrush" Color="#1D4050" />
+          <SolidColorBrush x:Key="SystemControlHighlightListLowBrush" Color="#20344D" />
+          <SolidColorBrush x:Key="SystemControlHighlightListMediumBrush" Color="#20344D" />
+          <SolidColorBrush x:Key="SystemControlHighlightListHighBrush" Color="#1D4050" />
+          <SolidColorBrush x:Key="SystemControlHighlightAltListLowBrush" Color="#20344D" />
+          <SolidColorBrush x:Key="SystemControlHighlightAltListMediumBrush" Color="#1D4050" />
+          <SolidColorBrush x:Key="SystemControlHighlightAltListHighBrush" Color="#1D4050" />
+          <SolidColorBrush x:Key="SystemControlHighlightChromeMediumLowBrush" Color="#20344D" />
+          <SolidColorBrush x:Key="SystemControlHighlightChromeAltLowBrush" Color="#20344D" />
+          <SolidColorBrush x:Key="SystemControlHighlightChromeWhiteBrush" Color="#20344D" />
+          <SolidColorBrush x:Key="SystemControlHighlightAltChromeMediumLowBrush" Color="#20344D" />
+          <SolidColorBrush x:Key="SystemControlHyperlinkTextBrush" Color="#38BDF8" />
+          <SolidColorBrush x:Key="SystemControlPageTextBaseHighBrush" Color="#F1F5F9" />
+          <SolidColorBrush x:Key="SystemControlPageTextBaseMediumBrush" Color="#CBD5E1" />
+          <SolidColorBrush x:Key="SystemControlPageBackgroundBaseLowBrush" Color="#0B1220" />
+          <SolidColorBrush x:Key="SystemControlPageBackgroundChromeLowBrush" Color="#0B1220" />
+          <SolidColorBrush x:Key="SystemControlPageBackgroundAltHighBrush" Color="#0B1220" />
+          <SolidColorBrush x:Key="SystemControlPageBackgroundMediumAltMediumBrush" Color="#111A2B" />
+          <SolidColorBrush x:Key="SystemControlDisabledBaseMediumLowBrush" Color="#94A3B8" />
+          <SolidColorBrush x:Key="SystemControlDisabledBaseLowBrush" Color="#24364D" />
+          <SolidColorBrush x:Key="SystemControlDisabledChromeDisabledLowBrush" Color="#3B536E" />
+          <SolidColorBrush x:Key="SystemControlDisabledChromeDisabledHighBrush" Color="#3B536E" />
+          <SolidColorBrush x:Key="SystemControlErrorTextForegroundBrush" Color="#FB7185" />
+          <SolidColorBrush x:Key="SystemControlFocusVisualPrimaryBrush" Color="#2DD4BF" />
+          <SolidColorBrush x:Key="SystemControlFocusVisualSecondaryBrush" Color="#2DD4BF" />
 
-          <Color x:Key="SystemAccentColor">#FF8A65</Color>
-          <Color x:Key="SystemAccentColorLight1">#E97250</Color>
-          <Color x:Key="SystemAccentColorDark1">#FFA487</Color>
-          <Color x:Key="SystemAccentColorLight2">#E97250</Color>
-          <Color x:Key="SystemAccentColorDark2">#FFA487</Color>
+          <Color x:Key="SystemAccentColor">#2DD4BF</Color>
+          <Color x:Key="SystemAccentColorLight1">#14B8A6</Color>
+          <Color x:Key="SystemAccentColorDark1">#5EEAD4</Color>
+          <Color x:Key="SystemAccentColorLight2">#14B8A6</Color>
+          <Color x:Key="SystemAccentColorDark2">#5EEAD4</Color>
         </ResourceDictionary>
         <ResourceDictionary x:Key="Light">
-          <SolidColorBrush x:Key="WbBgAppBrush" Color="#F3EFE7" />
-          <SolidColorBrush x:Key="WbBgSurfaceBrush" Color="#FCFAF5" />
-          <SolidColorBrush x:Key="WbBgSurfaceAltBrush" Color="#F4EFE5" />
-          <SolidColorBrush x:Key="WbBgHoverBrush" Color="#ECE5D9" />
-          <SolidColorBrush x:Key="WbBgSelectedBrush" Color="#F8E2D8" />
-          <SolidColorBrush x:Key="WbBorderSubtleBrush" Color="#DED5C6" />
-          <SolidColorBrush x:Key="WbBorderStrongBrush" Color="#C7BBA8" />
-          <SolidColorBrush x:Key="WbTextPrimaryBrush" Color="#20262D" />
-          <SolidColorBrush x:Key="WbTextSecondaryBrush" Color="#4E5A63" />
-          <SolidColorBrush x:Key="WbTextMutedBrush" Color="#7D8A8F" />
-          <SolidColorBrush x:Key="WbAccentBrush" Color="#B9472D" />
-          <SolidColorBrush x:Key="WbAccentHoverBrush" Color="#A63D25" />
-          <SolidColorBrush x:Key="WbAccentPressedBrush" Color="#8E321D" />
-          <SolidColorBrush x:Key="WbOnAccentBrush" Color="#FFF8F2" />
-          <SolidColorBrush x:Key="WbAccentSoftBrush" Color="#FBE4DB" />
-          <SolidColorBrush x:Key="WbLinkBrush" Color="#0C7682" />
-          <SolidColorBrush x:Key="WbSuccessBrush" Color="#1E8E64" />
-          <SolidColorBrush x:Key="WbWarningBrush" Color="#A96F12" />
-          <SolidColorBrush x:Key="WbDangerBrush" Color="#C33F4F" />
-          <SolidColorBrush x:Key="WbDangerSoftBrush" Color="#F9E2E2" />
-          <SolidColorBrush x:Key="WbCanvasBrush" Color="#121A21" />
-          <SolidColorBrush x:Key="WbCanvasBorderBrush" Color="#283642" />
-          <SolidColorBrush x:Key="WbHeroInkBrush" Color="#FBF5EC" />
-          <SolidColorBrush x:Key="WbHeroMutedBrush" Color="#E0D3C4" />
+          <SolidColorBrush x:Key="WbBgAppBrush" Color="#EEF2F6" />
+          <LinearGradientBrush x:Key="WbBackdropBrush" StartPoint="0%,0%" EndPoint="100%,100%">
+            <GradientStop Offset="0" Color="#EEF3F8" />
+            <GradientStop Offset="0.6" Color="#E9F1F6" />
+            <GradientStop Offset="1" Color="#E4F1F1" />
+          </LinearGradientBrush>
+          <SolidColorBrush x:Key="WbBgSurfaceBrush" Color="#FFFFFF" />
+          <SolidColorBrush x:Key="WbBgSurfaceAltBrush" Color="#F6F8FB" />
+          <SolidColorBrush x:Key="WbBgHoverBrush" Color="#E9EFF5" />
+          <SolidColorBrush x:Key="WbBgSelectedBrush" Color="#D9F2EE" />
+          <SolidColorBrush x:Key="WbBorderSubtleBrush" Color="#DCE3EB" />
+          <SolidColorBrush x:Key="WbBorderStrongBrush" Color="#BCC8D5" />
+          <SolidColorBrush x:Key="WbTextPrimaryBrush" Color="#0F172A" />
+          <SolidColorBrush x:Key="WbTextSecondaryBrush" Color="#475569" />
+          <SolidColorBrush x:Key="WbTextMutedBrush" Color="#64748B" />
+          <SolidColorBrush x:Key="WbAccentBrush" Color="#0F766E" />
+          <SolidColorBrush x:Key="WbAccentHoverBrush" Color="#0D625C" />
+          <SolidColorBrush x:Key="WbAccentPressedBrush" Color="#0B514D" />
+          <SolidColorBrush x:Key="WbOnAccentBrush" Color="#F0FDFA" />
+          <SolidColorBrush x:Key="WbAccentSoftBrush" Color="#D9F2EE" />
+          <SolidColorBrush x:Key="WbLinkBrush" Color="#0369A1" />
+          <SolidColorBrush x:Key="WbSuccessBrush" Color="#15803D" />
+          <SolidColorBrush x:Key="WbWarningBrush" Color="#B45309" />
+          <SolidColorBrush x:Key="WbDangerBrush" Color="#BE123C" />
+          <SolidColorBrush x:Key="WbDangerSoftBrush" Color="#FCE7EC" />
+          <SolidColorBrush x:Key="WbCanvasBrush" Color="#0B1626" />
+          <SolidColorBrush x:Key="WbCanvasBorderBrush" Color="#1E3448" />
+          <SolidColorBrush x:Key="WbHeroInkBrush" Color="#F8FAFC" />
+          <SolidColorBrush x:Key="WbHeroMutedBrush" Color="#D7E2EE" />
 
           <!-- 覆盖 Fluent 基础语义键，让系统控件继承同一套色彩 -->
-          <SolidColorBrush x:Key="SystemControlBackgroundAltHighBrush" Color="#F3EFE7" />
-          <SolidColorBrush x:Key="SystemControlBackgroundAltMediumHighBrush" Color="#F3EFE7" />
-          <SolidColorBrush x:Key="SystemControlBackgroundAltMediumBrush" Color="#F3EFE7" />
-          <SolidColorBrush x:Key="SystemControlBackgroundChromeMediumLowBrush" Color="#F4EFE5" />
-          <SolidColorBrush x:Key="SystemControlBackgroundChromeMediumBrush" Color="#F4EFE5" />
-          <SolidColorBrush x:Key="SystemControlBackgroundChromeLowBrush" Color="#F3EFE7" />
-          <SolidColorBrush x:Key="SystemControlBackgroundBaseLowBrush" Color="#FCFAF5" />
-          <SolidColorBrush x:Key="SystemControlBackgroundBaseMediumLowBrush" Color="#FCFAF5" />
-          <SolidColorBrush x:Key="SystemControlBackgroundBaseMediumBrush" Color="#F4EFE5" />
-          <SolidColorBrush x:Key="SystemControlBackgroundBaseHighBrush" Color="#F4EFE5" />
-          <SolidColorBrush x:Key="SystemControlBackgroundListLowBrush" Color="#FCFAF5" />
-          <SolidColorBrush x:Key="SystemControlBackgroundListMediumBrush" Color="#ECE5D9" />
-          <SolidColorBrush x:Key="SystemControlBackgroundListHighBrush" Color="#F8E2D8" />
-          <SolidColorBrush x:Key="SystemControlForegroundBaseHighBrush" Color="#20262D" />
-          <SolidColorBrush x:Key="SystemControlForegroundBaseMediumHighBrush" Color="#20262D" />
-          <SolidColorBrush x:Key="SystemControlForegroundBaseMediumBrush" Color="#4E5A63" />
-          <SolidColorBrush x:Key="SystemControlForegroundBaseMediumLowBrush" Color="#7D8A8F" />
-          <SolidColorBrush x:Key="SystemControlForegroundBaseLowBrush" Color="#DED5C6" />
-          <SolidColorBrush x:Key="SystemControlForegroundAltHighBrush" Color="#20262D" />
-          <SolidColorBrush x:Key="SystemControlForegroundAltMediumHighBrush" Color="#20262D" />
-          <SolidColorBrush x:Key="SystemControlForegroundChromeMediumBrush" Color="#4E5A63" />
-          <SolidColorBrush x:Key="SystemControlForegroundAccentBrush" Color="#B9472D" />
-          <SolidColorBrush x:Key="SystemControlForegroundChromeWhiteBrush" Color="#FFF8F2" />
-          <SolidColorBrush x:Key="SystemControlHighlightAccentBrush" Color="#B9472D" />
-          <SolidColorBrush x:Key="SystemControlHighlightAltAccentBrush" Color="#B9472D" />
-          <SolidColorBrush x:Key="SystemControlHighlightAltBaseHighBrush" Color="#20262D" />
-          <SolidColorBrush x:Key="SystemControlHighlightAltBaseMediumHighBrush" Color="#20262D" />
-          <SolidColorBrush x:Key="SystemControlHighlightAltBaseMediumBrush" Color="#4E5A63" />
-          <SolidColorBrush x:Key="SystemControlHighlightAltBaseLowBrush" Color="#C7BBA8" />
-          <SolidColorBrush x:Key="SystemControlHighlightListAccentLowBrush" Color="#F8E2D8" />
-          <SolidColorBrush x:Key="SystemControlHighlightListAccentMediumBrush" Color="#F8E2D8" />
-          <SolidColorBrush x:Key="SystemControlHighlightListAccentHighBrush" Color="#F8E2D8" />
-          <SolidColorBrush x:Key="SystemControlHighlightAltListAccentLowBrush" Color="#F8E2D8" />
-          <SolidColorBrush x:Key="SystemControlHighlightAltListAccentMediumBrush" Color="#F8E2D8" />
-          <SolidColorBrush x:Key="SystemControlHighlightAltListAccentHighBrush" Color="#F8E2D8" />
-          <SolidColorBrush x:Key="SystemControlHighlightListLowBrush" Color="#ECE5D9" />
-          <SolidColorBrush x:Key="SystemControlHighlightListMediumBrush" Color="#ECE5D9" />
-          <SolidColorBrush x:Key="SystemControlHighlightListHighBrush" Color="#F8E2D8" />
-          <SolidColorBrush x:Key="SystemControlHighlightAltListLowBrush" Color="#ECE5D9" />
-          <SolidColorBrush x:Key="SystemControlHighlightAltListMediumBrush" Color="#F8E2D8" />
-          <SolidColorBrush x:Key="SystemControlHighlightAltListHighBrush" Color="#F8E2D8" />
-          <SolidColorBrush x:Key="SystemControlHighlightChromeMediumLowBrush" Color="#ECE5D9" />
-          <SolidColorBrush x:Key="SystemControlHighlightChromeAltLowBrush" Color="#ECE5D9" />
-          <SolidColorBrush x:Key="SystemControlHighlightChromeWhiteBrush" Color="#ECE5D9" />
-          <SolidColorBrush x:Key="SystemControlHighlightAltChromeMediumLowBrush" Color="#ECE5D9" />
-          <SolidColorBrush x:Key="SystemControlHyperlinkTextBrush" Color="#0C7682" />
-          <SolidColorBrush x:Key="SystemControlPageTextBaseHighBrush" Color="#20262D" />
-          <SolidColorBrush x:Key="SystemControlPageTextBaseMediumBrush" Color="#4E5A63" />
-          <SolidColorBrush x:Key="SystemControlPageBackgroundBaseLowBrush" Color="#F3EFE7" />
-          <SolidColorBrush x:Key="SystemControlPageBackgroundChromeLowBrush" Color="#F3EFE7" />
-          <SolidColorBrush x:Key="SystemControlPageBackgroundAltHighBrush" Color="#F3EFE7" />
-          <SolidColorBrush x:Key="SystemControlPageBackgroundMediumAltMediumBrush" Color="#FCFAF5" />
-          <SolidColorBrush x:Key="SystemControlDisabledBaseMediumLowBrush" Color="#7D8A8F" />
-          <SolidColorBrush x:Key="SystemControlDisabledBaseLowBrush" Color="#DED5C6" />
-          <SolidColorBrush x:Key="SystemControlDisabledChromeDisabledLowBrush" Color="#C7BBA8" />
-          <SolidColorBrush x:Key="SystemControlDisabledChromeDisabledHighBrush" Color="#C7BBA8" />
-          <SolidColorBrush x:Key="SystemControlErrorTextForegroundBrush" Color="#C33F4F" />
-          <SolidColorBrush x:Key="SystemControlFocusVisualPrimaryBrush" Color="#B9472D" />
-          <SolidColorBrush x:Key="SystemControlFocusVisualSecondaryBrush" Color="#B9472D" />
+          <SolidColorBrush x:Key="SystemControlBackgroundAltHighBrush" Color="#EEF2F6" />
+          <SolidColorBrush x:Key="SystemControlBackgroundAltMediumHighBrush" Color="#EEF2F6" />
+          <SolidColorBrush x:Key="SystemControlBackgroundAltMediumBrush" Color="#EEF2F6" />
+          <SolidColorBrush x:Key="SystemControlBackgroundChromeMediumLowBrush" Color="#F6F8FB" />
+          <SolidColorBrush x:Key="SystemControlBackgroundChromeMediumBrush" Color="#F6F8FB" />
+          <SolidColorBrush x:Key="SystemControlBackgroundChromeLowBrush" Color="#EEF2F6" />
+          <SolidColorBrush x:Key="SystemControlBackgroundBaseLowBrush" Color="#FFFFFF" />
+          <SolidColorBrush x:Key="SystemControlBackgroundBaseMediumLowBrush" Color="#FFFFFF" />
+          <SolidColorBrush x:Key="SystemControlBackgroundBaseMediumBrush" Color="#F6F8FB" />
+          <SolidColorBrush x:Key="SystemControlBackgroundBaseHighBrush" Color="#F6F8FB" />
+          <SolidColorBrush x:Key="SystemControlBackgroundListLowBrush" Color="#FFFFFF" />
+          <SolidColorBrush x:Key="SystemControlBackgroundListMediumBrush" Color="#E9EFF5" />
+          <SolidColorBrush x:Key="SystemControlBackgroundListHighBrush" Color="#D9F2EE" />
+          <SolidColorBrush x:Key="SystemControlForegroundBaseHighBrush" Color="#0F172A" />
+          <SolidColorBrush x:Key="SystemControlForegroundBaseMediumHighBrush" Color="#0F172A" />
+          <SolidColorBrush x:Key="SystemControlForegroundBaseMediumBrush" Color="#475569" />
+          <SolidColorBrush x:Key="SystemControlForegroundBaseMediumLowBrush" Color="#64748B" />
+          <SolidColorBrush x:Key="SystemControlForegroundBaseLowBrush" Color="#DCE3EB" />
+          <SolidColorBrush x:Key="SystemControlForegroundAltHighBrush" Color="#0F172A" />
+          <SolidColorBrush x:Key="SystemControlForegroundAltMediumHighBrush" Color="#0F172A" />
+          <SolidColorBrush x:Key="SystemControlForegroundChromeMediumBrush" Color="#475569" />
+          <SolidColorBrush x:Key="SystemControlForegroundAccentBrush" Color="#0F766E" />
+          <SolidColorBrush x:Key="SystemControlForegroundChromeWhiteBrush" Color="#F0FDFA" />
+          <SolidColorBrush x:Key="SystemControlHighlightAccentBrush" Color="#0F766E" />
+          <SolidColorBrush x:Key="SystemControlHighlightAltAccentBrush" Color="#0F766E" />
+          <SolidColorBrush x:Key="SystemControlHighlightAltBaseHighBrush" Color="#0F172A" />
+          <SolidColorBrush x:Key="SystemControlHighlightAltBaseMediumHighBrush" Color="#0F172A" />
+          <SolidColorBrush x:Key="SystemControlHighlightAltBaseMediumBrush" Color="#475569" />
+          <SolidColorBrush x:Key="SystemControlHighlightAltBaseLowBrush" Color="#BCC8D5" />
+          <SolidColorBrush x:Key="SystemControlHighlightListAccentLowBrush" Color="#D9F2EE" />
+          <SolidColorBrush x:Key="SystemControlHighlightListAccentMediumBrush" Color="#D9F2EE" />
+          <SolidColorBrush x:Key="SystemControlHighlightListAccentHighBrush" Color="#D9F2EE" />
+          <SolidColorBrush x:Key="SystemControlHighlightAltListAccentLowBrush" Color="#D9F2EE" />
+          <SolidColorBrush x:Key="SystemControlHighlightAltListAccentMediumBrush" Color="#D9F2EE" />
+          <SolidColorBrush x:Key="SystemControlHighlightAltListAccentHighBrush" Color="#D9F2EE" />
+          <SolidColorBrush x:Key="SystemControlHighlightListLowBrush" Color="#E9EFF5" />
+          <SolidColorBrush x:Key="SystemControlHighlightListMediumBrush" Color="#E9EFF5" />
+          <SolidColorBrush x:Key="SystemControlHighlightListHighBrush" Color="#D9F2EE" />
+          <SolidColorBrush x:Key="SystemControlHighlightAltListLowBrush" Color="#E9EFF5" />
+          <SolidColorBrush x:Key="SystemControlHighlightAltListMediumBrush" Color="#D9F2EE" />
+          <SolidColorBrush x:Key="SystemControlHighlightAltListHighBrush" Color="#D9F2EE" />
+          <SolidColorBrush x:Key="SystemControlHighlightChromeMediumLowBrush" Color="#E9EFF5" />
+          <SolidColorBrush x:Key="SystemControlHighlightChromeAltLowBrush" Color="#E9EFF5" />
+          <SolidColorBrush x:Key="SystemControlHighlightChromeWhiteBrush" Color="#E9EFF5" />
+          <SolidColorBrush x:Key="SystemControlHighlightAltChromeMediumLowBrush" Color="#E9EFF5" />
+          <SolidColorBrush x:Key="SystemControlHyperlinkTextBrush" Color="#0369A1" />
+          <SolidColorBrush x:Key="SystemControlPageTextBaseHighBrush" Color="#0F172A" />
+          <SolidColorBrush x:Key="SystemControlPageTextBaseMediumBrush" Color="#475569" />
+          <SolidColorBrush x:Key="SystemControlPageBackgroundBaseLowBrush" Color="#EEF2F6" />
+          <SolidColorBrush x:Key="SystemControlPageBackgroundChromeLowBrush" Color="#EEF2F6" />
+          <SolidColorBrush x:Key="SystemControlPageBackgroundAltHighBrush" Color="#EEF2F6" />
+          <SolidColorBrush x:Key="SystemControlPageBackgroundMediumAltMediumBrush" Color="#FFFFFF" />
+          <SolidColorBrush x:Key="SystemControlDisabledBaseMediumLowBrush" Color="#64748B" />
+          <SolidColorBrush x:Key="SystemControlDisabledBaseLowBrush" Color="#DCE3EB" />
+          <SolidColorBrush x:Key="SystemControlDisabledChromeDisabledLowBrush" Color="#BCC8D5" />
+          <SolidColorBrush x:Key="SystemControlDisabledChromeDisabledHighBrush" Color="#BCC8D5" />
+          <SolidColorBrush x:Key="SystemControlErrorTextForegroundBrush" Color="#BE123C" />
+          <SolidColorBrush x:Key="SystemControlFocusVisualPrimaryBrush" Color="#0F766E" />
+          <SolidColorBrush x:Key="SystemControlFocusVisualSecondaryBrush" Color="#0F766E" />
 
-          <Color x:Key="SystemAccentColor">#B9472D</Color>
-          <Color x:Key="SystemAccentColorLight1">#8E321D</Color>
-          <Color x:Key="SystemAccentColorDark1">#A63D25</Color>
-          <Color x:Key="SystemAccentColorLight2">#8E321D</Color>
-          <Color x:Key="SystemAccentColorDark2">#A63D25</Color>
+          <Color x:Key="SystemAccentColor">#0F766E</Color>
+          <Color x:Key="SystemAccentColorLight1">#0B514D</Color>
+          <Color x:Key="SystemAccentColorDark1">#0D625C</Color>
+          <Color x:Key="SystemAccentColorLight2">#0B514D</Color>
+          <Color x:Key="SystemAccentColorDark2">#0D625C</Color>
         </ResourceDictionary>
       </ResourceDictionary.ThemeDictionaries>
 
-      <!-- 品牌母题（与启动封面蓝红网格同源，只作极小面积点睛，不随主题变色） -->
-      <SolidColorBrush x:Key="WbBrandInkBrush" Color="#0B121B" />
-      <SolidColorBrush x:Key="WbBrandEmberBrush" Color="#FF7A66" />
-      <SolidColorBrush x:Key="WbBrandTideBrush" Color="#63D7E6" />
-      <SolidColorBrush x:Key="WbHeroScrimBrush" Color="#E60A1017" />
+      <!-- 品牌母题（冷潮青绿 + 天蓝双斜线，只作极小面积点睛，不随主题变色） -->
+      <SolidColorBrush x:Key="WbBrandInkBrush" Color="#07111F" />
+      <SolidColorBrush x:Key="WbBrandEmberBrush" Color="#2DD4BF" />
+      <SolidColorBrush x:Key="WbBrandTideBrush" Color="#60A5FA" />
+      <SolidColorBrush x:Key="WbHeroScrimBrush" Color="#E6081120" />
       <SolidColorBrush x:Key="WbHeroGlassBrush" Color="#33FFFFFF" />
       <SolidColorBrush x:Key="WbHeroGlassBorderBrush" Color="#55FFFFFF" />
       <LinearGradientBrush x:Key="WbHeroShadeBrush" StartPoint="0%,0%" EndPoint="100%,0%">
-        <GradientStop Offset="0" Color="#FA0B121B" />
-        <GradientStop Offset="0.58" Color="#D90B121B" />
-        <GradientStop Offset="1" Color="#400B121B" />
+        <GradientStop Offset="0" Color="#FA081120" />
+        <GradientStop Offset="0.58" Color="#D9081120" />
+        <GradientStop Offset="1" Color="#33081120" />
       </LinearGradientBrush>
 
       <!-- 版式标尺：4px 栅格 -->
@@ -228,7 +238,7 @@
 
     <!-- P0-1 字体：Inter 管西文、思源黑体 SC 管中文；资源缺失时退回系统字体。 -->
     <Style Selector="Window">
-      <Setter Property="Background" Value="{DynamicResource WbBgAppBrush}" />
+      <Setter Property="Background" Value="{DynamicResource WbBackdropBrush}" />
       <Setter Property="TextElement.FontFamily"
               Value="avares://RePKG.Gui/Assets/Fonts/Inter-Regular.ttf#Inter, avares://RePKG.Gui/Assets/Fonts/Inter-Medium.ttf#Inter Medium, avares://RePKG.Gui/Assets/Fonts/SourceHanSansSC-Regular.otf#Source Han Sans SC, Microsoft YaHei UI, Segoe UI" />
       <Setter Property="TextElement.FontSize" Value="14" />

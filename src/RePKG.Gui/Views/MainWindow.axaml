@@ -10,7 +10,7 @@
         MinWidth="900" MinHeight="600"
         DragDrop.AllowDrop="True">
 
-  <!-- EMBER ATELIER · 暗房工作台：// 双斜线品牌印记 + 编辑式报头 + 连接式标签。保留五个顶部标签，不改导航业务。 -->
+  <!-- TIDAL ATELIER · 冷潮工作台：// 双斜线品牌印记 + 编辑式报头 + 连接式标签。保留五个顶部标签，不改导航业务。 -->
   <Grid RowDefinitions="Auto,*" Margin="22,14,22,18">
     <Grid Grid.Row="0" ColumnDefinitions="Auto,*,Auto" Margin="2,0,2,10">
       <Border Grid.Column="0" Width="34" Height="34" CornerRadius="9"

@@ -35,6 +35,31 @@
 
           <Panel Background="{DynamicResource WbCanvasBrush}" ClipToBounds="True"
                  SizeChanged="OnPreviewPanelSizeChanged">
+            <!-- 品牌空态：未载入壁纸包时，把启动封面的蓝红网格作为暗室底片柔化铺底，并呈现 // 冷潮标记与产品字标。 -->
+            <Panel IsVisible="{CompiledBinding !HasPackages}" ClipToBounds="True">
+              <Image Source="avares://RePKG-Enhanced/Assets/Images/splash-rider.jpg" Stretch="UniformToFill" Opacity="0.30" />
+              <Border>
+                <Border.Background>
+                  <LinearGradientBrush StartPoint="0%,0%" EndPoint="0%,100%">
+                    <GradientStop Offset="0" Color="#99070D1A" />
+                    <GradientStop Offset="0.45" Color="#22070D1A" />
+                    <GradientStop Offset="0.7" Color="#33070D1A" />
+                    <GradientStop Offset="1" Color="#B3070D1A" />
+                  </LinearGradientBrush>
+                </Border.Background>
+              </Border>
+              <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="9">
+                <Border Width="58" Height="58" CornerRadius="16" Background="{DynamicResource WbBrandInkBrush}" BorderBrush="{DynamicResource WbBrandTideBrush}" BorderThickness="1" HorizontalAlignment="Center">
+                  <Canvas Width="34" Height="34" HorizontalAlignment="Center" VerticalAlignment="Center">
+                    <Path Data="M 5,27 L 16,7" Stroke="{DynamicResource WbBrandEmberBrush}" StrokeThickness="4.2" StrokeLineCap="Round" />
+                    <Path Data="M 19,27 L 30,7" Stroke="{DynamicResource WbBrandTideBrush}" StrokeThickness="4.2" StrokeLineCap="Round" />
+                  </Canvas>
+                </Border>
+                <TextBlock Text="RePKG-Enhanced" FontSize="24" FontWeight="SemiBold" LetterSpacing="0.3" Foreground="{DynamicResource WbHeroInkBrush}" HorizontalAlignment="Center" />
+                <TextBlock Classes="eyebrow" Text="WALLPAPER WORKBENCH" Foreground="{DynamicResource WbBrandEmberBrush}" HorizontalAlignment="Center" />
+                <Border Width="34" Height="2" CornerRadius="1" Background="{DynamicResource WbBrandTideBrush}" HorizontalAlignment="Center" Margin="0,4,0,2" Opacity="0.8" />
+              </StackPanel>
+            </Panel>
             <Image Source="{CompiledBinding PreviewImage}" Stretch="Uniform" Cursor="Hand"
                    ToolTip.Tip="{DynamicResource gui.preview.zoomHint}"
                    Tapped="OnPreviewImageTapped"
