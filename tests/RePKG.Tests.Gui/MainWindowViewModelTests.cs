@@ -660,6 +660,46 @@ namespace RePKG.Tests.Gui
         }
 
         [AvaloniaFact]
+        public async Task Preview_RevisitingEntryReusesBoundedCacheByParametersAndFileStamp()
+        {
+            var texA = SyntheticTexFactory.CreateRaw(1, 1, new byte[] { 10, 20, 30, 255 });
+            var texB = SyntheticTexFactory.CreateRaw(1, 1, new byte[] { 200, 30, 10, 255 });
+            var package = CreatePackage("cache-preview.pkg", ("a.tex", texA), ("b.tex", texB));
+            var vm = new PreviewModeViewModel(new FakeDialogs(), new Localizer(language: AppLanguage.Chinese), action => action());
+            await vm.LoadAsync(new[] { package });
+
+            var a = vm.VisibleEntries.Single(e => e.FullPath == "a.tex");
+            var b = vm.VisibleEntries.Single(e => e.FullPath == "b.tex");
+
+            vm.SelectedEntry = a;
+            await WaitForPreviewAsync(vm);
+            var firstBytes = vm.PreviewImageBytes;
+            Assert.NotNull(firstBytes);
+            Assert.Equal(1, vm.PreviewCacheMisses);
+            Assert.Equal(1, vm.PreviewCacheEntries);
+
+            vm.SelectedEntry = b;
+            await WaitForPreviewAsync(vm);
+            Assert.Equal(2, vm.PreviewCacheMisses);
+            Assert.Equal(2, vm.PreviewCacheEntries);
+            Assert.NotNull(vm.PreviewImage);
+
+            // A → B → A：第三次只从缓存取同一份不可变字节并重新构造当前 UI 位图，不再解包/解码。
+            vm.SelectedEntry = a;
+            await WaitForPreviewAsync(vm);
+            Assert.Equal(1, vm.PreviewCacheHits);
+            Assert.Equal(2, vm.PreviewCacheMisses);
+            Assert.Same(firstBytes, vm.PreviewImageBytes);
+            Assert.NotNull(vm.PreviewImage);
+
+            // 换质量档是不同缓存键，必须重新计算；之后切回原档仍可命中。
+            vm.PreviewQualityModeIndex = (int)PreviewQualityMode.Fast;
+            await WaitForPreviewAsync(vm);
+            Assert.Equal(3, vm.PreviewCacheMisses);
+            Assert.Equal(3, vm.PreviewCacheEntries);
+        }
+
+        [AvaloniaFact]
         public async Task PreviewTree_PinsMaterialsAndSounds_AndFiltersByNode()
         {
             var tex = SyntheticTexFactory.CreateRaw(1, 1, new byte[] { 10, 20, 30, 255 });

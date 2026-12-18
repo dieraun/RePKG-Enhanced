@@ -34,6 +34,12 @@ namespace RePKG.Gui.ViewModels
         private byte[]? _framePng;
         private byte[]? _previewBytes;
         private string? _standalonePath;
+        private readonly PreviewCache _previewCache = new();
+
+        /// <summary>缓存命中/未命中计数（只用于诊断与回归测试，不参与业务逻辑）。</summary>
+        internal int PreviewCacheHits { get; private set; }
+        internal int PreviewCacheMisses { get; private set; }
+        internal int PreviewCacheEntries => _previewCache.Count;
 
         public PreviewModeViewModel(IDialogService dialogs, ILocalizer localizer, Action<Action> post)
             : this(dialogs, localizer, SettingsStore.InMemory(), post)
@@ -298,22 +304,56 @@ namespace RePKG.Gui.ViewModels
             var qualityMode = QualityMode;
             var viewportWidth = _viewportWidth;
             var viewportHeight = _viewportHeight;
+            var sourceLength = 0L;
+            var sourceWriteTicks = 0L;
+            try
+            {
+                var sourceInfo = new FileInfo(packagePath);
+                if (sourceInfo.Exists)
+                {
+                    sourceLength = sourceInfo.Length;
+                    sourceWriteTicks = sourceInfo.LastWriteTimeUtc.Ticks;
+                }
+            }
+            catch (Exception)
+            {
+                // 拿不到文件戳时按 0 处理，只失去缓存复用，不影响预览。
+            }
+
+            // 预览 A → B → A：成功载荷按完整参数 + 源文件戳缓存；切档/超限/视口/语言变化不会误命中。
+            var cacheKey = new PreviewCacheKey(
+                SelectedPackage, entry, entry.FullPath, standalone, sourceLength, sourceWriteTicks,
+                maxBytes, qualityMode, viewportWidth, viewportHeight, Localizer.Resolved);
 
             IsPreviewLoading = true;
 
             try
             {
-                var data = await Task.Run(
-                        () => standalone
-                            ? PreviewService.LoadStandalone(packagePath, entry.Kind, Localizer, maxBytes,
-                                PreviewService.PreviewDecodeBudgetBytes, token, qualityMode, viewportWidth, viewportHeight)
-                            : PreviewService.Load(packagePath, entry.FullPath, entry.Kind, Localizer, maxBytes,
-                                PreviewService.PreviewDecodeBudgetBytes, token, qualityMode, viewportWidth, viewportHeight),
-                        token)
-                    .ConfigureAwait(true);
+                PreviewData data;
+
+                if (_previewCache.TryGet(cacheKey, out var cached))
+                {
+                    PreviewCacheHits++;
+                    data = cached;
+                }
+                else
+                {
+                    PreviewCacheMisses++;
+                    data = await Task.Run(
+                            () => standalone
+                                ? PreviewService.LoadStandalone(packagePath, entry.Kind, Localizer, maxBytes,
+                                    PreviewService.PreviewDecodeBudgetBytes, token, qualityMode, viewportWidth, viewportHeight)
+                                : PreviewService.Load(packagePath, entry.FullPath, entry.Kind, Localizer, maxBytes,
+                                    PreviewService.PreviewDecodeBudgetBytes, token, qualityMode, viewportWidth, viewportHeight),
+                            token)
+                        .ConfigureAwait(true);
+                }
 
                 if (version != _previewVersion || token.IsCancellationRequested)
                     return;
+
+                if (!_previewCache.TryGet(cacheKey, out _))
+                    _previewCache.Add(cacheKey, data);
 
                 _framePng = data.FramePng;
                 _standalonePath = standalone ? packagePath : null;
@@ -595,8 +635,15 @@ namespace RePKG.Gui.ViewModels
             return string.Equals(name, "sounds", StringComparison.OrdinalIgnoreCase) ? 1 : 2;
         }
 
+        protected override void OnPackagesChanged()
+        {
+            // 包集合增删/重载后旧对象的缓存不再有意义，立即释放其字节占用。
+            _previewCache.Clear();
+        }
+
         public override void RefreshLanguage()
         {
+            _previewCache.Clear();
             var selectedPath = SelectedNode?.FullPath;
 
             base.RefreshLanguage();
@@ -609,6 +656,7 @@ namespace RePKG.Gui.ViewModels
         {
             CancelPendingPreview();
             PreviewImage = null;
+            _previewCache.Clear();
             base.Dispose();
         }
     }
