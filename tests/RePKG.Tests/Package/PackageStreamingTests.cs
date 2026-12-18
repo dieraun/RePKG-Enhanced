@@ -237,7 +237,8 @@ namespace RePKG.Tests.Package
 
             var reports = new List<long>();
             using var output = new MemoryStream();
-            var copied = EntryExtractor.CopyEntry(source, entry, output, progress: new SyncProgress(reports));
+            var copied = EntryExtractor.CopyEntry(source, entry, output, progress: new SyncProgress(reports),
+                cancellationToken: TestContext.Current.CancellationToken);
 
             Assert.Equal(len, copied);
             Assert.Equal(len, output.Length);
@@ -260,7 +261,8 @@ namespace RePKG.Tests.Package
             using var sink = Stream.Null;
 
             var before = GC.GetTotalAllocatedBytes(precise: true);
-            var copied = EntryExtractor.CopyEntry(source, entry, sink);
+            var copied = EntryExtractor.CopyEntry(source, entry, sink,
+                cancellationToken: TestContext.Current.CancellationToken);
             var allocated = GC.GetTotalAllocatedBytes(precise: true) - before;
 
             Assert.Equal(len, copied);

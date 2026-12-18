@@ -1,0 +1,71 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="RePKG.Gui.Views.SplashWindow"
+        Title="RePKG-Enhanced"
+        Width="720"
+        Height="450"
+        CanResize="False"
+        ShowInTaskbar="False"
+        ShowActivated="False"
+        Topmost="True"
+        WindowDecorations="None"
+        WindowStartupLocation="CenterScreen"
+        Background="#000000"
+        Opacity="0">
+  <!-- 启动封面：一张 Rider 风格底图 + 产品名 / 版本 / 版权 / 仓库，没有进度条。 -->
+  <Grid>
+    <Image Source="avares://RePKG-Enhanced/Assets/Images/splash-rider.jpg"
+           Stretch="UniformToFill"
+           HorizontalAlignment="Center"
+           VerticalAlignment="Center" />
+
+    <!-- 顶/底压暗，保证白字在亮色网格上也能读。 -->
+    <Border VerticalAlignment="Top" Height="150">
+      <Border.Background>
+        <LinearGradientBrush StartPoint="0%,0%" EndPoint="0%,100%">
+          <GradientStop Offset="0" Color="#B8000000" />
+          <GradientStop Offset="1" Color="#00000000" />
+        </LinearGradientBrush>
+      </Border.Background>
+    </Border>
+
+    <Border VerticalAlignment="Bottom" Height="170">
+      <Border.Background>
+        <LinearGradientBrush StartPoint="0%,0%" EndPoint="0%,100%">
+          <GradientStop Offset="0" Color="#00000000" />
+          <GradientStop Offset="1" Color="#D9000000" />
+        </LinearGradientBrush>
+      </Border.Background>
+    </Border>
+
+    <TextBlock x:Name="ProductNameText"
+               Text="RePKG-Enhanced"
+               FontSize="30"
+               FontWeight="SemiBold"
+               LetterSpacing="0.3"
+               Foreground="#F4F7FC"
+               HorizontalAlignment="Left"
+               VerticalAlignment="Top"
+               Margin="36,28,0,0" />
+
+    <TextBlock x:Name="VersionText"
+               FontSize="12"
+               Foreground="#A9B6CC"
+               HorizontalAlignment="Right"
+               VerticalAlignment="Top"
+               Margin="0,36,36,0" />
+
+    <Grid ColumnDefinitions="*,Auto" VerticalAlignment="Bottom" Margin="36,0,36,18">
+      <TextBlock x:Name="CopyrightText"
+                 Grid.Column="0"
+                 FontSize="11"
+                 Foreground="#9AA6BA"
+                 VerticalAlignment="Bottom" />
+      <TextBlock x:Name="RepositoryText"
+                 Grid.Column="1"
+                 FontSize="11"
+                 Foreground="#8FB4FF"
+                 VerticalAlignment="Bottom" />
+    </Grid>
+  </Grid>
+</Window>

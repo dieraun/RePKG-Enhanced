@@ -172,51 +172,21 @@ namespace RePKG.Gui.ViewModels
             return lines;
         }
 
+        /// <summary>把失败条目交给统一错误窗口；关掉后仍可用状态栏的「查看错误」重开。</summary>
         [RelayCommand]
-        private async Task CopyIssuesAsync()
+        private async Task ShowIssuesAsync()
         {
             if (!HasFailedEntries)
                 return;
 
-            await Dialogs.SetClipboardTextAsync(IssuesText).ConfigureAwait(true);
-            StatusText = Localizer.Get("gui.error.copied");
+            await ShowErrorDialogAsync().ConfigureAwait(true);
         }
 
-        [RelayCommand]
-        private Task ExportIssuesLogAsync() => ExportIssuesAsync("log");
-
-        [RelayCommand]
-        private Task ExportIssuesMarkdownAsync() => ExportIssuesAsync("md");
-
-        private async Task ExportIssuesAsync(string kind)
+        private async Task ShowErrorDialogAsync()
         {
-            var text = IssueReport.Build(kind, "解包模式", BuildIssueLines(), OutputDirectory);
-            var fileName = IssueReport.SuggestFileName("repkg-unpack-errors", kind);
+            var content = ErrorDialogContent.FromDetails(Localizer, IssuesText, ErrorReportWriter.EnsureDirectory());
 
-            string? path;
-
-            try
-            {
-                path = await Dialogs.PickSaveFileAsync(fileName, "." + kind).ConfigureAwait(true);
-            }
-            catch (Exception ex)
-            {
-                StatusText = Localizer.Format("gui.error.exportFailed", ex.Message);
-                return;
-            }
-
-            if (string.IsNullOrEmpty(path))
-                return;
-
-            try
-            {
-                await File.WriteAllTextAsync(path, text).ConfigureAwait(true);
-                StatusText = Localizer.Format("gui.error.exported", path);
-            }
-            catch (Exception ex)
-            {
-                StatusText = Localizer.Format("gui.error.exportFailed", ex.Message);
-            }
+            await Dialogs.ShowErrorAsync(content).ConfigureAwait(true);
         }
 
         /// <summary>本次导出失败条目（路径 + 原因）；错误区不自动消失。</summary>
@@ -295,8 +265,9 @@ namespace RePKG.Gui.ViewModels
 
         partial void OnIncludeMaterialJsonChanged(bool value)
         {
-            if (value)
-                SelectMaterialJsonEntries();
+            // 勾上就把材质 JSON 一起选上，取消勾选必须反向取消，
+            // 否则用户取消后条目仍然是选中状态，导出依旧会带出 JSON。
+            SetMaterialJsonEntriesSelected(value);
 
             PersistSettings();
         }
@@ -351,18 +322,24 @@ namespace RePKG.Gui.ViewModels
 
         protected override void OnPackagesChanged() => ExportCommand.NotifyCanExecuteChanged();
 
-        private void SelectMaterialJsonEntries()
+        /// <summary>
+        /// 「随贴图导出材质 JSON」开关的联动：勾选时把 materials/**/*.json 一并选上，
+        /// 取消勾选时把这类条目一并取消，避免开关关掉了、条目却还选着。
+        /// </summary>
+        private void SetMaterialJsonEntriesSelected(bool selected)
         {
             foreach (var package in Packages)
             {
                 foreach (var entry in package.Entries)
                 {
                     if (EntrySelectionRules.IsMaterialJson(entry.FullPath))
-                        entry.IsSelected = true;
+                        entry.IsSelected = selected;
                 }
 
                 package.RefreshSelectionState();
             }
+
+            ExportCommand.NotifyCanExecuteChanged();
         }
 
         private void RefreshTexMaxWarning()
@@ -548,6 +525,10 @@ namespace RePKG.Gui.ViewModels
                 SkippedTexLimit = summary.SkippedTexLimit;
                 ApplyFailedEntries(_failedResults);
 
+                // 有失败条目就统一弹一次错误窗口；状态栏仍保留「查看错误」可重开。
+                if (HasFailedEntries)
+                    await ShowErrorDialogAsync().ConfigureAwait(true);
+
                 if (summary.Failed > 0)
                     ProgressText = Localizer.Format("gui.status.exportFailedHint", summary.Failed);
 
@@ -566,6 +547,8 @@ namespace RePKG.Gui.ViewModels
                 {
                     new ExportEntryResult(OutputDirectory, null, 0, ExportStatus.Failed, ex.Message)
                 });
+
+                await ShowErrorDialogAsync().ConfigureAwait(true);
             }
             finally
             {

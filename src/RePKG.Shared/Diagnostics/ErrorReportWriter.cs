@@ -14,11 +14,73 @@ namespace RePKG.Shared.Diagnostics
     {
         private const string FolderName = "errors";
 
-        /// <summary>%APPDATA%/RePKG-Enhanced/errors 的完整路径。</summary>
+        /// <summary>首选错误目录：程序目录下的 errors（便携式，和 settings.json 并排）。</summary>
+        public static string PrimaryDirectory { get; } = Path.Combine(AppContext.BaseDirectory, FolderName);
+
+        /// <summary>%APPDATA%/RePKG-Enhanced/errors：程序目录不可写时的回落位置。</summary>
         public static string FallbackDirectory { get; } = Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
             "RePKG-Enhanced",
             FolderName);
+
+        /// <summary>
+        /// 首次启动把 errors 文件夹建出来，让用户随时能打开；程序目录实际可写时用程序目录，否则用 %APPDATA% 回落位置。
+        /// 返回实际可用且可写的目录（都不可用时仍返回首选目录，调用方只管展示）。
+        /// </summary>
+        public static string EnsureDirectory()
+            => EnsureDirectory(PrimaryDirectory, FallbackDirectory);
+
+        /// <summary>
+        /// 按「首选目录可写就用首选，否则用回落目录」的规则建目录并返回实际位置。
+        /// 参数化（不依赖真实的 exe/%APPDATA% 路径）以便单测覆盖只读安装盘。
+        /// </summary>
+        public static string EnsureDirectory(string primaryDirectory, string fallbackDirectory)
+        {
+            if (CanWriteDirectory(primaryDirectory))
+                return primaryDirectory;
+
+            if (CanWriteDirectory(fallbackDirectory))
+                return fallbackDirectory;
+
+            return primaryDirectory;
+        }
+
+        /// <summary>目录不存在时先建出来，再写入并立刻删除探针文件，确认目录真的可写（已存在但只读的目录也能识别）。</summary>
+        private static bool CanWriteDirectory(string directory)
+        {
+            string? probe = null;
+
+            try
+            {
+                Directory.CreateDirectory(directory);
+                probe = Path.Combine(directory, ".repkg-write-probe-" + Guid.NewGuid().ToString("N"));
+
+                using (new FileStream(probe, FileMode.CreateNew, FileAccess.Write, FileShare.None, 1, FileOptions.DeleteOnClose))
+                {
+                }
+
+                return true;
+            }
+            catch (Exception)
+            {
+                return false;
+            }
+            finally
+            {
+                if (probe != null)
+                {
+                    try
+                    {
+                        if (File.Exists(probe))
+                            File.Delete(probe);
+                    }
+                    catch (Exception)
+                    {
+                        // 清理探针失败不影响判定。
+                    }
+                }
+            }
+        }
 
         /// <summary>写一份错误报告；返回实际写入的文件路径，全部失败时返回空字符串。</summary>
         public static string Write(string mode, Exception exception, string? context = null)

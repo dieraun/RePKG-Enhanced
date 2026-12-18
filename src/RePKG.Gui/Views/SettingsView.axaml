@@ -1,0 +1,87 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:RePKG.Gui.ViewModels"
+             x:Class="RePKG.Gui.Views.SettingsView"
+             x:DataType="vm:SettingsViewModel"
+             x:CompileBindings="True">
+  <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+    <StackPanel Margin="0,6,0,0" Spacing="14">
+
+      <Border Classes="card">
+        <StackPanel Spacing="8">
+          <TextBlock Classes="sectionTitle" Text="{CompiledBinding Title}" />
+
+          <Grid ColumnDefinitions="140,*" RowDefinitions="Auto,Auto" RowSpacing="8">
+            <TextBlock Grid.Row="0" Grid.Column="0" Text="{CompiledBinding LanguageLabel}"
+                       VerticalAlignment="Center" Opacity="0.8" />
+            <ComboBox Grid.Row="0" Grid.Column="1" Width="200" HorizontalAlignment="Left"
+                      ItemsSource="{CompiledBinding LanguageOptions}"
+                      SelectedItem="{CompiledBinding SelectedLanguage, Mode=TwoWay}">
+              <ComboBox.ItemTemplate>
+                <DataTemplate x:DataType="vm:LanguageOption">
+                  <TextBlock Text="{CompiledBinding Name}" />
+                </DataTemplate>
+              </ComboBox.ItemTemplate>
+            </ComboBox>
+
+            <TextBlock Grid.Row="1" Grid.Column="0" Text="{CompiledBinding ThemeLabel}"
+                       VerticalAlignment="Center" Opacity="0.8" />
+            <ComboBox Grid.Row="1" Grid.Column="1" Width="200" HorizontalAlignment="Left"
+                      ItemsSource="{CompiledBinding ThemeOptions}"
+                      SelectedItem="{CompiledBinding SelectedTheme, Mode=TwoWay}">
+              <ComboBox.ItemTemplate>
+                <DataTemplate x:DataType="vm:ThemeOption">
+                  <TextBlock Text="{CompiledBinding Name}" />
+                </DataTemplate>
+              </ComboBox.ItemTemplate>
+            </ComboBox>
+          </Grid>
+        </StackPanel>
+      </Border>
+
+      <Border Classes="card">
+        <StackPanel Spacing="8">
+          <TextBlock Classes="sectionTitle" Text="{CompiledBinding FilesLabel}" />
+
+          <TextBlock Text="{CompiledBinding ConfigPath}" TextWrapping="Wrap" Opacity="0.85" FontSize="12" />
+          <TextBlock Text="{CompiledBinding FilesHint}" TextWrapping="Wrap" Opacity="0.7" FontSize="12" />
+
+          <StackPanel Orientation="Horizontal" Spacing="8">
+            <Button Content="{CompiledBinding OpenConfigText}" Command="{CompiledBinding OpenConfigCommand}" />
+            <Button Content="{CompiledBinding RevealConfigText}" Command="{CompiledBinding RevealConfigCommand}" />
+          </StackPanel>
+
+          <Separator Margin="0,4" />
+
+          <TextBlock Text="{CompiledBinding ErrorsDirectory}" TextWrapping="Wrap" Opacity="0.85" FontSize="12" />
+          <TextBlock Text="{CompiledBinding ErrorsHint}" TextWrapping="Wrap" Opacity="0.7" FontSize="12" />
+          <Button Content="{CompiledBinding OpenErrorsText}" Command="{CompiledBinding OpenErrorsFolderCommand}"
+                  HorizontalAlignment="Left" />
+
+          <TextBlock Text="{CompiledBinding Status}" IsVisible="{CompiledBinding HasStatus}"
+                     TextWrapping="Wrap" FontSize="12" Opacity="0.85" />
+        </StackPanel>
+      </Border>
+
+      <Border Classes="card">
+        <StackPanel Spacing="8">
+          <TextBlock Classes="sectionTitle" Text="{CompiledBinding UpdateLabel}" />
+
+          <CheckBox Content="{CompiledBinding AutoCheckLabel}"
+                    IsChecked="{CompiledBinding AutoCheckUpdate, Mode=TwoWay}" />
+          <TextBlock Text="{CompiledBinding AutoCheckHint}" TextWrapping="Wrap" Opacity="0.7" FontSize="12" />
+
+          <StackPanel Orientation="Horizontal" Spacing="8">
+            <Button Content="{CompiledBinding CheckUpdateText}" Command="{CompiledBinding CheckUpdateCommand}" />
+            <Button Content="{CompiledBinding OpenReleaseText}" Command="{CompiledBinding OpenReleaseCommand}"
+                    IsVisible="{CompiledBinding HasUpdate}" />
+          </StackPanel>
+
+          <ProgressBar IsIndeterminate="True" IsVisible="{CompiledBinding IsChecking}" />
+          <TextBlock Text="{CompiledBinding UpdateStatus}" TextWrapping="Wrap" Opacity="0.85"
+                     IsVisible="{CompiledBinding UpdateStatus, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+        </StackPanel>
+      </Border>
+    </StackPanel>
+  </ScrollViewer>
+</UserControl>

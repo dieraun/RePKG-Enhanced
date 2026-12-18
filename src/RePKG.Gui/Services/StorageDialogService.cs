@@ -15,7 +15,6 @@ using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Input.Platform;
 using Avalonia.Platform.Storage;
-using RePKG.Gui.ViewModels;
 using RePKG.Gui.Views;
 using RePKG.Shared.Localization;
 using RePKG.Shared.Settings;
@@ -27,7 +26,6 @@ namespace RePKG.Gui.Services
         private readonly Window _owner;
         private readonly ILocalizer _localizer;
         private readonly SettingsStore _settings;
-        private AboutWindowViewModel? _about;
 
         public StorageDialogService(Window owner, ILocalizer localizer, SettingsStore? settings = null)
         {
@@ -99,16 +97,6 @@ namespace RePKG.Gui.Services
                 return null;
 
             return folders[0].TryGetLocalPath();
-        }
-
-        public async Task ShowAboutAsync()
-        {
-            _about ??= new AboutWindowViewModel(_localizer, OpenExternalAsync, settings: _settings);
-
-            var window = new AboutWindow { DataContext = _about };
-
-            if (_owner.IsVisible)
-                await window.ShowDialog(_owner).ConfigureAwait(true);
         }
 
         public async Task<PackageConflictChoice> ResolvePackageConflictAsync(string proposedName, string existingDirectory)
@@ -340,6 +328,45 @@ namespace RePKG.Gui.Services
             }
 
             return Task.CompletedTask;
+        }
+
+        /// <summary>
+        /// 第六轮：设置文件专用打开通道。Windows 优先 notepad.exe（几乎每台机器都有），
+        /// 失败再退回 shell 默认关联；仍失败返回 false，由界面给出可见提示。
+        /// </summary>
+        public Task<bool> OpenTextFileAsync(string path)
+        {
+            if (string.IsNullOrWhiteSpace(path) || !File.Exists(path))
+                return Task.FromResult(false);
+
+            try
+            {
+                if (RuntimeInformation.IsOSPlatform(OSPlatform.Windows))
+                {
+                    Process.Start(new ProcessStartInfo("notepad.exe", $"\"{path}\"") { UseShellExecute = true });
+
+                    return Task.FromResult(true);
+                }
+
+                Process.Start(new ProcessStartInfo(path) { UseShellExecute = true });
+
+                return Task.FromResult(true);
+            }
+            catch (Exception)
+            {
+                // 记事本被裁剪或权限受限时再试一次系统关联。
+            }
+
+            try
+            {
+                Process.Start(new ProcessStartInfo(path) { UseShellExecute = true });
+
+                return Task.FromResult(true);
+            }
+            catch (Exception)
+            {
+                return Task.FromResult(false);
+            }
         }
 
         public void RevealInFileManager(string path)

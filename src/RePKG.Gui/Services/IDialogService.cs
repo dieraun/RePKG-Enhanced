@@ -36,9 +36,6 @@ namespace RePKG.Gui.Services
         /// <summary>用系统默认浏览器打开 URL（失败静默）。</summary>
         Task OpenExternalAsync(string url);
 
-        /// <summary>打开「关于」对话框（模态）。</summary>
-        Task ShowAboutAsync();
-
         /// <summary>
         /// 同名输出目录已存在时询问用户怎么处理（模态，默认按钮为「新建文件夹」）。
         /// </summary>
@@ -62,9 +59,21 @@ namespace RePKG.Gui.Services
         Task SetClipboardTextAsync(string text) => Task.CompletedTask;
 
         /// <summary>
+        /// 用文本编辑器打开文件（设置文件用）。返回 true 表示编辑器已启动。
+        /// Windows 上 .json 常常没有默认关联，不能依赖 shell 打开；默认实现返回 false。
+        /// </summary>
+        Task<bool> OpenTextFileAsync(string path) => Task.FromResult(false);
+
+        /// <summary>
         /// 打开「配置检测」小窗口。默认实现什么都不做（无 UI 测试环境）。
         /// <paramref name="outputDirectory"/> 只用来算输出盘剩余空间，不写任何设置。
         /// </summary>
         Task ShowHardwareCheckAsync(string? outputDirectory = null) => Task.CompletedTask;
+
+        /// <summary>
+        /// 打开统一错误窗口（常见错误给人话原因与解决办法，非常见错误引导打开错误文件夹）。
+        /// 默认实现什么都不做（无 UI 测试环境）。
+        /// </summary>
+        Task ShowErrorAsync(ErrorDialogContent content) => Task.CompletedTask;
     }
 }

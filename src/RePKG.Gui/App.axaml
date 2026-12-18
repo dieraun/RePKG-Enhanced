@@ -52,5 +52,17 @@
     <Style Selector="CheckBox:disabled">
       <Setter Property="Opacity" Value="0.45" />
     </Style>
+
+    <!-- ToolTip 弹层固定用系统字体：打包字体（Inter 复合族）在弹层里偶发
+         "Could not create glyphTypeface"，而提示文案不值得冒这个险；顺带限制宽度并允许换行，
+         长路径不会撑出屏幕。 -->
+    <Style Selector="ToolTip">
+      <Setter Property="TextElement.FontFamily" Value="Microsoft YaHei UI, Segoe UI, Arial" />
+      <Setter Property="MaxWidth" Value="720" />
+    </Style>
+
+    <Style Selector="ToolTip TextBlock">
+      <Setter Property="TextWrapping" Value="Wrap" />
+    </Style>
   </Application.Styles>
 </Application>

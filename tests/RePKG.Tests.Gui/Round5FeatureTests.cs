@@ -51,8 +51,8 @@ namespace RePKG.Tests.Gui
             Assert.Equal(viewModel.Rows[0].Url, Assert.Single(opened));
         }
 
-        [Fact]
-        public async Task About_OpenConfig_WritesCommentedFileAndOpensIt()
+        [AvaloniaFact]
+        public async Task Settings_OpenConfig_WritesCommentedFileAndOpensIt()
         {
             var root = RePKG.TestSupport.SyntheticPkgFactory.CreateWorkDirectory("about-config");
 
@@ -62,14 +62,14 @@ namespace RePKG.Tests.Gui
                 var settings = new RePKG.Shared.Settings.SettingsStore(path);
                 string? opened = null;
 
-                using var viewModel = new AboutWindowViewModel(
+                using var viewModel = new SettingsViewModel(
                     CreateLocalizer(),
-                    url =>
+                    settings,
+                    openTextFile: p =>
                     {
-                        opened = url;
-                        return Task.CompletedTask;
-                    },
-                    settings: settings);
+                        opened = p;
+                        return Task.FromResult(true);
+                    });
 
                 Assert.Equal(path, viewModel.ConfigPath);
 

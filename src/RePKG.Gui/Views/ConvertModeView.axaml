@@ -5,7 +5,7 @@
              x:DataType="vm:ConvertModeViewModel"
              x:CompileBindings="True">
 
-  <Grid RowDefinitions="*,Auto,Auto" RowSpacing="8">
+  <Grid RowDefinitions="*,Auto" RowSpacing="8">
 
     <Grid Grid.Row="0" ColumnDefinitions="*,4,340">
       <Border Grid.Column="0" BorderThickness="1"
@@ -167,35 +167,10 @@
         <TextBlock Text="{CompiledBinding StatusText}" TextWrapping="Wrap" />
         <TextBlock Text="{CompiledBinding ResultText}" IsVisible="{CompiledBinding HasResult}"
                    TextWrapping="Wrap" FontSize="12" Opacity="0.75" />
+        <Button Content="{DynamicResource gui.error.show}" Command="{CompiledBinding ShowLastErrorCommand}"
+                IsVisible="{CompiledBinding HasIssues}" HorizontalAlignment="Left" />
       </StackPanel>
     </Border>
 
-    <!-- 错误输出：可拖动上沿改高度、可选中复制、可导出 LOG / Markdown -->
-    <Grid Grid.Row="2" RowDefinitions="Auto,Auto" SizeChanged="OnViewSizeChanged" IsVisible="{CompiledBinding HasIssues}">
-      <Border Grid.Row="0" Height="8" Background="Transparent" Cursor="SizeNorthSouth"
-              PointerPressed="OnIssuesSplitterPressed" PointerMoved="OnIssuesSplitterMoved"
-              PointerReleased="OnIssuesSplitterReleased" PointerCaptureLost="OnIssuesSplitterCaptureLost">
-        <Border Height="1" VerticalAlignment="Center" Margin="2,0"
-                Background="{DynamicResource SystemControlForegroundBaseLowBrush}" Opacity="0.6" />
-      </Border>
-
-      <Border Grid.Row="1" x:Name="IssuesHost" Height="200" Padding="8" CornerRadius="6"
-              Background="{DynamicResource SystemControlBackgroundChromeMediumLowBrush}">
-        <DockPanel>
-          <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto,Auto,Auto" Margin="0,0,0,6">
-            <TextBlock Text="{DynamicResource gui.convert.errors}" FontWeight="SemiBold" VerticalAlignment="Center" />
-            <Button Grid.Column="1" Content="{DynamicResource gui.error.copy}"
-                    Command="{CompiledBinding CopyIssuesCommand}" Margin="0,0,6,0" />
-            <Button Grid.Column="2" Content="{DynamicResource gui.error.exportLog}"
-                    Command="{CompiledBinding ExportIssuesLogCommand}" Margin="0,0,6,0" />
-            <Button Grid.Column="3" Content="{DynamicResource gui.error.exportMarkdown}"
-                    Command="{CompiledBinding ExportIssuesMarkdownCommand}" />
-          </Grid>
-
-          <TextBox Text="{CompiledBinding IssuesText}" IsReadOnly="True" AcceptsReturn="True"
-                   TextWrapping="Wrap" />
-        </DockPanel>
-      </Border>
-    </Grid>
   </Grid>
 </UserControl>

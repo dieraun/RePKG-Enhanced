@@ -119,6 +119,9 @@ namespace RePKG.Gui.ViewModels
         [ObservableProperty]
         private bool _hasIssues;
 
+        /// <summary>本轮是用户主动取消：错误仍可查看，但不自动弹错误窗口。</summary>
+        private bool _cancelledByUser;
+
         public int ImageCount => Items.Count(item => item.Kind == ConvertItemKind.Image);
 
         public int VideoCount => Items.Count(item => item.Kind == ConvertItemKind.Video);
@@ -401,6 +404,7 @@ namespace RePKG.Gui.ViewModels
                 if (string.IsNullOrWhiteSpace(output))
                 {
                     AddIssue(new ConversionMessage("gui.convert.error.invalidOutput"));
+                    await ShowIssuesAsync().ConfigureAwait(true);
                     return;
                 }
 
@@ -423,6 +427,7 @@ namespace RePKG.Gui.ViewModels
             {
                 ClearIssues();
                 AddIssue(new ConversionMessage("gui.convert.error.invalidOutput"));
+                await ShowIssuesAsync().ConfigureAwait(true);
                 return;
             }
 
@@ -433,6 +438,7 @@ namespace RePKG.Gui.ViewModels
             StatusText = Localizer.Get(workingKey);
             NotifyActions();
 
+            _cancelledByUser = false;
             var cancellation = new CancellationTokenSource();
             _cancellation?.Dispose();
             _cancellation = cancellation;
@@ -446,6 +452,9 @@ namespace RePKG.Gui.ViewModels
             {
                 AddIssue(new ConversionMessage("gui.convert.error.cancelled"));
                 StatusText = Localizer.Get("gui.convert.failed");
+
+                // 用户主动取消不算错误：保留「查看错误」可达，但不主动弹窗打扰。
+                _cancelledByUser = true;
             }
             catch (Exception ex)
             {
@@ -461,6 +470,12 @@ namespace RePKG.Gui.ViewModels
                 IsBusy = false;
                 NotifyActions();
             }
+
+            // 失败后统一弹一次错误窗口；用户关掉后仍可点状态栏的「查看错误」重新打开。
+            if (Issues.Count > 0 && !_cancelledByUser)
+                await ShowIssuesAsync().ConfigureAwait(true);
+
+            _cancelledByUser = false;
         }
 
         private void ApplyOutcome(ConversionOutcome outcome)
@@ -523,53 +538,22 @@ namespace RePKG.Gui.ViewModels
             OnPropertyChanged(nameof(IssuesText));
         }
 
-        /// <summary>「复制全部」：整段错误一次进剪贴板。</summary>
+        /// <summary>把这次运行的错误交给统一错误窗口（常见错误给人话，未知错误给错误文件夹）。</summary>
         [RelayCommand]
-        private async Task CopyIssuesAsync()
+        private async Task ShowLastErrorAsync()
         {
             if (Issues.Count == 0)
                 return;
 
-            await _dialogs.SetClipboardTextAsync(IssuesText).ConfigureAwait(true);
-            StatusText = Localizer.Get("gui.error.copied");
+            await ShowIssuesAsync().ConfigureAwait(true);
         }
 
-        [RelayCommand]
-        private Task ExportIssuesLogAsync() => ExportIssuesAsync("log", "repkg-convert-errors");
-
-        [RelayCommand]
-        private Task ExportIssuesMarkdownAsync() => ExportIssuesAsync("md", "repkg-convert-errors");
-
-        /// <summary>导出错误为 LOG / Markdown；取消或写失败都只改状态文字，不抛。</summary>
-        private async Task ExportIssuesAsync(string kind, string prefix)
+        /// <summary>组装错误内容并打开窗口；写盘失败等业务错误也会被归类成人话。</summary>
+        private async Task ShowIssuesAsync()
         {
-            var text = IssueReport.Build(kind, "转换模式", Issues, OutputDirectory);
-            var fileName = IssueReport.SuggestFileName(prefix, kind);
+            var content = ErrorDialogContent.FromDetails(Localizer, IssuesText, ErrorReportWriter.EnsureDirectory());
 
-            string? path;
-
-            try
-            {
-                path = await _dialogs.PickSaveFileAsync(fileName, "." + kind).ConfigureAwait(true);
-            }
-            catch (Exception ex)
-            {
-                StatusText = Localizer.Format("gui.error.exportFailed", ex.Message);
-                return;
-            }
-
-            if (string.IsNullOrEmpty(path))
-                return;
-
-            try
-            {
-                await File.WriteAllTextAsync(path, text).ConfigureAwait(true);
-                StatusText = Localizer.Format("gui.error.exported", path);
-            }
-            catch (Exception ex)
-            {
-                StatusText = Localizer.Format("gui.error.exportFailed", ex.Message);
-            }
+            await _dialogs.ShowErrorAsync(content).ConfigureAwait(true);
         }
 
         /// <summary>配置检测小窗口：只读本次运行，不写设置。</summary>

@@ -9,6 +9,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Runtime.InteropServices;
 using Microsoft.Win32;
+using RePKG.Shared.Localization;
 
 namespace RePKG.Gui.Services
 {
@@ -63,7 +64,8 @@ namespace RePKG.Gui.Services
     public static class HardwareProbe
     {
         /// <param name="outputDirectory">转换输出目录；用来算「输出盘剩余」，为空时退回系统盘。</param>
-        public static HardwareReport Probe(string? outputDirectory = null)
+        /// <param name="localizer">界面语言；为空时用中文文案（测试与无 UI 场景）。</param>
+        public static HardwareReport Probe(string? outputDirectory = null, ILocalizer? localizer = null)
         {
             var details = new List<string>();
             var reasons = new List<string>();
@@ -74,24 +76,39 @@ namespace RePKG.Gui.Services
             var (gpuName, vramGb) = ReadGpu();
             var diskFreeGb = ReadDiskFreeGigabytes(outputDirectory);
 
-            details.Add("CPU：" + (string.IsNullOrWhiteSpace(cpuName) ? "未知" : cpuName) + "（" + cores + " 个逻辑处理器）");
-            details.Add("内存：" + (memoryGb > 0 ? memoryGb.ToString("0.0") + " GB" : "未知"));
-            details.Add("显卡：" + (string.IsNullOrWhiteSpace(gpuName) ? "未知" : gpuName) +
-                        (vramGb > 0 ? "（显存约 " + vramGb.ToString("0.0") + " GB）" : "（无独立显存 / 读不到）"));
-            details.Add("输出盘剩余：" + (diskFreeGb > 0 ? diskFreeGb.ToString("0.0") + " GB" : "未知")
-                        + (string.IsNullOrWhiteSpace(outputDirectory) ? string.Empty : "（" + Path.GetPathRoot(Path.GetFullPath(outputDirectory)) + "）"));
-            details.Add("系统：" + RuntimeInformation.OSDescription);
+            var unknown = Text(localizer, "hw.detail.unknown", "未知");
 
-            var tier = Recommend(cores, memoryGb, vramGb, reasons);
+            details.Add(Format(localizer, "hw.detail.cpu", "CPU：{0}（{1} 个逻辑处理器）",
+                string.IsNullOrWhiteSpace(cpuName) ? unknown : cpuName, cores));
+            details.Add(Format(localizer, "hw.detail.memory", "内存：{0}",
+                memoryGb > 0 ? memoryGb.ToString("0.0") + " GB" : unknown));
 
-            if (diskFreeGb > 0 && diskFreeGb < 5)
-                reasons.Add("输出盘剩余不足 5 GB，最高几档生成的文件会比较大。");
+            string gpuText;
+
+            if (string.IsNullOrWhiteSpace(gpuName))
+                gpuText = Text(localizer, "hw.detail.gpuUnknown", "未知（读不到，不影响转换）");
+            else if (vramGb > 0)
+                gpuText = Format(localizer, "hw.detail.gpuVram", "{0}（显存约 {1} GB）", gpuName, vramGb.ToString("0.0"));
+            else
+                gpuText = Format(localizer, "hw.detail.gpuIntegrated", "{0}（核显或共享显存）", gpuName);
+
+            details.Add(Format(localizer, "hw.detail.gpuLine", "显卡：{0}", gpuText));
+
+            var root = string.IsNullOrWhiteSpace(outputDirectory)
+                ? string.Empty
+                : "（" + Path.GetPathRoot(Path.GetFullPath(outputDirectory)) + "）";
+
+            details.Add(Format(localizer, "hw.detail.disk", "输出盘剩余：{0}{1}",
+                diskFreeGb > 0 ? diskFreeGb.ToString("0.0") + " GB" : unknown, root));
+            details.Add(Format(localizer, "hw.detail.os", "系统：{0}", RuntimeInformation.OSDescription));
+
+            var tier = Recommend(cores, memoryGb, vramGb, reasons, cpuName, diskFreeGb, localizer);
 
             return new HardwareReport(
-                string.IsNullOrWhiteSpace(cpuName) ? "未知" : cpuName,
+                string.IsNullOrWhiteSpace(cpuName) ? unknown : cpuName,
                 cores,
                 memoryGb,
-                string.IsNullOrWhiteSpace(gpuName) ? "未知" : gpuName,
+                string.IsNullOrWhiteSpace(gpuName) ? unknown : gpuName,
                 vramGb,
                 diskFreeGb,
                 tier,
@@ -99,62 +116,145 @@ namespace RePKG.Gui.Services
                 reasons);
         }
 
+        private static string Text(ILocalizer? localizer, string key, string fallback)
+            => localizer?.Get(key) ?? fallback;
+
+        private static string Format(ILocalizer? localizer, string key, string fallback, params object[] args)
+            => localizer?.Format(key, args) ?? string.Format(System.Globalization.CultureInfo.InvariantCulture, fallback, args);
+
         /// <summary>
-        /// 档位建议：编码主要吃 CPU（h264_mf 之外的编码器基本是软件编码），显存只做加分。
-        /// 规则写得保守——宁可建议低一档，也不要让老机器卡死。
+        /// 档位建议：编码主要吃 CPU（除了硬件编码器，其余基本都是软件编码），显存只做加分。
+        /// 第六轮修正：内存按 0.5 GB 容差判断（8 GB 机器实际报 7.9 GB），并且不再把双核机器
+        /// 一律压到「极低」——双核 + 8 GB 给「低」，双核 + 4 GB 才给「极低」。
         /// </summary>
-        internal static int Recommend(int cores, double memoryGb, double vramGb, List<string> reasons)
+        internal static int Recommend(
+            int cores,
+            double memoryGb,
+            double vramGb,
+            List<string> reasons,
+            string? cpuName = null,
+            double diskFreeGb = 0,
+            ILocalizer? localizer = null)
         {
             int tier;
 
-            if (cores >= 16 && memoryGb >= 32 && vramGb >= 12)
+            if (cores >= 16 && AtLeast(memoryGb, 32) && vramGb >= 12)
             {
                 tier = 8;
-                reasons.Add("16 核以上 + 32 GB 内存 + 12 GB 以上显存，可以放心用最高档。");
+                reasons.Add(Text(localizer, "hw.reason.max", "16 核以上、32 GB 内存、12 GB 以上显存，最高档没有压力。"));
             }
-            else if (cores >= 8 && memoryGb >= 16 && vramGb >= 6)
+            else if (cores >= 12 && AtLeast(memoryGb, 32) && vramGb >= 8)
+            {
+                tier = 7;
+                reasons.Add(Text(localizer, "hw.reason.veryHigh", "12 核以上、32 GB 内存、8 GB 以上显存，极高或最高都行。"));
+            }
+            else if (cores >= 8 && AtLeast(memoryGb, 16) && vramGb >= 6)
             {
                 tier = 6;
-                reasons.Add("8 核以上 + 16 GB 内存 + 6 GB 以上显存，可以跑高或极高档。");
+                reasons.Add(Text(localizer, "hw.reason.high", "8 核以上、16 GB 内存、6 GB 以上显存，适合高档。"));
             }
-            else if (cores >= 6 && memoryGb >= 12 && vramGb >= 4)
+            else if (cores >= 6 && AtLeast(memoryGb, 12) && vramGb >= 4)
             {
                 tier = 5;
-                reasons.Add("6 核以上、内存 12 GB 以上、有 4 GB 级独显，适合中等偏上。");
+                reasons.Add(Text(localizer, "hw.reason.aboveMedium", "6 核以上、12 GB 内存、4 GB 级独显，中等偏上比较稳。"));
             }
-            else if (cores >= 4 && memoryGb >= 8 && vramGb >= 2)
+            else if (cores >= 4 && AtLeast(memoryGb, 8) && vramGb >= 2)
             {
                 tier = 4;
-                reasons.Add("4 核以上、内存 8 GB 以上、有入门独显，均衡档最稳。");
+                reasons.Add(Text(localizer, "hw.reason.balancedGpu", "4 核以上、8 GB 内存、有入门独显，均衡档最合适。"));
             }
-            else if (cores >= 4 && memoryGb >= 8)
+            else if (cores >= 4 && AtLeast(memoryGb, 8))
             {
                 tier = 3;
-                reasons.Add("够 4 核和 8 GB 内存，但没有可用独显，建议中等偏下。");
+                reasons.Add(Text(localizer, "hw.reason.balancedNoGpu", "4 核 + 8 GB 内存但没有独显，建议中等偏下。"));
             }
-            else if (cores >= 2 && memoryGb >= 4)
+            else if (cores >= 2 && AtLeast(memoryGb, 8))
             {
                 tier = 2;
-                reasons.Add("CPU 或内存偏紧，低档更稳。");
+                reasons.Add(Text(localizer, "hw.reason.dualCore8Gb", "双核 + 8 GB 内存：低档能稳出片，再往上编码时间会明显变长。"));
+            }
+            else if (cores >= 2 && AtLeast(memoryGb, 4))
+            {
+                tier = 1;
+                reasons.Add(Text(localizer, "hw.reason.dualCoreLow", "双核且内存不足 8 GB，建议极低档，或先拿几十帧试跑。"));
             }
             else
             {
                 tier = 1;
-                reasons.Add("核数与内存都很紧，建议极低档，或先用少量帧试跑。");
+                reasons.Add(Text(localizer, "hw.reason.minimum", "单核或内存不足 4 GB，只能用最低档；帧数多时请耐心等待。"));
+            }
+
+            // 入门级 CPU（Pentium / Celeron / Atom 一类）核数够也可能很慢，封顶在中等偏下。
+            if (IsEntryLevelCpu(cpuName) && tier > 3)
+            {
+                tier = 3;
+                reasons.Add(Text(localizer, "hw.reason.entryCpu", "这颗 CPU 属于入门型号（Pentium / Celeron / Atom 等），档位封顶在中等偏下。"));
+            }
+
+            // 高端桌面型号在上面的核数表之外再给一档余量。
+            if (IsHighEndCpu(cpuName) && tier < 8)
+            {
+                tier += 1;
+                reasons.Add(Text(localizer, "hw.reason.highEndCpu", "CPU 属于高端型号，上调一档。"));
             }
 
             // 已经压到最高档就不再往上加，避免 Math.Min 把 8 变成 9。
             if (vramGb >= 8 && cores >= 12 && tier < 8)
             {
-                tier += 1;
-                reasons.Add("显存 8 GB 以上且核数充足，上调一档。");
+                tier = Math.Min(8, tier + 1);
+                reasons.Add(Text(localizer, "hw.reason.vramBoost", "显存 8 GB 以上且核数充足，上调一档。"));
             }
 
-            if (cores <= 2 || (memoryGb > 0 && memoryGb < 4))
-                tier = Math.Min(tier, 1);
+            if (diskFreeGb > 0 && diskFreeGb < 5)
+                reasons.Add(Text(localizer, "hw.reason.lowDisk", "输出盘剩余不足 5 GB，高档位生成的文件会更大，留意空间。"));
 
-            return tier;
+            // 只有单核或内存真的不够时才压到极低；双核 + 大内存不再被误伤。
+            if (cores <= 1 || (memoryGb > 0 && memoryGb < 4))
+                tier = 1;
+
+            return Math.Clamp(tier, 1, 8);
         }
+
+        /// <summary>内存/容量判断留 0.5 GB 余量：8 GB 机器通常报 7.9 GB，16 GB 报 15.6～15.9 GB。</summary>
+        private static bool AtLeast(double actual, double target) => actual > 0 && actual >= target - 0.5;
+
+        private static bool IsEntryLevelCpu(string? cpuName)
+        {
+            if (string.IsNullOrWhiteSpace(cpuName))
+                return false;
+
+            foreach (var keyword in EntryLevelCpuKeywords)
+            {
+                if (cpuName.Contains(keyword, StringComparison.OrdinalIgnoreCase))
+                    return true;
+            }
+
+            return false;
+        }
+
+        private static bool IsHighEndCpu(string? cpuName)
+        {
+            if (string.IsNullOrWhiteSpace(cpuName))
+                return false;
+
+            foreach (var keyword in HighEndCpuKeywords)
+            {
+                if (cpuName.Contains(keyword, StringComparison.OrdinalIgnoreCase))
+                    return true;
+            }
+
+            return false;
+        }
+
+        private static readonly string[] EntryLevelCpuKeywords =
+        {
+            "Pentium", "Celeron", "Atom", "Athlon", "Sempron", "E1-", "E2-", "N4000", "N5000", "J4000", "J5000"
+        };
+
+        private static readonly string[] HighEndCpuKeywords =
+        {
+            "i9-", "Ryzen 9", "Threadripper", "Ultra 9", "Xeon W"
+        };
 
         private static string ReadCpuName()
         {
@@ -223,41 +323,140 @@ namespace RePKG.Gui.Services
             if (!OperatingSystem.IsWindows())
                 return (string.Empty, 0);
 
-            try
+            var registry = ReadGpuFromRegistry();
+            var display = ReadGpuNamesFromDisplayDevices();
+
+            // 注册表里只有「Microsoft 基本显示适配器」这类占位名时，用 EnumDisplayDevices 的
+            // 真实适配器名兜底（第六轮：用户机器上显卡显示「未知」，正是只读了注册表）。
+            if (string.IsNullOrWhiteSpace(registry.Name) || IsPlaceholderGpu(registry.Name))
             {
-                using var root = Registry.LocalMachine.OpenSubKey(
-                    @"SYSTEM\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}");
+                if (!string.IsNullOrWhiteSpace(display))
+                    return (display, registry.VideoMemoryGigabytes);
 
-                if (root == null)
-                    return (string.Empty, 0);
+                return (registry.Name ?? string.Empty, registry.VideoMemoryGigabytes);
+            }
 
-                var bestName = string.Empty;
-                double bestVram = 0;
+            return registry;
+        }
 
-                foreach (var subKeyName in root.GetSubKeyNames())
+        private static (string Name, double VideoMemoryGigabytes) ReadGpuFromRegistry()
+        {
+            var bestName = string.Empty;
+            double bestVram = 0;
+
+            // 32/64 位视图都试一遍：有的驱动只写在其中一个视图里。
+            foreach (var view in new[] { RegistryView.Registry64, RegistryView.Registry32 })
+            {
+                try
                 {
-                    using var sub = root.OpenSubKey(subKeyName);
+                    using var baseKey = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, view);
+                    using var root = baseKey.OpenSubKey(
+                        @"SYSTEM\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}");
 
-                    if (sub?.GetValue("DriverDesc") is not string name || string.IsNullOrWhiteSpace(name))
+                    if (root == null)
                         continue;
 
-                    var vram = ReadVideoMemory(sub);
-
-                    // 多显卡时取显存最大的那块；集显通常读不到 qwMemorySize。
-                    if (vram > bestVram || string.IsNullOrEmpty(bestName))
+                    foreach (var subKeyName in root.GetSubKeyNames())
                     {
-                        bestName = name;
-                        bestVram = Math.Max(bestVram, vram);
+                        using var sub = root.OpenSubKey(subKeyName);
+
+                        if (sub == null)
+                            continue;
+
+                        var name = sub.GetValue("DriverDesc") as string;
+
+                        if (string.IsNullOrWhiteSpace(name))
+                            continue;
+
+                        var vram = ReadVideoMemory(sub);
+
+                        // 多显卡时取显存最大的那块；集显通常读不到 qwMemorySize。
+                        if (vram > bestVram || string.IsNullOrEmpty(bestName))
+                        {
+                            bestName = name;
+                            bestVram = Math.Max(bestVram, vram);
+                        }
                     }
                 }
+                catch (Exception)
+                {
+                }
+            }
 
-                return (bestName, bestVram);
+            return (bestName, bestVram);
+        }
+
+        private static bool IsPlaceholderGpu(string name) =>
+            name.Contains("Microsoft Basic", StringComparison.OrdinalIgnoreCase) ||
+            name.Contains("Basic Render", StringComparison.OrdinalIgnoreCase) ||
+            name.Contains("远程显示", StringComparison.OrdinalIgnoreCase) ||
+            name.Contains("Remote Display", StringComparison.OrdinalIgnoreCase);
+
+        /// <summary>
+        /// 用 EnumDisplayDevices 枚举显示适配器名称（不依赖 WMI / 注册表）。
+        /// 只取挂在桌面上的适配器，跳过「Microsoft Basic Render Driver」这类虚拟设备。
+        /// </summary>
+        private static string ReadGpuNamesFromDisplayDevices()
+        {
+            try
+            {
+                var names = new List<string>();
+
+                for (uint index = 0; ; index++)
+                {
+                    var device = new DisplayDevice { cb = Marshal.SizeOf<DisplayDevice>() };
+
+                    if (!EnumDisplayDevices(null, index, ref device, 0))
+                        break;
+
+                    if ((device.StateFlags & DisplayDeviceAttachedToDesktop) == 0)
+                        continue;
+
+                    var name = device.DeviceString?.Trim();
+
+                    if (string.IsNullOrEmpty(name) || IsPlaceholderGpu(name) || names.Contains(name))
+                        continue;
+
+                    names.Add(name);
+                }
+
+                return string.Join(" / ", names);
             }
             catch (Exception)
             {
-                return (string.Empty, 0);
+                return string.Empty;
             }
         }
+
+        private const uint DisplayDeviceAttachedToDesktop = 0x1;
+
+        [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+        private struct DisplayDevice
+        {
+            public int cb;
+
+            [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)]
+            public string DeviceName;
+
+            [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 128)]
+            public string DeviceString;
+
+            public uint StateFlags;
+
+            [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 128)]
+            public string DeviceID;
+
+            [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 128)]
+            public string DeviceKey;
+        }
+
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static extern bool EnumDisplayDevices(
+            string? device,
+            uint deviceIndex,
+            ref DisplayDevice displayDevice,
+            uint flags);
 
         /// <summary>
         /// 读显存。同一个值在不同机器上可能是 REG_QWORD（long/ulong）、REG_DWORD（int/uint）

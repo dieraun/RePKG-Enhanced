@@ -1,14 +1,12 @@
 // 基于 notscuffed/RePKG (MIT) 二次修改 —— 新增文件（RePKG-Enhanced）
-// 主窗口壳：四栏导航 + 语言 + 启动自检 + 全局状态。各模式的列表/选择/导出状态
-// 分别由 PreviewModeViewModel / UnpackModeViewModel / ConvertModeViewModel 持有，
-// 切换标签页不共享、也不清空彼此的进行中任务（T7）。
+// 主窗口壳：预览 / 解包 / 转换 / 设置 / 关于 五个标签页 + 启动自检 + 全局状态。
+// 各模式的列表/选择/导出状态分别由各自的 ViewModel 持有，切换标签页不共享、也不清空进行中的任务。
 
 using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
 using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
-using CommunityToolkit.Mvvm.Input;
 using RePKG.Gui.Services;
 using RePKG.Muxing;
 using RePKG.Shared.Localization;
@@ -47,8 +45,18 @@ namespace RePKG.Gui.ViewModels
             PreviewMode = new PreviewModeViewModel(dialogs, localizer, _settings, dispatcher);
             UnpackMode = new UnpackModeViewModel(dialogs, localizer, _settings, IsNewUser, dispatcher);
             ConvertMode = new ConvertModeViewModel(dialogs, localizer, _settings, dispatcher);
-            About = new AboutWindowViewModel(localizer, _dialogs.OpenExternalAsync, settings: _settings);
+
             Environment = new EnvironmentCheckViewModel(localizer, _dialogs.OpenExternalAsync);
+
+            AboutPage = new AboutPageViewModel(localizer, _dialogs.OpenExternalAsync, Environment);
+
+            Settings = new SettingsViewModel(
+                localizer,
+                _settings,
+                openTextFile: _dialogs.OpenTextFileAsync,
+                revealInFolder: _dialogs.RevealInFileManager,
+                applyTheme: GuiTheme.Apply,
+                openExternal: _dialogs.OpenExternalAsync);
 
             _localizer.LanguageChanged += OnLanguageChanged;
         }
@@ -61,9 +69,13 @@ namespace RePKG.Gui.ViewModels
 
         public ConvertModeViewModel ConvertMode { get; }
 
-        public AboutWindowViewModel About { get; }
+        /// <summary>「设置」页：语言、主题、配置文件、错误文件夹、检查更新。</summary>
+        public SettingsViewModel Settings { get; }
 
-        /// <summary>「环境检测」页（原「关于」标签页的位置；关于改为菜单里的模态窗口）。</summary>
+        /// <summary>「关于」页：版本、作者、仓库、第三方组件，以及原「环境检测」表格。</summary>
+        public AboutPageViewModel AboutPage { get; }
+
+        /// <summary>环境检测表格（关于页里嵌入的那一份）。</summary>
         public EnvironmentCheckViewModel Environment { get; }
 
         /// <summary>没有 settings.json 的新用户：只有界面首启显示「推荐」，不写回设置。</summary>
@@ -78,15 +90,12 @@ namespace RePKG.Gui.ViewModels
         [ObservableProperty]
         private int _selectedTabIndex;
 
-        /// <summary>语言菜单当前选中项（"system"/"zh"/"en"），用于单选菜单打勾。</summary>
-        public string LanguageSettingValue => AppLanguages.ToSettingValue(_localizer.Setting);
-
         public void Initialize()
         {
             UnpackMode.Initialize();
 
-            // 首启更新检查：不阻塞窗口显示；内部吞掉一切异常，失败只写关于页状态。
-            _ = About.AutoCheckOnStartupAsync();
+            // 首启更新检查：不阻塞窗口显示；内部吞掉一切异常，失败只写设置页的状态文字。
+            _ = Settings.AutoCheckOnStartupAsync();
         }
 
         /// <summary>拖放按当前标签页交给对应模式；转换模式直接收下 PNG/MP4/OGG/MP3。</summary>
@@ -149,19 +158,7 @@ namespace RePKG.Gui.ViewModels
             PreviewMode.RefreshLanguage();
             UnpackMode.RefreshLanguage();
             ConvertMode.RefreshLanguage();
-
-            OnPropertyChanged(nameof(LanguageSettingValue));
         }
-
-        [RelayCommand]
-        private void SetLanguage(string? value)
-        {
-            _localizer.SetLanguage(AppLanguages.FromSettingValue(value));
-            OnPropertyChanged(nameof(LanguageSettingValue));
-        }
-
-        [RelayCommand]
-        private Task ShowAboutAsync() => _dialogs.ShowAboutAsync();
 
         public void Dispose()
         {
@@ -170,8 +167,8 @@ namespace RePKG.Gui.ViewModels
             PreviewMode.Dispose();
             UnpackMode.Dispose();
             ConvertMode.Dispose();
-            About.Dispose();
-            Environment.Dispose();
+            Settings.Dispose();
+            AboutPage.Dispose();
         }
     }
 }

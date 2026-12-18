@@ -4,6 +4,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Threading;
@@ -520,6 +521,16 @@ namespace RePKG.Shared.Conversion
             }
 
             encoder.Finish(cancellationToken);
+
+            // 让用户能直接核对「所有图片都进去了」：帧数 × 每帧停留 × 循环数 = 视频时长。
+            var totalMilliseconds = holdMilliseconds > 0
+                ? batch.Paths.Count * (long)holdMilliseconds * loops
+                : (long)Math.Round(batch.Paths.Count * (double)loops * 1000d / Math.Max(1, framesPerSecond));
+
+            batch.Notes.Add(new ConversionMessage(
+                "gui.convert.note.frameSummary",
+                batch.Paths.Count.ToString(CultureInfo.InvariantCulture),
+                (totalMilliseconds / 1000d).ToString("0.#", CultureInfo.InvariantCulture)));
 
             // 自动优选全部失败、回退 MPEG-4 Part 2 时给出可见警告（任务卡 T2）。
             if (encoder.UsedCodecFallback)

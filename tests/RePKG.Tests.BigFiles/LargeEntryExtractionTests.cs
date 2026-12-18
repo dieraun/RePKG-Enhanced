@@ -67,7 +67,7 @@ namespace RePKG.Tests.BigFiles
                            1 << 20, FileOptions.SequentialScan))
                 {
                     var before = GC.GetTotalAllocatedBytes(precise: true);
-                    copied = EntryExtractor.CopyEntry(source, entry, output);
+                    copied = EntryExtractor.CopyEntry(source, entry, output, cancellationToken: TestContext.Current.CancellationToken);
                     var after = GC.GetTotalAllocatedBytes(precise: true);
                     allocatedBytes = after - before;
                 }
@@ -136,13 +136,17 @@ namespace RePKG.Tests.BigFiles
                 byte[] hashA, hashB;
                 using (var sinkA = new HashingSink())
                 {
-                    Assert.Equal(entrySize, EntryExtractor.CopyEntry(source, source.Entries[0], sinkA));
+                    Assert.Equal(entrySize,
+                        EntryExtractor.CopyEntry(source, source.Entries[0], sinkA,
+                            cancellationToken: TestContext.Current.CancellationToken));
                     hashA = sinkA.FinishHash();
                 }
 
                 using (var sinkB = new HashingSink())
                 {
-                    Assert.Equal(entrySize, EntryExtractor.CopyEntry(source, source.Entries[1], sinkB));
+                    Assert.Equal(entrySize,
+                        EntryExtractor.CopyEntry(source, source.Entries[1], sinkB,
+                            cancellationToken: TestContext.Current.CancellationToken));
                     hashB = sinkB.FinishHash();
                 }
 

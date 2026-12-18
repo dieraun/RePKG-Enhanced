@@ -117,6 +117,13 @@ public sealed class AppSettings
             };
         }
 
+    /// <summary>
+    /// 界面主题：system（跟随系统，默认）/ dark（深色）/ light（浅色）。
+    /// 只在 GUI 使用；CLI 忽略。
+    /// </summary>
+    // 新增键不升 CurrentVersion（ADR-038）：缺键走默认值 system。
+    public string Theme { get; set; } = "system";
+
     /// <summary>帧尺寸策略归一化：只接受 pad/crop/reject，非法值回落 pad。</summary>
     public static string NormalizeFrameFitMode(string? value) => (value ?? string.Empty).Trim().ToLowerInvariant() switch
     {
@@ -135,12 +142,21 @@ public sealed class AppSettings
         _ => "high"
     };
 
+    /// <summary>主题归一化：只接受 system/dark/light，非法值回落 system（跟随系统）。</summary>
+    public static string NormalizeTheme(string? value) => (value ?? string.Empty).Trim().ToLowerInvariant() switch
+    {
+        "dark" => "dark",
+        "light" => "light",
+        _ => "system"
+    };
+
     /// <summary>克隆一份，避免外部改到已保存的实例。</summary>
     public AppSettings Clone()
     {
         var clone = new AppSettings
         {
             Language = Language,
+            Theme = Theme,
             DefaultSelection = DefaultSelection,
             IncludeMaterialJson = IncludeMaterialJson,
             TexMaxEntryMegabytes = TexMaxEntryMegabytes,
@@ -179,6 +195,7 @@ public sealed class AppSettings
         TexMaxEntryMegabytes = TexLimits.NormalizeMegabytes(TexMaxEntryMegabytes);
         PreviewMaxMegabytes = TexLimits.NormalizeMegabytes(PreviewMaxMegabytes, TexLimits.GuiMaximumMegabytes);
         PreviewQualityMode = NormalizePreviewQualityMode(PreviewQualityMode);
+        Theme = NormalizeTheme(Theme);
         Concurrency = Math.Clamp(Concurrency, 1, Math.Max(1, Environment.ProcessorCount));
         EntryConcurrency = Math.Clamp(EntryConcurrency, 1, 4);
         CopyBufferMegabytes = CopyBufferMegabytes is 1 or 4 or 8 ? CopyBufferMegabytes : 1;
@@ -203,7 +220,8 @@ public sealed class AppSettings
 }
 
 /// <summary>
-/// <c>%APPDATA%RePKG-Enhancedsettings.json</c> 读写。
+/// <c>settings.json</c> 读写：默认放在程序目录（便携式），旧版本的
+/// <c>%APPDATA%RePKG-Enhanced\settings.json</c> 会在首次启动时自动搬过来。
 /// 读失败（文件损坏、权限不足）一律退回默认值——设置永远不能阻止程序启动。
 /// </summary>
 public sealed class SettingsStore
@@ -219,12 +237,91 @@ public sealed class SettingsStore
     // 属于必须迁移的情况，所以这里升到 7，并在 Migrate 的 case 6 里重映射旧下标（ADR-039）。
     public const int CurrentVersion = 7;
 
-    /// <summary>默认设置目录（<c>%APPDATA%RePKG-Enhanced</c>）。</summary>
-    public static string DefaultDirectory
+    /// <summary>旧版本的设置目录（<c>%APPDATA%RePKG-Enhanced</c>），只用于一次性搬迁。</summary>
+    public static string LegacyDirectory
         => System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), FolderName);
 
-    /// <summary>默认设置文件路径。</summary>
-    public static string DefaultPath => System.IO.Path.Combine(DefaultDirectory, FileName);
+    /// <summary>旧版本的设置文件路径。</summary>
+    public static string DefaultPath => System.IO.Path.Combine(LegacyDirectory, FileName);
+
+    /// <summary>便携设置文件路径：和 exe 放在同一目录。</summary>
+    public static string PortablePath => System.IO.Path.Combine(AppContext.BaseDirectory, FileName);
+
+    /// <summary>
+    /// 决定本次运行使用哪份设置文件，并把旧位置的文件搬过来（只搬一次）：
+    /// 1. 程序目录可写且已有 settings.json → 直接用；
+    /// 2. 程序目录可写、没有 settings.json，但 <c>%APPDATA%</c> 里有旧文件 → 复制到程序目录后再用（旧文件保留，不删除）；
+    /// 3. 程序目录可写、两处都没有 → 仍然用程序目录路径，首次保存时自动创建；
+    /// 4. 程序目录不可写（只读安装盘等）→ 回落到 <c>%APPDATA%</c> 的旧路径，设置仍可读取和保存。
+    /// 搬迁过程吞掉异常：旧文件损坏等搬不动时继续用程序目录（大不了重新生成）。
+    /// </summary>
+    public static string ResolvePortablePath()
+        => ResolvePortable(PortablePath, DefaultPath);
+
+    /// <summary>搬迁与只读回落规则本体（参数化以便单测，不碰真实的 %APPDATA%）。</summary>
+    public static string ResolvePortable(string portablePath, string legacyPath)
+    {
+        var portableDirectory = System.IO.Path.GetDirectoryName(portablePath);
+
+        // 只读安装盘：程序目录里连探针文件都建不出来，设置改写 %APPDATA% 的回落路径。
+        if (string.IsNullOrEmpty(portableDirectory) || !CanWriteDirectory(portableDirectory))
+            return legacyPath;
+
+        try
+        {
+            if (File.Exists(portablePath))
+                return portablePath;
+
+            if (File.Exists(legacyPath))
+            {
+                Directory.CreateDirectory(portableDirectory);
+                File.Copy(legacyPath, portablePath, overwrite: false);
+            }
+        }
+        catch (Exception)
+        {
+            // 旧文件损坏等：直接用程序目录路径，保存失败由 Save 决定。
+        }
+
+        return portablePath;
+    }
+
+    /// <summary>目录不存在时先建出来，再写入并立刻删除探针文件，确认目录真的可写（已存在但只读的目录也能识别）。</summary>
+    private static bool CanWriteDirectory(string directory)
+    {
+        string? probe = null;
+
+        try
+        {
+            Directory.CreateDirectory(directory);
+            probe = System.IO.Path.Combine(directory, ".repkg-write-probe-" + Guid.NewGuid().ToString("N"));
+
+            using (new FileStream(probe, FileMode.CreateNew, FileAccess.Write, FileShare.None, 1, FileOptions.DeleteOnClose))
+            {
+            }
+
+            return true;
+        }
+        catch (Exception)
+        {
+            return false;
+        }
+        finally
+        {
+            if (probe != null)
+            {
+                try
+                {
+                    if (File.Exists(probe))
+                        File.Delete(probe);
+                }
+                catch (Exception)
+                {
+                    // 清理探针失败不影响判定。
+                }
+            }
+        }
+    }
 
     private readonly string _filePath;
     private readonly bool _persist;
@@ -243,9 +340,9 @@ public sealed class SettingsStore
     }
 
     /// <summary>
-    /// 只在内存里用的设置（不落盘）。测试用，避免碰到真实 <c>%APPDATA%</c>。
+    /// 只在内存里用的设置（不落盘）。测试与无头环境用；显示路径仍按便携位置，界面上不会指回 %APPDATA%。
     /// </summary>
-    public static SettingsStore InMemory() => new(null, persist: false);
+    public static SettingsStore InMemory() => new(PortablePath, persist: false);
 
     /// <summary>设置文件路径（命名为 FilePath 以免遮蔽 <see cref="System.IO.Path"/>）。</summary>
     public string FilePath => _filePath;
@@ -286,6 +383,8 @@ public sealed class SettingsStore
             {
                 settings.Language = AppLanguages.FromSettingValue(language.GetString());
             }
+
+            settings.Theme = AppSettings.NormalizeTheme(ReadString(root, "theme") ?? settings.Theme);
 
             if (root.TryGetProperty("defaultSelection", out var selection) && selection.ValueKind == JsonValueKind.String)
             {
@@ -461,6 +560,8 @@ public sealed class SettingsStore
         Add("设置版本，程序自动维护，不建议手改。 / Settings schema version, maintained by the app; do not edit.", "version", CurrentVersion.ToString(CultureInfo.InvariantCulture));
         Add("界面语言 system / zh / en。 / UI language: system / zh / en.",
             "language", Quote(AppLanguages.ToSettingValue(settings.Language)));
+        Add("界面主题 system / dark / light（跟随系统 / 深色 / 浅色）。 / UI theme: system / dark / light.",
+            "theme", Quote(AppSettings.NormalizeTheme(settings.Theme)));
         Add("解包默认勾选 media / recommended / text / audio / other / all / none。 / Default selection for unpacking.",
             "defaultSelection", Quote(EntrySelectionRules.ToSettingValue(settings.DefaultSelection)));
         Add("解包时是否导出材质 JSON。 / Export material JSON together with textures.",
@@ -507,8 +608,10 @@ public sealed class SettingsStore
             "composeMp4", Json(settings.ComposeMp4));
         Add("三栏宽度像素，拖动分隔条自动写回。 / Pane widths in px, saved when you drag the splitters.",
             "packagePaneWidth", Json(Math.Round(settings.PackagePaneWidth, 1)));
-        Add(null, "entryPaneWidth", Json(Math.Round(settings.EntryPaneWidth, 1)));
-        Add(null, "previewPaneWidth", Json(Math.Round(settings.PreviewPaneWidth, 1)));
+        Add("中栏（条目列表）宽度像素。 / Entry list pane width in px.",
+            "entryPaneWidth", Json(Math.Round(settings.EntryPaneWidth, 1)));
+        Add("右栏（预览）宽度像素。 / Preview pane width in px.",
+            "previewPaneWidth", Json(Math.Round(settings.PreviewPaneWidth, 1)));
         Add("最近打开的目录，程序自动维护。 / Recent folders, managed by the app.",
             "recentDirectories", BuildStringArray(settings.RecentDirectories));
 

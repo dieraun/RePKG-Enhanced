@@ -8,6 +8,7 @@ using System.IO;
 using System.Threading.Tasks;
 using Avalonia;
 using Avalonia.Headless;
+using Avalonia.Controls;
 using Avalonia.Headless.XUnit;
 using Avalonia.Input;
 using Avalonia.Input.Raw;
@@ -188,14 +189,14 @@ namespace RePKG.Tests.Gui
         [AvaloniaTheory]
         [InlineData("zh")]
         [InlineData("en")]
-        public async Task AboutWindow_RendersInBothLanguages(string languageName)
+        public async Task AboutPage_RendersInBothLanguages(string languageName)
         {
             var language = languageName == "zh" ? AppLanguage.Chinese : AppLanguage.English;
             var localizer = new Localizer(language: language);
             LocalizationResources.Apply(Avalonia.Application.Current!, localizer);
 
-            using var aboutViewModel = new AboutWindowViewModel(localizer);
-            var window = new AboutWindow { DataContext = aboutViewModel };
+            using var aboutViewModel = new AboutPageViewModel(localizer);
+            var window = new Window { Width = 900, Height = 700, Content = new AboutPage { DataContext = aboutViewModel } };
             window.Show();
 
             Avalonia.Application.Current!.RequestedThemeVariant = ThemeVariant.Light;
@@ -204,7 +205,7 @@ namespace RePKG.Tests.Gui
             Assert.NotNull(frame);
 
             Directory.CreateDirectory(ArtifactDirectory);
-            var path = Path.Combine(ArtifactDirectory, $"about-{languageName}.png");
+            var path = Path.Combine(ArtifactDirectory, $"about-page-{languageName}.png");
 
 #pragma warning disable CS0618
             frame!.Save(path);
@@ -213,6 +214,31 @@ namespace RePKG.Tests.Gui
             Assert.True(new FileInfo(path).Length > 3000, "关于窗口截图太小");
 
             await Task.CompletedTask;
+            window.Close();
+        }
+
+        [AvaloniaFact]
+        public void SettingsPage_RendersWithoutBindingErrors()
+        {
+            var localizer = new Localizer(language: AppLanguage.Chinese);
+            LocalizationResources.Apply(Avalonia.Application.Current!, localizer);
+
+            using var viewModel = new SettingsViewModel(localizer, SettingsStore.InMemory());
+            var window = new Window { Width = 900, Height = 700, Content = new SettingsView { DataContext = viewModel } };
+            window.Show();
+
+            var frame = window.CaptureRenderedFrame();
+            Assert.NotNull(frame);
+
+            Directory.CreateDirectory(ArtifactDirectory);
+            var path = Path.Combine(ArtifactDirectory, "settings-page-zh.png");
+
+#pragma warning disable CS0618
+            frame!.Save(path);
+#pragma warning restore CS0618
+
+            Assert.True(new FileInfo(path).Length > 3000, "设置页截图太小");
+
             window.Close();
         }
 

@@ -43,8 +43,8 @@ internal static class CatalogApp
             .Add("about.runtime", "运行环境", "Runtime")
             .Add("about.offline", "联网状态", "Network")
             .Add("about.offline.value",
-                "首次启动自动检查一次更新（可在关于页关闭）；其余时间仅在你点击「检查更新」时联网",
-                "Checks once on first launch (disable it in About); otherwise connects only when you click \"Check for updates\"")
+                "首次启动自动检查一次更新（可在「设置」里关闭）；其余时间仅在你点击「检查更新」时联网",
+                "Checks once on first launch (can be turned off in Settings); otherwise connects only when you click \"Check for updates\"")
             .Add("about.reveal", "打开所在文件夹", "Show in folder")
             .Add("about.copied", "已复制到剪贴板", "Copied to clipboard")
             .Add("about.copyDiagnostics", "复制诊断信息", "Copy diagnostics")

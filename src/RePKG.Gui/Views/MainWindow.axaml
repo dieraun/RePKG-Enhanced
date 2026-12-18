@@ -10,24 +10,9 @@
         MinWidth="900" MinHeight="600"
         DragDrop.AllowDrop="True">
 
-  <!-- T7：四栏导航。每个标签页有自己的 ViewModel 与状态，切换时互不清空。 -->
-  <Grid RowDefinitions="Auto,*" Margin="10">
-
-    <Menu Grid.Row="0" Margin="0,0,0,6">
-      <MenuItem Header="{DynamicResource lang.menu}">
-        <MenuItem Header="{DynamicResource lang.system}"
-                  Command="{CompiledBinding SetLanguageCommand}" CommandParameter="system" />
-        <Separator />
-        <MenuItem Header="{DynamicResource lang.zh}"
-                  Command="{CompiledBinding SetLanguageCommand}" CommandParameter="zh" />
-        <MenuItem Header="{DynamicResource lang.en}"
-                  Command="{CompiledBinding SetLanguageCommand}" CommandParameter="en" />
-      </MenuItem>
-      <MenuItem Header="{DynamicResource about.menu}"
-                Command="{CompiledBinding ShowAboutCommand}" />
-    </Menu>
-
-    <TabControl Grid.Row="1" SelectedIndex="{CompiledBinding SelectedTabIndex}">
+  <!-- 四栏导航 + 设置 + 关于。顶部菜单已去掉：语言/主题进「设置」，版本与第三方信息进「关于」。 -->
+  <Grid RowDefinitions="*" Margin="10">
+    <TabControl Grid.Row="0" SelectedIndex="{CompiledBinding SelectedTabIndex}">
       <TabItem Header="{DynamicResource gui.tab.preview}">
         <views:PreviewModeView DataContext="{CompiledBinding PreviewMode}" Margin="0,6,0,0" />
       </TabItem>
@@ -37,8 +22,11 @@
       <TabItem Header="{DynamicResource gui.tab.convert}">
         <views:ConvertModeView DataContext="{CompiledBinding ConvertMode}" Margin="0,6,0,0" />
       </TabItem>
-      <TabItem Header="{DynamicResource gui.tab.envcheck}">
-        <views:EnvironmentCheckView DataContext="{CompiledBinding Environment}" Margin="0,6,0,0" />
+      <TabItem Header="{DynamicResource gui.tab.settings}">
+        <views:SettingsView DataContext="{CompiledBinding Settings}" Margin="0,6,0,0" />
+      </TabItem>
+      <TabItem Header="{DynamicResource gui.tab.about}">
+        <views:AboutPage DataContext="{CompiledBinding AboutPage}" Margin="0,6,0,0" />
       </TabItem>
     </TabControl>
   </Grid>

@@ -4,6 +4,7 @@
 // 之后由视图模型的语言菜单即时切换，本类只负责把资源字典换成新语言。
 
 using System;
+using System.Threading.Tasks;
 
 using Avalonia;
 using Avalonia.Controls;
@@ -31,24 +32,77 @@ namespace RePKG.Gui
         {
             if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
             {
-                var settings = new SettingsStore();
+                // 便携式设置：和 exe 同目录；旧版本留在 %APPDATA% 的文件在首次启动时自动搬过来。
+                var settings = new SettingsStore(SettingsStore.ResolvePortablePath());
                 var language = LanguageResolver.Resolve(null, settings);
                 var localizer = new Localizer(language: language);
+
+                // 主题在装配任何窗口之前落地，避免先亮白底再闪成深色。
+                var current = settings.Load();
+                GuiTheme.Apply(current.Theme);
+
+                // 首次启动就落下 settings.json 与 errors（正常在程序目录；只读安装盘回落到 %APPDATA%）。
+                try
+                {
+                    if (!settings.Exists)
+                        settings.Save(current);
+
+                    ErrorReportWriter.EnsureDirectory();
+                }
+                catch (Exception)
+                {
+                    // 写盘失败不打断启动：本次用已读到的设置继续跑。
+                }
 
                 LocalizationResources.Apply(this, localizer);
 
                 // 换语言时只刷新资源字典；视图模型自己订阅同一个事件刷新状态文案
                 localizer.LanguageChanged += (_, _) => LocalizationResources.Apply(this, localizer);
 
-                var window = new MainWindow();
+                // 第六轮：先亮启动封面，再装配主窗口。主窗口以透明、不进任务栏的方式先创建，
+                // 等启动封面停留够最短时长后一起切换，避免「封面一闪而过」或白屏。
+                var splash = new SplashWindow(localizer);
+                splash.Show();
+
+                MainWindow window;
+
+                try
+                {
+                    window = new MainWindow { Opacity = 0, ShowInTaskbar = false };
+                }
+                catch
+                {
+                    splash.Close();
+                    throw;
+                }
+
                 var dialogs = new StorageDialogService(window, localizer, settings);
                 var viewModel = new MainWindowViewModel(dialogs, localizer, settings);
 
                 window.DataContext = viewModel;
                 HookGlobalExceptions(window, localizer);
 
+                const int splashMinimumMilliseconds = 800;
+                var startupClock = System.Diagnostics.Stopwatch.StartNew();
+
                 window.Opened += async (_, _) =>
                 {
+                    try
+                    {
+                        var remaining = splashMinimumMilliseconds - (int)startupClock.ElapsedMilliseconds;
+
+                        if (remaining > 0)
+                            await Task.Delay(remaining);
+
+                        window.Opacity = 1;
+                        window.ShowInTaskbar = true;
+                        window.Activate();
+                    }
+                    finally
+                    {
+                        splash.Close();
+                    }
+
                     viewModel.Initialize();
 
                     // 启动自检（7.1-5）：原生库未加载或缺 MPEG-4/AAC 编码器时先给一次可见提示。
@@ -109,15 +163,14 @@ namespace RePKG.Gui
 
                 _errorNoticeShown = true;
 
-                var message = string.IsNullOrEmpty(path)
-                    ? localizer.Get("gui.crash.messageNoPath")
-                    : localizer.Format("gui.crash.message", path);
+                // 崩溃/未知异常走统一错误窗口的「非常见」形态：说明没预料到 + 指出日志在那里。
+                var content = ErrorDialogContent.Unknown(
+                    localizer,
+                    exception.ToString(),
+                    string.IsNullOrEmpty(path) ? null : path,
+                    ErrorReportWriter.EnsureDirectory());
 
-                _ = NoticeWindow.ShowAsync(
-                    window,
-                    localizer.Get("gui.crash.title"),
-                    message,
-                    localizer.Get("gui.notice.ok"));
+                _ = ErrorWindow.ShowAsync(window, localizer, content);
             });
         }
     }
