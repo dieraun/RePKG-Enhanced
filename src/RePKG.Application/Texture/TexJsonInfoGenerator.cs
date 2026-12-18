@@ -29,7 +29,11 @@ namespace RePKG.Application.Texture
                 writer.WriteBoolean("bleedtransparentcolors", true);
                 writer.WriteBoolean("clampuvs", tex.HasFlag(TexFlags.ClampUVs));
                 writer.WriteString("format", tex.Header.Format.ToString().ToLowerInvariant());
-                writer.WriteString("nomip", BoolLiteral(tex.FirstImage.Mipmaps.Count == 1));
+                // 导出只读第 0 级时 Mipmaps 只剩一项，nomip 必须看 TEX 声明的原始总级数，输出与原版保持逐字节一致。
+                var totalMipmaps = tex.FirstImage is TexImage texImage && texImage.TotalMipmapCount > 0
+                    ? texImage.TotalMipmapCount
+                    : tex.FirstImage.Mipmaps.Count;
+                writer.WriteString("nomip", BoolLiteral(totalMipmaps == 1));
                 writer.WriteString("nointerpolation", BoolLiteral(tex.HasFlag(TexFlags.NoInterpolation)));
                 writer.WriteString("nonpoweroftwo", BoolLiteral(
                     !NumberIsPowerOfTwo(tex.Header.ImageWidth) || !NumberIsPowerOfTwo(tex.Header.ImageHeight)));

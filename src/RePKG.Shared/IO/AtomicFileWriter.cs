@@ -18,22 +18,25 @@ namespace RePKG.Shared.IO
     {
         private readonly string _targetPath;
         private readonly string _tempPath;
+        private readonly bool _flushToDisk;
+        private long _committedLength;
         private FileStream? _stream;
         private bool _committed;
         private bool _disposed;
 
-        private AtomicFileWriter(string targetPath, string tempPath, FileStream stream)
+        private AtomicFileWriter(string targetPath, string tempPath, FileStream stream, bool flushToDisk)
         {
             _targetPath = targetPath;
             _tempPath = tempPath;
             _stream = stream;
+            _flushToDisk = flushToDisk;
         }
 
         /// <summary>写入目标数据的流。只写不读，顺序写。</summary>
         public Stream Stream => _stream ?? throw new ObjectDisposedException(nameof(AtomicFileWriter));
 
-        /// <summary>已写入的字节数。</summary>
-        public long BytesWritten => _stream?.Length ?? 0;
+        /// <summary>已写入的字节数；提交释放流后仍保留真实长度，供导出统计与进度使用。</summary>
+        public long BytesWritten => _stream?.Length ?? _committedLength;
 
         /// <summary>临时文件绝对路径（诊断用）。</summary>
         public string TempPath => _tempPath;
@@ -44,8 +47,11 @@ namespace RePKG.Shared.IO
         /// <summary>
         /// 在 <paramref name="targetPath"/> 旁创建临时文件并返回写入器。
         /// 目标目录不存在时会创建。
+        /// bufferSize 默认 1 MiB，与大块复制缓冲对齐，减少系统调用次数。
+        /// flushToDisk 默认 true，保持设置/单文件等路径的强耐久保证；批量导出可显式传 false，
+        /// 只做 Flush 到操作系统缓存（原子写入仍然成立），由调用方按场景权衡掉电耐久。
         /// </summary>
-        public static AtomicFileWriter Create(string targetPath, int bufferSize = 1 << 16)
+        public static AtomicFileWriter Create(string targetPath, int bufferSize = 1 << 20, bool flushToDisk = true)
         {
             if (string.IsNullOrWhiteSpace(targetPath))
                 throw new ArgumentException("目标路径为空", nameof(targetPath));
@@ -71,7 +77,7 @@ namespace RePKG.Shared.IO
                 bufferSize,
                 FileOptions.SequentialScan);
 
-            return new AtomicFileWriter(target, temp, stream);
+            return new AtomicFileWriter(target, temp, stream, flushToDisk);
         }
 
         /// <summary>
@@ -86,8 +92,10 @@ namespace RePKG.Shared.IO
 
             var stream = _stream!;
 
-            // 先把数据刷到磁盘，再改名：否则掉电可能留下 0 字节的"最终文件"
-            stream.Flush(flushToDisk: true);
+            // 默认先把数据刷到磁盘再改名，避免掉电留下 0 字节的"最终文件"；
+            // 批量导出显式选择 flushToDisk:false 时仍先把用户态缓冲刷给操作系统，再原子改名。
+            stream.Flush(flushToDisk: _flushToDisk);
+            _committedLength = stream.Length;
             stream.Dispose();
             _stream = null;
 

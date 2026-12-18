@@ -53,6 +53,12 @@ namespace RePKG.Shared.Export
         /// <summary>复制缓冲区大小；必须 ≥ <c>Constants.MinimumCopyBufferSize</c>。</summary>
         public int CopyBufferSize { get; set; } = 1 << 20;
 
+        /// <summary>
+        /// 每个输出文件提交时是否执行 fsync（Flush(true)）。默认 true，保持 CLI 与强耐久场景的既有语义；
+        /// GUI 批量导出可显式设为 false：仍写临时文件并原子改名，只省掉每文件一次落盘等待。
+        /// </summary>
+        public bool FlushWritesToDisk { get; set; } = true;
+
         /// <summary>取消后是否删除已完成条目（默认 false：保留已完成，只清理未完成的临时文件）。</summary>
         public bool RollbackOnCancel { get; set; }
 

@@ -13,6 +13,7 @@ namespace RePKG.Gui.ViewModels
     {
         private bool _suppressSelectionPropagation;
         private readonly ILocalizer? _localizer;
+        private readonly long _totalBytes;
 
         public PackageViewModel(
             string path,
@@ -35,8 +36,14 @@ namespace RePKG.Gui.ViewModels
             PackageSize = packageSize;
             _localizer = localizer;
 
+            var totalBytes = 0L;
             foreach (var entry in entries)
+            {
+                totalBytes += entry.Length;
                 entry.PropertyChanged += OnEntryPropertyChanged;
+            }
+
+            _totalBytes = totalBytes;
 
             RefreshSelectionState();
         }
@@ -64,18 +71,8 @@ namespace RePKG.Gui.ViewModels
         public long PackageSize { get; }
 
         public int EntryCount => Entries.Count;
-        public long TotalBytes
-        {
-            get
-            {
-                var total = 0L;
-
-                foreach (var entry in Entries)
-                    total += entry.Length;
-
-                return total;
-            }
-        }
+        // 条目长度来自 pkg 条目表且不可变；构造时求和一次，Summary/语言切换不再反复全表累加。
+        public long TotalBytes => _totalBytes;
 
         public string Summary => _localizer?.Format("gui.package.summary", EntryCount, ByteSize.Format(TotalBytes))
                                  ?? $"{EntryCount} 个条目 · {ByteSize.Format(TotalBytes)}";
@@ -117,6 +114,31 @@ namespace RePKG.Gui.ViewModels
             {
                 _suppressSelectionPropagation = false;
             }
+        }
+
+        /// <summary>
+        /// 批量修改一组条目的勾选状态：抑制每个条目变化触发的全表重算，全部改完只汇总一次。
+        /// 供可见条目全选/全不选/反选以及材质 JSON 联动使用，避免大包逐条操作退化为 O(n²)。
+        /// </summary>
+        public void ApplySelectionBatch(IEnumerable<EntryViewModel> entries, Action<EntryViewModel> update)
+        {
+            if (entries == null) throw new ArgumentNullException(nameof(entries));
+            if (update == null) throw new ArgumentNullException(nameof(update));
+
+            var previousSuppression = _suppressSelectionPropagation;
+            _suppressSelectionPropagation = true;
+
+            try
+            {
+                foreach (var entry in entries)
+                    update(entry);
+            }
+            finally
+            {
+                _suppressSelectionPropagation = previousSuppression;
+            }
+
+            RefreshSelectionState();
         }
 
         /// <summary>用户勾选单个条目后，重新计算包的三态。</summary>

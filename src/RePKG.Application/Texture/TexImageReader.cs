@@ -53,7 +53,10 @@ namespace RePKG.Application.Texture
             
             var readFunction = PickMipmapReader(container.ImageContainerVersion);
             var format = TexMipmapFormatGetter.GetFormatForTex(container.ImageFormat, texFormat);
-            var image = new TexImage();
+            var image = new TexImage
+            {
+                TotalMipmapCount = mipmapCount
+            };
             
             for (var i = 0; i < mipmapCount; i++)
             {

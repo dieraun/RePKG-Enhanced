@@ -41,7 +41,7 @@ namespace RePKG.Gui.ViewModels
 
         public ObservableCollection<PackageViewModel> Packages { get; } = new();
 
-        public ObservableCollection<EntryViewModel> VisibleEntries { get; } = new();
+        public RangeObservableCollection<EntryViewModel> VisibleEntries { get; } = new();
 
         public ObservableCollection<EntryKindFilter> FilterOptions { get; }
 
@@ -346,10 +346,8 @@ namespace RePKG.Gui.ViewModels
             if (SelectedPackage == null)
                 return;
 
-            foreach (var entry in VisibleEntries)
-                entry.IsSelected = entry.IsSelected != true;
-
-            SelectedPackage.RefreshSelectionState();
+            // 整个可见集合一次批量修改，只重算一次包级三态，避免逐条全表扫描的 O(n²)。
+            SelectedPackage.ApplySelectionBatch(VisibleEntries, entry => entry.IsSelected = entry.IsSelected != true);
         }
 
         private void SetVisibleEntriesSelected(bool selected)
@@ -357,10 +355,7 @@ namespace RePKG.Gui.ViewModels
             if (SelectedPackage == null)
                 return;
 
-            foreach (var entry in VisibleEntries)
-                entry.IsSelected = selected;
-
-            SelectedPackage.RefreshSelectionState();
+            SelectedPackage.ApplySelectionBatch(VisibleEntries, entry => entry.IsSelected = selected);
         }
 
         partial void OnSelectedPackageChanged(PackageViewModel? value)
@@ -378,18 +373,23 @@ namespace RePKG.Gui.ViewModels
 
         public void RefreshVisibleEntries()
         {
-            VisibleEntries.Clear();
-
             if (SelectedPackage == null)
+            {
+                VisibleEntries.ReplaceAll(Array.Empty<EntryViewModel>());
                 return;
+            }
 
             var kind = SelectedFilter.Kind;
+            var visible = new List<EntryViewModel>();
 
             foreach (var entry in SelectedPackage.Entries)
             {
                 if ((kind == null || entry.Kind == kind) && IsEntryVisible(entry))
-                    VisibleEntries.Add(entry);
+                    visible.Add(entry);
             }
+
+            // 一次性替换并只发一次 Reset，替代 Clear + 逐条 Add 的 N 次集合通知。
+            VisibleEntries.ReplaceAll(visible);
         }
 
         /// <summary>包选择变化的扩展点（预览模式用它重建文件树）。</summary>

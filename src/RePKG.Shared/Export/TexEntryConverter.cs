@@ -82,7 +82,7 @@ namespace RePKG.Shared.Export
             try
             {
                 using (var stream = source.OpenEntry(entry))
-                    tex = TexReader.Create(maxBytes, decompressMipmaps: true).ReadFrom(stream, leaveOpen: false);
+                    tex = TexReader.Create(maxBytes, decompressMipmaps: true, mipmapLevel: 0).ReadFrom(stream, leaveOpen: false);
             }
             catch (TexEntryLimitException ex)
             {
@@ -121,7 +121,7 @@ namespace RePKG.Shared.Export
             long bytesWritten;
             var writeWatch = Stopwatch.StartNew();
 
-            using (var writer = AtomicFileWriter.Create(imagePath))
+            using (var writer = AtomicFileWriter.Create(imagePath, flushToDisk: options.FlushWritesToDisk))
             {
                 try
                 {
@@ -163,7 +163,7 @@ namespace RePKG.Shared.Export
 
             long written;
 
-            using (var writer = AtomicFileWriter.Create(rawPath))
+            using (var writer = AtomicFileWriter.Create(rawPath, flushToDisk: options.FlushWritesToDisk))
             {
                 try
                 {
@@ -224,7 +224,7 @@ namespace RePKG.Shared.Export
             try
             {
                 using (var stream = new FileStream(texPath, FileMode.Open, FileAccess.Read, FileShare.Read))
-                    tex = TexReader.Create(maxBytes, decompressMipmaps: true).ReadFrom(stream, leaveOpen: false);
+                    tex = TexReader.Create(maxBytes, decompressMipmaps: true, mipmapLevel: 0).ReadFrom(stream, leaveOpen: false);
             }
             catch (TexEntryLimitException ex)
             {
@@ -249,7 +249,7 @@ namespace RePKG.Shared.Export
 
             long bytesWritten;
 
-            using (var writer = AtomicFileWriter.Create(imagePath))
+            using (var writer = AtomicFileWriter.Create(imagePath, flushToDisk: options.FlushWritesToDisk))
             {
                 try
                 {
@@ -288,7 +288,7 @@ namespace RePKG.Shared.Export
             if (!options.Overwrite && File.Exists(jsonPath))
                 return;
 
-            using (var writer = AtomicFileWriter.Create(jsonPath))
+            using (var writer = AtomicFileWriter.Create(jsonPath, flushToDisk: options.FlushWritesToDisk))
             {
                 try
                 {

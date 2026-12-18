@@ -133,6 +133,27 @@ namespace RePKG.Tests.Shared.IO
         }
 
         [Fact]
+        public void BytesWritten_SurvivesCommit_ForDurableAndBulkFastWriters()
+        {
+            foreach (var durable in new[] { true, false })
+            {
+                var name = durable ? "durable.bin" : "bulk-fast.bin";
+                var target = Path.Combine(_dir, name);
+                var payload = new byte[8193];
+                Array.Fill(payload, (byte)(durable ? 1 : 2));
+
+                using var writer = AtomicFileWriter.Create(target, flushToDisk: durable);
+                writer.Stream.Write(payload, 0, payload.Length);
+                writer.Commit();
+
+                // 提交会释放流，但进度/汇总仍须能读到真实写入字节数；两种耐久模式落盘内容一致。
+                Assert.Equal(payload.Length, writer.BytesWritten);
+                Assert.Equal(payload, File.ReadAllBytes(target));
+                Assert.Empty(Directory.GetFiles(_dir, "*.tmp"));
+            }
+        }
+
+        [Fact]
         public void Double_Commit_Throws()
         {
             var target = Path.Combine(_dir, "twice.bin");

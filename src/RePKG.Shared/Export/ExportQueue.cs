@@ -709,7 +709,7 @@ namespace RePKG.Shared.Export
                 // 同步回调（不用 Progress<T>）：后者会把回调甩到线程池，既乱序又多分配
                 var progress = new ThrottledProgress(copied => copyProgress?.Invoke(copied));
 
-                var writer = AtomicFileWriter.Create(target);
+                var writer = AtomicFileWriter.Create(target, flushToDisk: _options.FlushWritesToDisk);
                 var copyWatch = System.Diagnostics.Stopwatch.StartNew();
                 long entryBytes;
 

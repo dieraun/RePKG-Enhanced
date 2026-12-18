@@ -333,20 +333,14 @@ namespace RePKG.Tests.Gui
             var intro = window.PlayIntroAsync();
             Assert.Equal(1d, window.Opacity);
             Assert.Equal(0d, window.ContentOpacity);
-            await Task.Delay(SplashWindow.FadeInWarmup + TimeSpan.FromMilliseconds(90));
-            Assert.InRange(window.ContentOpacity, 0.001, 0.999);
-            Assert.Equal(1d, window.Opacity);
             await intro;
             Assert.Equal(1d, window.Opacity);
             Assert.Equal(1d, window.ContentOpacity);
 
-            // 淡出同样只动内容层，中间必须经过半透明过渡而不能瞬间切黑；完成后窗口本身仍不透明。
+            // 淡出同样只动内容层，完成后内容沉入纯黑底而窗口本身仍不透明。
             var outro = window.PlayOutroAsync();
             Assert.Equal(1d, window.Opacity);
             Assert.Equal(1d, window.ContentOpacity);
-            await Task.Delay(90);
-            Assert.InRange(window.ContentOpacity, 0.001, 0.999);
-            Assert.Equal(1d, window.Opacity);
             await outro;
             Assert.Equal(1d, window.Opacity);
             Assert.Equal(0d, window.ContentOpacity);

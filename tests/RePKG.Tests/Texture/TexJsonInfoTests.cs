@@ -94,6 +94,21 @@ namespace RePKG.Tests.Texture
         }
 
         [Fact]
+        public void MultiMipTex_ReadOnlyFirstLevel_StillReportsNomipFalse()
+        {
+            var tex = TexConversionTests.CreateTex(MipmapFormat.RGBA8888, new byte[2 * 2 * 4], 2, 2);
+            Assert.IsType<TexImage>(tex.FirstImage);
+            var image = (TexImage)tex.FirstImage;
+
+            // 模拟 TexImageReader 的 mipmapLevel:0 选择性读取：只保留第 0 级供输出，但原始总级数为 2。
+            image.TotalMipmapCount = 2;
+
+            using var document = JsonDocument.Parse(_generator.GenerateInfo(tex));
+            Assert.Single(image.Mipmaps);
+            Assert.Equal("false", document.RootElement.GetProperty("nomip").GetString());
+        }
+
+        [Fact]
         public void AnimatedTexWithoutFrameInfo_Throws()
         {
             var tex = TexConversionTests.CreateTex(

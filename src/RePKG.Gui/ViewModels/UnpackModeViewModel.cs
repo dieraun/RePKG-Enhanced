@@ -330,13 +330,12 @@ namespace RePKG.Gui.ViewModels
         {
             foreach (var package in Packages)
             {
-                foreach (var entry in package.Entries)
+                // 每个包只做一次批量更新/汇总，不再让每个材质 JSON 条目各触发一次全表重算。
+                package.ApplySelectionBatch(package.Entries, entry =>
                 {
                     if (EntrySelectionRules.IsMaterialJson(entry.FullPath))
                         entry.IsSelected = selected;
-                }
-
-                package.RefreshSelectionState();
+                });
             }
 
             ExportCommand.NotifyCanExecuteChanged();
@@ -411,6 +410,7 @@ namespace RePKG.Gui.ViewModels
                 WriteTexInfo = WriteTexInfo,
                 WriteManifest = WriteManifest,
                 RollbackOnCancel = false,
+                FlushWritesToDisk = false,
                 PngCompressionLevel = PngCompressionLevel,
                 CollectStats = true,
                 FastMode = FastMode
