@@ -10,23 +10,42 @@
         MinWidth="900" MinHeight="600"
         DragDrop.AllowDrop="True">
 
-  <!-- 四栏导航 + 设置 + 关于。顶部菜单已去掉：语言/主题进「设置」，版本与第三方信息进「关于」。 -->
-  <Grid RowDefinitions="*" Margin="10">
-    <TabControl Grid.Row="0" SelectedIndex="{CompiledBinding SelectedTabIndex}">
+  <!-- EMBER ATELIER · 暗房工作台：// 双斜线品牌印记 + 编辑式报头 + 连接式标签。保留五个顶部标签，不改导航业务。 -->
+  <Grid RowDefinitions="Auto,*" Margin="22,14,22,18">
+    <Grid Grid.Row="0" ColumnDefinitions="Auto,*,Auto" Margin="2,0,2,10">
+      <Border Grid.Column="0" Width="34" Height="34" CornerRadius="9"
+              Background="{DynamicResource WbBrandInkBrush}"
+              BorderBrush="{DynamicResource WbCanvasBorderBrush}" BorderThickness="1">
+        <Canvas Width="20" Height="20" HorizontalAlignment="Center" VerticalAlignment="Center">
+          <Path Data="M 3,16 L 9,4" Stroke="{DynamicResource WbBrandEmberBrush}" StrokeThickness="2.6" StrokeLineCap="Round" />
+          <Path Data="M 11,16 L 17,4" Stroke="{DynamicResource WbBrandTideBrush}" StrokeThickness="2.6" StrokeLineCap="Round" />
+        </Canvas>
+      </Border>
+      <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Margin="12,0,0,0">
+        <TextBlock Text="RePKG-Enhanced" FontSize="17" FontWeight="SemiBold" LetterSpacing="0.2" VerticalAlignment="Center" />
+        <Border Width="1" Height="14" Background="{DynamicResource WbBorderStrongBrush}" Margin="14,0" VerticalAlignment="Center" />
+        <TextBlock Classes="eyebrow" Text="WALLPAPER WORKBENCH" VerticalAlignment="Center" />
+      </StackPanel>
+      <Border Grid.Column="2" Classes="wb-chip" VerticalAlignment="Center">
+        <TextBlock Text="v4.1.1" Classes="data" Foreground="{DynamicResource WbAccentBrush}" FontWeight="SemiBold" />
+      </Border>
+    </Grid>
+
+    <TabControl Grid.Row="1" SelectedIndex="{CompiledBinding SelectedTabIndex}" Background="Transparent" Padding="0">
       <TabItem Header="{DynamicResource gui.tab.preview}">
-        <views:PreviewModeView DataContext="{CompiledBinding PreviewMode}" Margin="0,6,0,0" />
+        <views:PreviewModeView DataContext="{CompiledBinding PreviewMode}" Margin="0,10,0,0" />
       </TabItem>
       <TabItem Header="{DynamicResource gui.tab.unpack}">
-        <views:UnpackModeView DataContext="{CompiledBinding UnpackMode}" Margin="0,6,0,0" />
+        <views:UnpackModeView DataContext="{CompiledBinding UnpackMode}" Margin="0,10,0,0" />
       </TabItem>
       <TabItem Header="{DynamicResource gui.tab.convert}">
-        <views:ConvertModeView DataContext="{CompiledBinding ConvertMode}" Margin="0,6,0,0" />
+        <views:ConvertModeView DataContext="{CompiledBinding ConvertMode}" Margin="0,10,0,0" />
       </TabItem>
       <TabItem Header="{DynamicResource gui.tab.settings}">
-        <views:SettingsView DataContext="{CompiledBinding Settings}" Margin="0,6,0,0" />
+        <views:SettingsView DataContext="{CompiledBinding Settings}" Margin="0,10,0,0" />
       </TabItem>
       <TabItem Header="{DynamicResource gui.tab.about}">
-        <views:AboutPage DataContext="{CompiledBinding AboutPage}" Margin="0,6,0,0" />
+        <views:AboutPage DataContext="{CompiledBinding AboutPage}" Margin="0,10,0,0" />
       </TabItem>
     </TabControl>
   </Grid>

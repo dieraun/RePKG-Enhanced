@@ -11,8 +11,7 @@
 
     <views:PackageBrowserView Grid.Row="0" DataContext="{CompiledBinding}" />
 
-    <Border Grid.Row="1" Padding="8" CornerRadius="6"
-            Background="{DynamicResource SystemControlBackgroundChromeMediumLowBrush}">
+    <Border Grid.Row="1" Classes="wb-dock">
       <Grid RowDefinitions="Auto,Auto,Auto,Auto" RowSpacing="6">
 
         <Grid Grid.Row="0" ColumnDefinitions="Auto,*,Auto,Auto">
@@ -73,17 +72,16 @@
 
         <TextBlock Grid.Row="3" Text="{CompiledBinding TexMaxWarningText}"
                    IsVisible="{CompiledBinding HasTexMaxWarning}"
-                   Foreground="#C9A227" FontSize="12" TextWrapping="Wrap" />
+                   Foreground="{DynamicResource WbWarningBrush}" FontSize="12" TextWrapping="Wrap" />
       </Grid>
     </Border>
 
-    <Border Grid.Row="2" Padding="8" CornerRadius="6"
-            Background="{DynamicResource SystemControlBackgroundChromeMediumLowBrush}">
+    <Border Grid.Row="2" Classes="wb-dock">
       <Grid RowDefinitions="Auto,Auto,Auto" RowSpacing="6">
         <Grid Grid.Row="0" ColumnDefinitions="*,Auto,Auto,Auto,Auto">
           <ProgressBar Grid.Column="0" Value="{CompiledBinding ProgressValue}" Minimum="0" Maximum="100"
                        Height="6" VerticalAlignment="Center" Margin="0,0,10,0" />
-          <Button Grid.Column="1" Content="{DynamicResource gui.start}" Command="{CompiledBinding ExportCommand}" Margin="0,0,6,0" />
+          <Button Grid.Column="1" Classes="primary" Content="{DynamicResource gui.start}" Command="{CompiledBinding ExportCommand}" Margin="0,0,6,0" />
           <Button Grid.Column="2" Content="{DynamicResource gui.pause}" Command="{CompiledBinding PauseCommand}" Margin="0,0,6,0" />
           <Button Grid.Column="3" Content="{DynamicResource gui.resume}" Command="{CompiledBinding ResumeCommand}" Margin="0,0,6,0" />
           <Button Grid.Column="4" Content="{DynamicResource gui.cancel}" Command="{CompiledBinding CancelCommand}" />

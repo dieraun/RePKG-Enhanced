@@ -8,7 +8,7 @@
   <Grid RowDefinitions="Auto,*" RowSpacing="6">
 
     <WrapPanel Grid.Row="0" Orientation="Horizontal">
-      <Button Content="{DynamicResource gui.addPackage}" Command="{CompiledBinding AddPackagesCommand}" Margin="0,0,6,4" />
+      <Button Classes="primary" Content="{DynamicResource gui.addPackage}" Command="{CompiledBinding AddPackagesCommand}" Margin="0,0,6,4" />
       <Button Content="{DynamicResource gui.addFolder}" Command="{CompiledBinding AddFolderCommand}" Margin="0,0,6,4" />
       <Button Content="{DynamicResource gui.removeSelected}" Command="{CompiledBinding RemovePackageCommand}" Margin="0,0,6,4" />
       <Button Content="{DynamicResource gui.clear}" Command="{CompiledBinding ClearPackagesCommand}" Margin="0,0,16,4" />
@@ -30,8 +30,7 @@
     </WrapPanel>
 
     <Grid Grid.Row="1" ColumnDefinitions="300,4,*">
-      <Border Grid.Column="0" BorderThickness="1" BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}"
-              CornerRadius="6">
+      <Border Grid.Column="0" Classes="wb-panel">
         <DockPanel>
           <TextBlock DockPanel.Dock="Top" Text="{CompiledBinding PackageCountText}"
                      Margin="10,8" FontWeight="SemiBold" />
@@ -60,8 +59,7 @@
 
       <GridSplitter Grid.Column="1" ResizeDirection="Columns" Background="Transparent" />
 
-      <Border Grid.Column="2" BorderThickness="1" BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}"
-              CornerRadius="6">
+      <Border Grid.Column="2" Classes="wb-panel">
         <ListBox ItemsSource="{CompiledBinding VisibleEntries}"
                  SelectedItem="{CompiledBinding SelectedEntry}"
                  Background="Transparent">

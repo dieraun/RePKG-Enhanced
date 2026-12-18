@@ -8,11 +8,27 @@
   <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
     <StackPanel Margin="0,6,0,0" Spacing="14">
 
-      <StackPanel Spacing="2">
-        <TextBlock Text="{CompiledBinding ProductName}" FontSize="22" FontWeight="SemiBold" />
-        <TextBlock Text="{CompiledBinding Tagline}" Opacity="0.75" />
-        <TextBlock Text="{CompiledBinding Description}" TextWrapping="Wrap" Opacity="0.85" Margin="0,4,0,0" />
-      </StackPanel>
+      <!-- 品牌头图：沿用启动封面的 Rider 蓝红网格，只做静态压暗与文字精排；深浅主题都保留这张深色“暗房底片”。 -->
+      <Border CornerRadius="12" ClipToBounds="True" Background="{DynamicResource WbBrandInkBrush}" BorderBrush="{DynamicResource WbCanvasBorderBrush}" BorderThickness="1" MinHeight="176">
+        <Grid>
+          <Image Source="avares://RePKG-Enhanced/Assets/Images/splash-rider.jpg" Stretch="UniformToFill" HorizontalAlignment="Right" Width="560" Opacity="0.9" />
+          <Border Background="{DynamicResource WbHeroShadeBrush}" />
+          <Grid ColumnDefinitions="*,Auto" Margin="26,22,26,22">
+            <StackPanel Grid.Column="0" VerticalAlignment="Center" Spacing="5" MaxWidth="590" HorizontalAlignment="Left">
+              <TextBlock Classes="eyebrow" Text="REPKG-ENHANCED  /  ATELIER NOTES" Foreground="{DynamicResource WbBrandEmberBrush}" />
+              <TextBlock Text="{CompiledBinding ProductName}" FontSize="28" FontWeight="SemiBold" LetterSpacing="-0.2" Foreground="{DynamicResource WbHeroInkBrush}" />
+              <TextBlock Text="{CompiledBinding Tagline}" Opacity="0.94" Foreground="{DynamicResource WbHeroInkBrush}" />
+              <TextBlock Text="{CompiledBinding Description}" TextWrapping="Wrap" Opacity="0.82" Foreground="{DynamicResource WbHeroMutedBrush}" Margin="0,3,0,0" />
+            </StackPanel>
+            <Border Grid.Column="1" VerticalAlignment="Top" Background="{DynamicResource WbHeroGlassBrush}" BorderBrush="{DynamicResource WbHeroGlassBorderBrush}" BorderThickness="1" CornerRadius="999" Padding="10,5">
+              <StackPanel Orientation="Horizontal" Spacing="6">
+                <Border Width="6" Height="6" CornerRadius="3" Background="{DynamicResource WbBrandEmberBrush}" VerticalAlignment="Center" />
+                <TextBlock Classes="eyebrow" Text="LOCAL · PRIVATE" Foreground="{DynamicResource WbHeroInkBrush}" />
+              </StackPanel>
+            </Border>
+          </Grid>
+        </Grid>
+      </Border>
 
       <Border Classes="card">
         <Grid ColumnDefinitions="150,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto">
@@ -56,7 +72,8 @@
                   <SelectableTextBlock Grid.Column="2"
                                        Text="{CompiledBinding Url}"
                                        FontSize="12"
-                                       Opacity="0.55"
+                                       Foreground="{DynamicResource WbLinkBrush}"
+                                       Opacity="0.9"
                                        TextWrapping="Wrap" />
                 </Grid>
               </DataTemplate>
@@ -65,7 +82,7 @@
 
           <StackPanel Orientation="Horizontal" Spacing="8">
             <Button Content="{CompiledBinding FfmpegSourceText}" Command="{CompiledBinding OpenFfmpegSourceCommand}" />
-            <Button Content="{CompiledBinding OpenRepositoryText}" Command="{CompiledBinding OpenRepositoryCommand}" />
+            <Button Classes="primary" Content="{CompiledBinding OpenRepositoryText}" Command="{CompiledBinding OpenRepositoryCommand}" />
           </StackPanel>
         </StackPanel>
       </Border>

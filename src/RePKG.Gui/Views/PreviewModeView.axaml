@@ -7,16 +7,18 @@
              x:DataType="vm:PreviewModeViewModel"
              x:CompileBindings="True">
 
-  <Grid RowDefinitions="*,Auto" RowSpacing="6">
-    <Grid Grid.Row="0" ColumnDefinitions="*,4,380">
+  <Grid RowDefinitions="*,Auto" RowSpacing="10">
+    <Grid Grid.Row="0" ColumnDefinitions="*,4,430">
       <views:PreviewBrowserView Grid.Column="0" DataContext="{CompiledBinding}" />
       <GridSplitter Grid.Column="1" ResizeDirection="Columns" Background="Transparent" />
 
-      <Border Grid.Column="2" BorderThickness="1"
-              BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}" CornerRadius="6" Padding="8">
+      <Border Grid.Column="2" Classes="wb-panel" Padding="14,12">
         <DockPanel>
-          <StackPanel DockPanel.Dock="Top" Margin="0,0,0,6">
-            <TextBlock Text="{DynamicResource gui.preview}" FontWeight="SemiBold" />
+          <StackPanel DockPanel.Dock="Top" Margin="0,0,0,10">
+            <StackPanel Orientation="Horizontal" Spacing="8">
+              <Border Width="3" Height="14" CornerRadius="2" Background="{DynamicResource WbAccentBrush}" VerticalAlignment="Center" />
+              <TextBlock Text="{DynamicResource gui.preview}" FontWeight="SemiBold" FontSize="15" LetterSpacing="0.2" />
+            </StackPanel>
             <TextBlock Text="{CompiledBinding EntryInfoText}" FontSize="12" Opacity="0.7"
                        TextWrapping="Wrap" Margin="0,4,0,0"
                        IsVisible="{CompiledBinding EntryInfoText, Converter={x:Static conv:ObjectConverters.IsNotNull}}" />
@@ -31,7 +33,7 @@
                        FontSize="12" Opacity="0.7" />
           </ScrollViewer>
 
-          <Panel Background="{DynamicResource SystemControlBackgroundChromeMediumLowBrush}"
+          <Panel Background="{DynamicResource WbCanvasBrush}" ClipToBounds="True"
                  SizeChanged="OnPreviewPanelSizeChanged">
             <Image Source="{CompiledBinding PreviewImage}" Stretch="Uniform" Cursor="Hand"
                    ToolTip.Tip="{DynamicResource gui.preview.zoomHint}"
@@ -40,19 +42,21 @@
             <TextBox Text="{CompiledBinding PreviewText}" IsReadOnly="True" AcceptsReturn="True"
                      TextWrapping="NoWrap" Classes="mono" FontSize="12"
                      IsVisible="{CompiledBinding PreviewText, Converter={x:Static conv:ObjectConverters.IsNotNull}}" />
-            <TextBlock Text="{DynamicResource gui.preview.loading}" TextWrapping="Wrap" Opacity="0.75"
+            <TextBlock Text="{DynamicResource gui.preview.loading}" TextWrapping="Wrap" Opacity="0.82"
+                       Foreground="{DynamicResource WbHeroMutedBrush}"
                        HorizontalAlignment="Center" VerticalAlignment="Center"
                        IsVisible="{CompiledBinding IsPreviewLoading}" />
-            <TextBlock Text="{CompiledBinding PreviewNote}" TextWrapping="Wrap" Opacity="0.75"
+            <TextBlock Text="{CompiledBinding PreviewNote}" TextWrapping="Wrap" Opacity="0.9" TextAlignment="Center" Margin="20"
+                       Foreground="{DynamicResource WbHeroMutedBrush}"
                        IsVisible="{CompiledBinding PreviewNote, Converter={x:Static conv:ObjectConverters.IsNotNull}}" />
             <StackPanel VerticalAlignment="Bottom" HorizontalAlignment="Center" Spacing="6" Margin="0,0,0,8"
                         IsVisible="{CompiledBinding HasVideoCover}">
-              <Border Background="{DynamicResource SystemControlBackgroundChromeMediumLowBrush}"
-                      CornerRadius="4" Padding="8,4" HorizontalAlignment="Center">
-                <TextBlock Text="{DynamicResource gui.preview.coverNote}" FontSize="12" TextWrapping="Wrap" />
+              <Border Background="{DynamicResource WbBrandInkBrush}" BorderBrush="{DynamicResource WbCanvasBorderBrush}" BorderThickness="1"
+                      CornerRadius="6" Padding="10,6" HorizontalAlignment="Center">
+                <TextBlock Text="{DynamicResource gui.preview.coverNote}" FontSize="12" TextWrapping="Wrap" Foreground="{DynamicResource WbHeroInkBrush}" />
               </Border>
               <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Center">
-                <Button Content="{DynamicResource gui.preview.exportFirstFrame}"
+                <Button Classes="primary" Content="{DynamicResource gui.preview.exportFirstFrame}"
                         Command="{CompiledBinding ExportFirstFrameCommand}"
                         IsVisible="{CompiledBinding CanExportFirstFrame}" />
               </StackPanel>
@@ -62,8 +66,7 @@
       </Border>
     </Grid>
 
-    <Border Grid.Row="1" Padding="8" CornerRadius="6"
-            Background="{DynamicResource SystemControlBackgroundChromeMediumLowBrush}">
+    <Border Grid.Row="1" Classes="wb-dock">
       <WrapPanel Orientation="Horizontal">
         <CheckBox Content="{DynamicResource gui.recursive}" IsChecked="{CompiledBinding Recursive}" Margin="0,0,12,4" />
         <CheckBox Content="{DynamicResource gui.fastMode}" IsChecked="{CompiledBinding FastMode}" Margin="0,0,12,4" />
