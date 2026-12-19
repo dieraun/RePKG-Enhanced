@@ -5,6 +5,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using RePKG.Application.Texture;
 
 namespace RePKG.Shared.Export
 {
@@ -12,10 +13,8 @@ namespace RePKG.Shared.Export
     public static class AudioFormats
     {
         /// <summary>支持导出的音频扩展名；MP4 合成也按它筛选音频源。</summary>
-        public static readonly IReadOnlySet<string> Supported = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
-        {
-            ".ogg", ".mp3", ".wav", ".flac", ".aac", ".m4a"
-        };
+        public static readonly IReadOnlySet<string> Supported = new HashSet<string>(
+            EntryClassifier.AudioExtensions, StringComparer.OrdinalIgnoreCase);
 
         /// <summary>扩展名是否属于 <see cref="Supported"/>（不要求位于 sounds/ 下）。</summary>
         public static bool IsSupported(string? path)

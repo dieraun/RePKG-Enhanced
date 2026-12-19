@@ -8,7 +8,7 @@
         <!--
           阶段 1 的 D1：Application 由 netstandard2.0 上移到 net10.0。
           原因：流式内核与后续 GIF/量化实现需要 Span<byte>、BinaryPrimitives，
-          以及 TEX 栈改用 SkiaSharp 后的 AOT/trim 注解。Core 仍保持 netstandard2.0。
+          以及 TEX 栈改用 SkiaSharp 后的 AOT/trim 注解。Phase 1 重构后 Core 与本项目统一为 net10.0。
           上游代码原样保留部分较多，暂不启用可空引用类型。
         -->
         <Nullable>disable</Nullable>

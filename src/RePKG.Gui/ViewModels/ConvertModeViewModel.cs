@@ -627,29 +627,18 @@ namespace RePKG.Gui.ViewModels
         private IReadOnlyList<string> AudioPaths()
             => Items.Where(item => item.Kind == ConvertItemKind.Audio).Select(item => item.Path).ToArray();
 
-        private static ConvertItemKind? ClassifyTex(string path)
-        {
-            try
-            {
-                using var stream = File.OpenRead(path);
-
-                return VideoTextureProbe.TryRead(stream, out var isVideoTexture) && isVideoTexture
-                    ? ConvertItemKind.Video
-                    : null;
-            }
-            catch (IOException)
-            {
-                return null;
-            }
-            catch (UnauthorizedAccessException)
-            {
-                return null;
-            }
-        }
-
         private static ConvertItemKind? Classify(string path)
         {
             var extension = Path.GetExtension(path);
+
+            // G1：视频贴图 TEX 不得归成图片序列；由统一 EntryClassifier 读一次头部后按视频素材归类。
+            // 转换引擎目前只接受 .mp4 作为视频源，TEX 仅用于让转换页明确报“不支持”。
+            if (string.Equals(extension, ".tex", StringComparison.OrdinalIgnoreCase))
+            {
+                return RePKG.Application.Texture.EntryClassifier.ClassifyFile(path) == RePKG.Application.Texture.EntryContentKind.Video
+                    ? ConvertItemKind.Video
+                    : null;
+            }
 
             if (string.Equals(extension, ".png", StringComparison.OrdinalIgnoreCase) ||
                 string.Equals(extension, ".jpg", StringComparison.OrdinalIgnoreCase) ||
@@ -661,13 +650,8 @@ namespace RePKG.Gui.ViewModels
             if (string.Equals(extension, ".mp4", StringComparison.OrdinalIgnoreCase))
                 return ConvertItemKind.Video;
 
-            // G1：视频贴图 TEX 不得归成图片序列；按视频素材归类，交给转换引擎明确报错。
-            // 待确认：转换引擎目前只接受 .mp4 作为视频源，若后续支持 TEX 内嵌 MP4 需在此改为解包后输入。
-            if (string.Equals(extension, ".tex", StringComparison.OrdinalIgnoreCase))
-                return ClassifyTex(path);
-
-            // P1-3：与导出/合成共用 AudioFormats，wav/flac/aac/m4a 同样可参与转换。
-            if (AudioFormats.IsSupported(extension))
+            // P1-3：与导出/合成共用分类权威的音频扩展名表。
+            if (RePKG.Application.Texture.EntryClassifier.IsAudioExtension(path))
             {
                 return ConvertItemKind.Audio;
             }

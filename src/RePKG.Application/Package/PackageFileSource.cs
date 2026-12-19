@@ -18,6 +18,7 @@ namespace RePKG.Application.Package
     public sealed class PackageFileSource : IDisposable
     {
         private readonly FileStream _stream;
+        private readonly Dictionary<string, PackageEntry> _entriesByPath;
         private bool _disposed;
 
         private PackageFileSource(string path, FileStream stream, Core.Package.Package package, long dataStart)
@@ -26,6 +27,17 @@ namespace RePKG.Application.Package
             _stream = stream;
             Package = package;
             DataStart = dataStart;
+
+            // Phase 1：包条目路径只读且大小写敏感；打开时一次建索引，FindEntry 从 O(n) 降为 O(1)。
+            _entriesByPath = new Dictionary<string, PackageEntry>(package.Entries.Count, StringComparer.Ordinal);
+            foreach (var entry in package.Entries)
+            {
+                if (entry == null || entry.FullPath == null)
+                    continue;
+
+                if (!_entriesByPath.TryAdd(entry.FullPath, entry))
+                    DuplicatePathCount++;
+            }
         }
 
         /// <summary>包文件路径。</summary>
@@ -39,6 +51,9 @@ namespace RePKG.Application.Package
 
         /// <summary>数据区在文件中的起始字节偏移。</summary>
         public long DataStart { get; }
+
+        /// <summary>条目表中与前面重复的完整路径数量；查找时保留首次出现的条目（与原线性扫描一致）。</summary>
+        public int DuplicatePathCount { get; }
 
         /// <summary>包的头部（魔数 + 条目表）字节数。</summary>
         public int HeaderSize => Package.HeaderSize;
@@ -103,13 +118,10 @@ namespace RePKG.Application.Package
         /// <summary>按完整路径查找条目（区分大小写，与原版行为一致）。</summary>
         public PackageEntry FindEntry(string fullPath)
         {
-            foreach (var entry in Package.Entries)
-            {
-                if (string.Equals(entry.FullPath, fullPath, StringComparison.Ordinal))
-                    return entry;
-            }
+            if (fullPath == null)
+                return null;
 
-            return null;
+            return _entriesByPath.TryGetValue(fullPath, out var entry) ? entry : null;
         }
 
         public void Dispose()

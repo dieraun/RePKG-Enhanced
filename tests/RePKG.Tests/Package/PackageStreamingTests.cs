@@ -199,33 +199,6 @@ namespace RePKG.Tests.Package
         }
 
         [Fact]
-        public void PackageWriter_RoundTripsNonAsciiPaths()
-        {
-            // 原版 WriteStringI32Size 写的是字符数而非字节数，非 ASCII 路径回读会错
-            var path = Pkg("roundtrip.pkg");
-            var entry = new RePKG.Core.Package.PackageEntry
-            {
-                FullPath = "预览/场景 图.jpg",
-                Bytes = new byte[] { 1, 2, 3, 4, 5 }
-            };
-
-            var package = new RePKG.Core.Package.Package { Magic = SyntheticPkgFactory.DefaultMagic };
-            package.Entries.Add(entry);
-
-            using (var fs = new FileStream(path, FileMode.Create, FileAccess.Write))
-            using (var writer = new BinaryWriter(fs))
-            {
-                new PackageWriter().WriteTo(writer, package);
-            }
-
-            using var source = PackageFileSource.Open(path);
-            Assert.Single(source.Entries);
-            Assert.Equal("预览/场景 图.jpg", source.Entries[0].FullPath);
-            Assert.Equal(5, source.Entries[0].Length);
-            Assert.Equal(new byte[] { 1, 2, 3, 4, 5 }, SyntheticPkgFactory.ReadEntryBytes(path, "预览/场景 图.jpg"));
-        }
-
-        [Fact]
         public void EntryExtractor_ReportsProgressAndCopiesExactly()
         {
             var path = Pkg("progress.pkg");

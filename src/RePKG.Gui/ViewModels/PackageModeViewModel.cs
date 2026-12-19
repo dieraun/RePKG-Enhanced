@@ -298,29 +298,7 @@ namespace RePKG.Gui.ViewModels
         /// 只对 .tex 多读 28 字节头部；读取失败按图片处理（坏包不应让清单打不开）。
         /// </summary>
         private static EntryKind ClassifyEntry(PackageFileSource source, PackageEntry entry)
-        {
-            var kind = EntryKinds.Classify(entry.FullPath);
-
-            if (kind != EntryKind.Image || !EntryKinds.IsTexExtension(entry.FullPath))
-                return kind;
-
-            try
-            {
-                using var stream = source.OpenEntry(entry);
-
-                return VideoTextureProbe.TryRead(stream, out var isVideoTexture) && isVideoTexture
-                    ? EntryKind.Video
-                    : kind;
-            }
-            catch (IOException)
-            {
-                return kind;
-            }
-            catch (InvalidDataException)
-            {
-                return kind;
-            }
-        }
+            => EntryKinds.FromContent(RePKG.Application.Texture.EntryClassifier.Classify(source, entry, probeTexHeader: true));
 
         private PackageViewModel? LoadPackage(string path)
         {

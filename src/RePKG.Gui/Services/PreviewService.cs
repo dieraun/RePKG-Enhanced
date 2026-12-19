@@ -336,25 +336,20 @@ namespace RePKG.Gui.Services
             int viewportWidth,
             int viewportHeight)
         {
-            var isVideoTexture = false;
-
-            using (var headerStream = open())
-                isVideoTexture = VideoTextureProbe.TryRead(headerStream, out var videoFlag) && videoFlag;
-
-            ITex probe;
-
-            using (var probeStream = open())
-                probe = TexReader.Create(long.MaxValue, decompressMipmaps: false, maxDecodeBytes: 0,
-                    mipmapLevel: null, readMipmapBytes: false).ReadFrom(probeStream, leaveOpen: true);
+            // Phase 1：一次 open() 后在同一可 seek 流上完成探测与解码；去掉独立 VideoTextureProbe 开流与第二次解析开流。
+            using var texStream = open();
+            var probe = TexReader.Create(long.MaxValue, decompressMipmaps: false, maxDecodeBytes: 0,
+                mipmapLevel: null, readMipmapBytes: false).ReadFrom(texStream, leaveOpen: true);
 
             cancellationToken.ThrowIfCancellationRequested();
 
-            if (isVideoTexture)
+            if (probe.IsVideoTexture)
             {
-                // P0-3：视频贴图不再只给一句提示，先尝试用嵌入的 MP4 解出首帧做封面。
+                // P0-3：视频贴图仍尝试取封面；直接复用已打开的 TEX 流，不再为封面另开句柄。
                 var coverMaxDimension = PreviewMipmapPlanner.MaxDimensionForMode(qualityMode, viewportWidth,
                     viewportHeight);
-                var cover = TryLoadVideoTextureCover(open, localizer, cancellationToken, coverMaxDimension);
+                texStream.Position = 0;
+                var cover = TryLoadVideoTextureCover(texStream, localizer, cancellationToken, coverMaxDimension);
 
                 if (cover != null)
                     return cover;
@@ -375,7 +370,7 @@ namespace RePKG.Gui.Services
 
             try
             {
-                using var texStream = open();
+                texStream.Position = 0;
                 tex = TexReader.Create(maxBytes, decompressMipmaps: true, maxDecodeBytes: maxDecodeBytes,
                     mipmapLevel: choice.Value.Level, readMipmapBytes: true).ReadFrom(texStream, leaveOpen: true);
             }
@@ -429,23 +424,32 @@ namespace RePKG.Gui.Services
             return new PreviewData(imageBytes: imageBytes, details: detailsFactory(localizer), detailsFactory: detailsFactory);
         }
 
+        /// <summary>测试钩子：直接驱动 TEX 预览路径，以计数 open 工厂验证 Phase 1 单次开流。</summary>
+        internal static PreviewData LoadTexForTests(
+            Func<Stream> open,
+            ILocalizer localizer,
+            long maxBytes = 300L * 1024 * 1024,
+            long maxDecodeBytes = PreviewDecodeBudgetBytes,
+            CancellationToken cancellationToken = default,
+            PreviewQualityMode qualityMode = PreviewQualityMode.High,
+            int viewportWidth = 0,
+            int viewportHeight = 0)
+            => LoadTex(open, maxBytes, maxDecodeBytes, localizer, cancellationToken, qualityMode, viewportWidth, viewportHeight);
+
         /// <summary>
         /// 视频贴图：从 TEX 里取出嵌入的 MP4 字节，解首帧转 PNG 做封面。
         /// 原生库缺失/解码失败/超时都返回 null（调用方退回「只显示文件信息」的提示），不抛异常。
         /// </summary>
         private static PreviewData? TryLoadVideoTextureCover(
-            Func<Stream> open,
+            Stream texStream,
             ILocalizer localizer,
             CancellationToken cancellationToken,
             int maxDimension)
         {
             try
             {
-                ITex videoTex;
-
-                using (var stream = open())
-                    videoTex = TexReader.Create(long.MaxValue, decompressMipmaps: false, maxDecodeBytes: 0,
-                        mipmapLevel: null, readMipmapBytes: true).ReadFrom(stream, leaveOpen: true);
+                var videoTex = TexReader.Create(long.MaxValue, decompressMipmaps: false, maxDecodeBytes: 0,
+                    mipmapLevel: null, readMipmapBytes: true).ReadFrom(texStream, leaveOpen: true);
 
                 using var video = new MemoryStream();
                 new TexToImageConverter().WriteTo(videoTex, video);

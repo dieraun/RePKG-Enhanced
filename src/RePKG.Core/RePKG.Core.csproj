@@ -1,11 +1,11 @@
 <Project Sdk="Microsoft.NET.Sdk">
     <PropertyGroup>
-        <TargetFramework>netstandard2.0</TargetFramework>
+        <TargetFramework>net10.0</TargetFramework>
         <AssemblyName>RePKG.Core</AssemblyName>
         <RootNamespace>RePKG.Core</RootNamespace>
         <Version>1.0.0</Version>
         <Copyright>基于 notscuffed/RePKG (MIT) 二次修改 — Copyright © NotScuffed 2025; modifications © RePKG-Enhanced contributors</Copyright>
-        <!-- 上游代码原样保留，不启用可空引用类型，避免无意义告警噪音 -->
+        <!-- Phase 1 重构：Core 由 netstandard2.0 升到 net10.0，便于共享 Span/BinaryPrimitives 与只读探测模型；上游数值资产保持原样，暂不启用可空引用类型。 -->
         <Nullable>disable</Nullable>
     </PropertyGroup>
 </Project>
