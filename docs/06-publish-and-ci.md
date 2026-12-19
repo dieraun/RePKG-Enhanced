@@ -363,3 +363,15 @@ RePKG.Tests.Gui      15 passed
 - **CI 产物 SHA-256**：GUI zip `3e16afb1fa8c60f2eed3adcd31a06af769db7aeb3ab03baa2904bdd0234a8024`，CLI zip `b1ae093bb47df9603c59aa0f2f68455693865225d4abf4282b8d6e5ab90229cc`；与 Release 资产的 `digest` 字段及 `SHA256SUMS.txt` 逐字符一致（按约定只下载 `SHA256SUMS.txt` 比对，未拉取两个 zip）。
 - **测试**：本地 Release Rebuild 0 error / 5 个既有 xUnit1051 警告；五套测试 469 项全绿（Shared 304 / Tests 44 / Cli 38 / Gui 64 / Muxing 19）；CI「单元测试」步骤同样通过。
 
+---
+
+## 11. v5.0.0 发布验证（已回填）
+
+- **触发**：tag `v5.0.0` → `bb291c4f5c91c42ca8dd729680c46f9df14bc3aa`（`release: v5.0.0 版本号、发布说明、中英文 README 与实机截图`），Run [50448450395](https://github.com/dieraun/RePKG-Enhanced/actions/runs/50448450395) 于 2026-12-19T05:22:13Z 启动、05:25:49Z 完成，结论 `success`；唯一作业「Windows x64（NativeAOT 单文件）」（job 155660857709）于 05:22:16Z 开始、05:25:48Z 完成，全部 19 个步骤（含检出、还原、编译、五套单测、AOT 发布 CLI/GUI、产物校验、CLI 冒烟、打包、SHA256SUMS 生成校验、上传与发布）均为 `success`。
+- **版本**：本地 Release 构建的 `repkg --version` 输出 `repkg 5.0.0`；`Directory.Build.props` 为 `5.0.0` / `5.0.0.0`；`AssemblyName`、`PublishAot`、`BundleNativeLibraries` 与 `RuntimeIdentifier=win-x64` 未改。GUI 真机摘要同步显示 `v5.0.0`，关于页版本随程序集为 5.0.0。
+- **Release**：标题 `RePKG-Enhanced v5.0.0 — GUI`，于 2026-12-19T05:25:44Z 发布，非 draft、非 prerelease，目标提交即上面的发布提交；`releases/latest` 已指向 `v5.0.0`。只挂三个附件（两个 win64 zip + `SHA256SUMS.txt`），无裸 exe。发布说明已更新为「v5.0.0 主要变化」，同时收录此前未单独发布的 4.1.1 改进（质量九档、尺寸策略、可读错误、JSONC、环境/配置检测）。
+- **附件实测**：`RePKG-Enhanced-Gui-win64.zip` 101,730,769 B；`RePKG-Enhanced-Cli-win64.zip` 62,803,476 B；`SHA256SUMS.txt` 190 B。
+- **CI 产物 SHA-256**：GUI zip `4aecddc319a3161c6127c4c603bbe85ad106e80469bfed448dbcdfd9a60c02fe`，CLI zip `9beffda8b1785ebab380367eee53992c9aae266e96aa98d9d20cd4cc69fda839`；与 Release 资产的 `digest` 字段及下载的 `SHA256SUMS.txt` 两行逐字符一致（按约定只下载 190 B 的校验文件比对，未拉取两个 zip）。
+- **测试**：本地 Release 全量构建 0 error / 0 warning；五套测试 548 项全绿、0 失败（Shared 328 / Tests 45 / Cli 38 / Gui 118 / Muxing 19），BigFiles 2 项既有门禁按条件跳过；CI「单元测试」步骤同样通过。
+- **README 与截图**：中英文 README 同步更新 5.0.0 特性、下载版本、便携 JSONC v8 设置、主题与动效说明及 548 项测试规模；`docs/images` 新增 10 张 `*-v5.0.png` 实机截图（1600×848，取自新 Release 构建在真实 Windows 桌面的最大化窗口：中英浅/深主窗、浅色转换页、浅色设置页、浅色关于页）。
+
