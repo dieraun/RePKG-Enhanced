@@ -1,0 +1,119 @@
+{
+  "Schema": 1,
+  "Platform": "win-x64",
+  "Description": "v5.0.0 pre-refactor byte-for-byte output baseline; manifest.json packagePath is normalized to \u003Cgolden-package\u003E",
+  "Files": {
+    "dxt1_boundary/metadata.json": {
+      "Sha256": "9b84f8847b65251f94fefb2826933dd7e784044dbb9af80753341a6eed058f75",
+      "Bytes": 160
+    },
+    "dxt1_boundary/output.png": {
+      "Sha256": "68fbd921b8abce27333644b6faaf1692e032ef095f8b329a69d7844ea3d6a3dd",
+      "Bytes": 130
+    },
+    "dxt3_boundary/metadata.json": {
+      "Sha256": "68020d356d95b175c47007282510756794520b76d172a91931d2a37b7451b388",
+      "Bytes": 160
+    },
+    "dxt3_boundary/output.png": {
+      "Sha256": "e2ba64b9ece9797aceae1b8bd62bb83af00f2464453b119d171bf668fd399304",
+      "Bytes": 209
+    },
+    "dxt5_boundary/metadata.json": {
+      "Sha256": "949ab2a1d8102fb7259fe351bd29e11ce0b617202f54fcd7ae90a97bcc878438",
+      "Bytes": 160
+    },
+    "dxt5_boundary/output.png": {
+      "Sha256": "c5a7845b0248fcd91f074af0cc2135c7ad12f41ff5642a2b3423bf91cd2598b8",
+      "Bytes": 331
+    },
+    "gif_crop_multi_image/metadata.json": {
+      "Sha256": "b597a3b7388288610cb2fdde613e4aec5219416e5e945a340964c211b791aa9c",
+      "Bytes": 294
+    },
+    "gif_crop_multi_image/output.gif": {
+      "Sha256": "e1b41ba3cdd13819e50d405dc2cbc4b104af8ca015252f6519197a002f5d5967",
+      "Bytes": 357
+    },
+    "lz4_multi/metadata.json": {
+      "Sha256": "353b96289c675d2032cd550e338589094749cd26f11b82f4c923022c212a5b1c",
+      "Bytes": 166
+    },
+    "lz4_multi/output.png": {
+      "Sha256": "452f6a8d961814ce5a9a2d679c8e5266e8e738f3efc92daccaa02709e22dc2ec",
+      "Bytes": 308
+    },
+    "pkg_media/manifest.normalized.json": {
+      "Sha256": "f4090c13480e610512d0eabb42cfcf65d25ca415e5395a653e8b1e85733abf16",
+      "Bytes": 739
+    },
+    "pkg_media/materials/pack.json": {
+      "Sha256": "a2679413859a505f3b8e3faf008690528715ffb111c43047ca44438767c68dc3",
+      "Bytes": 21
+    },
+    "pkg_media/materials/tex_multi.json": {
+      "Sha256": "353b96289c675d2032cd550e338589094749cd26f11b82f4c923022c212a5b1c",
+      "Bytes": 166
+    },
+    "pkg_media/materials/tex_multi.png": {
+      "Sha256": "f19495a02073dbcaaaf0ff5bdca6fff745263ccd7a3ad0918a1112a7d3e3ad61",
+      "Bytes": 298
+    },
+    "pkg_media/materials/tex_single.json": {
+      "Sha256": "d12659df133cbc0796468108f409abe366bf589e9a978b2ae9700f1880f4867e",
+      "Bytes": 165
+    },
+    "pkg_media/materials/tex_single.png": {
+      "Sha256": "b9b6ec02143a96cc688a3a325a8ed3eeed236bfad49f47eb748bef3311c2dda7",
+      "Bytes": 171
+    },
+    "pkg_media/materials/video.json": {
+      "Sha256": "d12659df133cbc0796468108f409abe366bf589e9a978b2ae9700f1880f4867e",
+      "Bytes": 165
+    },
+    "pkg_media/materials/video.mp4": {
+      "Sha256": "1daeffd1529d33e118957b9d2446a59f174da8ee2cf269f684a1f4757d0b0ced",
+      "Bytes": 64
+    },
+    "r8/metadata.json": {
+      "Sha256": "c9c553ab61b93948405ceaa7d9b9559a0ba91f6de93687a9c21b5f3bbac7dc90",
+      "Bytes": 158
+    },
+    "r8/output.png": {
+      "Sha256": "5ab34864b7ea0d028c98bd50fd05a9b95017460d3c004db1f3832bcda2c888c8",
+      "Bytes": 100
+    },
+    "rg88/metadata.json": {
+      "Sha256": "db90988301930daf518cd199936d12a1c92c545ac52d375495fc5e8de3fe65e9",
+      "Bytes": 160
+    },
+    "rg88/output.png": {
+      "Sha256": "4208a7b76fbcf67b01e82cdf6ed8ed66748d4a43af854cc04955b4236c66e962",
+      "Bytes": 120
+    },
+    "rgba8888_multi/metadata.json": {
+      "Sha256": "353b96289c675d2032cd550e338589094749cd26f11b82f4c923022c212a5b1c",
+      "Bytes": 166
+    },
+    "rgba8888_multi/output.png": {
+      "Sha256": "b5738b5b16dc67650ae528d3de4d30ae01db618263920cc719c1e761953f9cf8",
+      "Bytes": 294
+    },
+    "rgba8888_single/metadata.json": {
+      "Sha256": "d12659df133cbc0796468108f409abe366bf589e9a978b2ae9700f1880f4867e",
+      "Bytes": 165
+    },
+    "rgba8888_single/output.png": {
+      "Sha256": "4fd8e6a986bf1406dc076eb70966c85faf5f1fa2a0852da2d93ed6ecd1d2218e",
+      "Bytes": 169
+    },
+    "video_tex/metadata.json": {
+      "Sha256": "d12659df133cbc0796468108f409abe366bf589e9a978b2ae9700f1880f4867e",
+      "Bytes": 165
+    },
+    "video_tex/output.mp4": {
+      "Sha256": "1daeffd1529d33e118957b9d2446a59f174da8ee2cf269f684a1f4757d0b0ced",
+      "Bytes": 64
+    }
+  }
+}

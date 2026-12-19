@@ -15,6 +15,7 @@
 
     <ItemGroup>
         <ProjectReference Include="..\..\src\RePKG.Application\RePKG.Application.csproj" />
+        <ProjectReference Include="..\..\src\RePKG.Shared\RePKG.Shared.csproj" />
         <ProjectReference Include="..\RePKG.TestSupport\RePKG.TestSupport.csproj" />
     </ItemGroup>
 </Project>
