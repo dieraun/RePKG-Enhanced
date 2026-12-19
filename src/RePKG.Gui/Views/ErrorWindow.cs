@@ -26,6 +26,7 @@ namespace RePKG.Gui.Views
         {
             _localizer = localizer ?? throw new ArgumentNullException(nameof(localizer));
 
+            Icon = RePKG.Gui.Services.BrandAssets.Icon;
             Title = content.Title;
             Width = 780;
             Height = 520;

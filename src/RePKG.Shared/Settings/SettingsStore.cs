@@ -118,10 +118,10 @@ public sealed class AppSettings
         }
 
     /// <summary>
-    /// 界面主题：system（跟随系统，默认）/ dark（深色）/ light（浅色）。
+    /// 界面主题：只有 dark（石墨深廊，默认）与 light（纸素画廊）两项；旧 system / 非法值统一回落 dark。
     /// 只在 GUI 使用；CLI 忽略。
     /// </summary>
-    // 新增键不升 CurrentVersion（ADR-038）：缺键走默认值 system。
+    // v8：旧皮肤时代的主题值在迁移时统一写回 dark；缺键走默认 dark，v8 之后显式保存的 light 原样保留。
     public string Theme { get; set; } = "dark";
 
     /// <summary>帧尺寸策略归一化：只接受 pad/crop/reject，非法值回落 pad。</summary>
@@ -228,9 +228,9 @@ public sealed class SettingsStore
     public const string FileName = "settings.json";
 
     /// <summary>当前写出的设置版本（读取兼容更早的版本）。</summary>
-    // ADR-038：只有语义变化才升版本。v6 → v7 是质量档从 3 档改成 9 档（同一数值的含义变了），
-    // 属于必须迁移的情况，所以这里升到 7，并在 Migrate 的 case 6 里重映射旧下标（ADR-039）。
-    public const int CurrentVersion = 7;
+    // ADR-038：只有语义变化才升版本。v7 → v8：旧皮肤时代的 theme（system/light）一次性统一回石墨深廊 dark，
+    // 只有 v8 之后用户在设置页主动选择 light 才保留浅色。
+    public const int CurrentVersion = 8;
 
     /// <summary>旧版本的设置目录（<c>%APPDATA%RePKG-Enhanced</c>），只用于一次性搬迁。</summary>
     public static string LegacyDirectory
@@ -356,6 +356,7 @@ public sealed class SettingsStore
             }
 
             var json = File.ReadAllText(_filePath);
+            var migrated = false;
 
             // 旧文件缺 version 时按 0 处理；只有低于当前版本才走迁移链，更高版本（用户降级）原样读取。
             // 设置文件带 // 注释（便于用户手改），所以解析要跳过注释并容忍尾逗号。
@@ -366,7 +367,9 @@ public sealed class SettingsStore
                 if (savedVersion < CurrentVersion)
                 {
                     Migrate(rootNode, savedVersion, CurrentVersion);
+                    rootNode["version"] = CurrentVersion;
                     json = rootNode.ToJsonString();
+                    migrated = true;
                 }
             }
 
@@ -434,7 +437,13 @@ public sealed class SettingsStore
                 }
             }
 
-            return settings.Normalize();
+            var normalized = settings.Normalize();
+
+            // 迁移结果写回磁盘（原子写、失败不打断启动），版本号已升到当前值，不会重复迁移。
+            if (migrated)
+                Save(normalized);
+
+            return normalized;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or NotSupportedException)
         {
@@ -471,6 +480,11 @@ public sealed class SettingsStore
                 // 否则老用户的「高」会变成新的「最低」。其余键缺省即默认值。
                 case 6:
                     RemapLegacyQuality(root);
+                    break;
+                // v7 → v8：v3 及更早的主题字段属于旧皮肤时代，旧配置（含旧版浅色/system）一律迁回石墨深廊。
+                // v8 之后用户主动选择的 light 不会被改写。
+                case 7:
+                    root["theme"] = "dark";
                     break;
                 default:
                     break;
@@ -555,7 +569,7 @@ public sealed class SettingsStore
         Add("设置版本，程序自动维护，不建议手改。 / Settings schema version, maintained by the app; do not edit.", "version", CurrentVersion.ToString(CultureInfo.InvariantCulture));
         Add("界面语言 system / zh / en。 / UI language: system / zh / en.",
             "language", Quote(AppLanguages.ToSettingValue(settings.Language)));
-        Add("界面主题 system / dark / light（跟随系统 / 深色 / 浅色）。 / UI theme: system / dark / light.",
+        Add("界面主题 dark（石墨深廊）/ light（纸素画廊）。 / UI theme: dark Graphite Gallery / light Paper Gallery.",
             "theme", Quote(AppSettings.NormalizeTheme(settings.Theme)));
         Add("解包默认勾选 media / recommended / text / audio / other / all / none。 / Default selection for unpacking.",
             "defaultSelection", Quote(EntrySelectionRules.ToSettingValue(settings.DefaultSelection)));

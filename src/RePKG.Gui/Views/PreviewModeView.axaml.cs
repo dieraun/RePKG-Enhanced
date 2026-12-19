@@ -1,4 +1,5 @@
 using System;
+using System.ComponentModel;
 using System.IO;
 using Avalonia;
 using Avalonia.Controls;
@@ -14,9 +15,36 @@ namespace RePKG.Gui.Views
 {
     public partial class PreviewModeView : UserControl
     {
+        private PreviewModeViewModel? _motionVm;
+
         public PreviewModeView()
         {
             InitializeComponent();
+            PageMotion.AttachFlyout(this.FindControl<Button>("PreviewOptionsButton")?.Flyout);
+            DataContextChanged += OnDataContextChangedForMotion;
+        }
+
+        private void OnDataContextChangedForMotion(object? sender, EventArgs e)
+        {
+            var vm = DataContext as PreviewModeViewModel;
+            if (ReferenceEquals(vm, _motionVm)) return;
+            if (_motionVm != null) _motionVm.PropertyChanged -= OnPreviewMotionPropertyChanged;
+            _motionVm = vm;
+            if (vm != null) vm.PropertyChanged += OnPreviewMotionPropertyChanged;
+        }
+
+        private void OnPreviewMotionPropertyChanged(object? sender, PropertyChangedEventArgs e)
+        {
+            if (e.PropertyName == nameof(PreviewModeViewModel.PreviewImage))
+            {
+                if (_motionVm?.PreviewImage != null)
+                    PageMotion.FadeIn(this.FindControl<Control>("PreviewImageElement"), PageMotion.PreviewFadeMilliseconds);
+            }
+            else if (e.PropertyName == nameof(PreviewModeViewModel.PreviewText))
+            {
+                if (_motionVm?.PreviewText != null)
+                    PageMotion.FadeIn(this.FindControl<Control>("PreviewTextElement"), PageMotion.PreviewFadeMilliseconds);
+            }
         }
 
         /// <summary>预览区尺寸变化时把实际像素尺寸告诉 VM（自适应档位据此挑 mipmap）。</summary>
@@ -63,6 +91,9 @@ namespace RePKG.Gui.Views
 
             var scale = new ScaleTransform(1, 1);
             var translate = new TranslateTransform();
+            var zoomBackdrop = ResolveThemeBrush("GgZoomBackdropBrush", Color.FromArgb(0xE6, 0x1E, 0x1E, 0x1E));
+            var zoomOverlay = ResolveThemeBrush("GgZoomOverlayBrush", Color.FromArgb(0xB4, 0x10, 0x10, 0x10));
+            var zoomInk = ResolveThemeBrush("GgZoomInkBrush", Colors.White);
             var image = new Image
             {
                 Source = bitmap,
@@ -75,7 +106,7 @@ namespace RePKG.Gui.Views
             {
                 Text = vm.ZoomControlsHint,
                 FontSize = 12,
-                Foreground = Brushes.White,
+                Foreground = zoomInk,
                 Opacity = 0.75,
                 HorizontalAlignment = HorizontalAlignment.Center,
                 VerticalAlignment = VerticalAlignment.Bottom,
@@ -116,7 +147,7 @@ namespace RePKG.Gui.Views
             loadingPanel.Children.Add(new TextBlock
             {
                 Text = vm.Localizer.Get("gui.preview.zoomLoading"),
-                Foreground = Brushes.White,
+                Foreground = zoomInk,
                 FontSize = 13,
                 HorizontalAlignment = HorizontalAlignment.Center
             });
@@ -129,7 +160,7 @@ namespace RePKG.Gui.Views
             });
             var loadingOverlay = new Border
             {
-                Background = new SolidColorBrush(Color.FromArgb(0xB4, 0x10, 0x10, 0x10)),
+                Background = zoomOverlay,
                 IsVisible = false,
                 Child = loadingPanel
             };
@@ -137,18 +168,19 @@ namespace RePKG.Gui.Views
             // 遮罩用半透明底色，图片留白不再是一块突兀纯黑（G2 黑边观感）。
             var root = new Grid
             {
-                Background = new SolidColorBrush(Color.FromArgb(0xE6, 0x1E, 0x1E, 0x1E)),
+                Background = zoomBackdrop,
                 Children = { image, hint, nav, loadingOverlay }
             };
 
             var window = new Window
             {
+                Icon = RePKG.Gui.Services.BrandAssets.Icon,
                 Title = vm.ZoomTitle,
                 Width = width,
                 Height = height,
                 WindowStartupLocation = WindowStartupLocation.CenterOwner,
                 Content = root,
-                Background = new SolidColorBrush(Color.FromArgb(0xE6, 0x1E, 0x1E, 0x1E))
+                Background = zoomBackdrop
             };
 
             var dragging = false;
@@ -339,6 +371,15 @@ namespace RePKG.Gui.Views
         }
 
         /// <summary>适应窗口时的缩放系数：1 表示整图可见，1/fit 表示 100% 原始像素。</summary>
+        /// <summary>缩放查看器跟随当前主题：浅色为暖纸底 + 墨色字，深色保持原灯箱底 + 白字。</summary>
+        private static IBrush ResolveThemeBrush(string key, Color fallback)
+        {
+            var app = global::Avalonia.Application.Current;
+            if (app != null && app.TryGetResource(key, app.ActualThemeVariant, out var value) && value is IBrush brush)
+                return brush;
+            return new SolidColorBrush(fallback);
+        }
+
         private static double ComputeFitScale(Bitmap bitmap, Rect bounds)
         {
             if (bounds.Width <= 0 || bounds.Height <= 0)

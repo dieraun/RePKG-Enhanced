@@ -175,12 +175,17 @@ namespace RePKG.Tests.Gui
                 var store = new SettingsStore(resolved);
                 var loaded = store.Load();
                 Assert.Equal(AppLanguage.English, loaded.Language);
-                Assert.Equal("light", loaded.Theme);
 
-                // 回落位置仍能保存，设置页显示的也是实际使用的 %APPDATA% 路径。
-                loaded.Theme = "dark";
+                // v7 的 light 属于旧皮肤时代：迁移到 v8 时一次性回到石墨深廊，并已重写文件。
+                Assert.Equal("dark", loaded.Theme);
+                var rewritten = File.ReadAllText(legacy);
+                Assert.Contains("\"theme\": \"dark\"", rewritten);
+                Assert.Contains("\"version\": " + SettingsStore.CurrentVersion, rewritten);
+
+                // 回落位置仍能保存；迁移完成后用户显式选择 light 会被 v8 原样保留。
+                loaded.Theme = "light";
                 Assert.True(store.Save(loaded));
-                Assert.Equal("dark", new SettingsStore(legacy).Load().Theme);
+                Assert.Equal("light", new SettingsStore(legacy).Load().Theme);
 
                 using var vm = new SettingsViewModel(CreateLocalizer(), store, applyTheme: _ => { });
                 Assert.Equal(legacy, vm.ConfigPath);

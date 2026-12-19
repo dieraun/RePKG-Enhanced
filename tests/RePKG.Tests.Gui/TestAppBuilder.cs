@@ -5,6 +5,7 @@
 using Avalonia;
 using Avalonia.Headless;
 using RePKG.Gui;
+using RePKG.Gui.Views;
 
 [assembly: AvaloniaTestApplication(typeof(RePKG.Tests.Gui.TestAppBuilder))]
 
@@ -12,10 +13,14 @@ namespace RePKG.Tests.Gui
 {
     public static class TestAppBuilder
     {
-        public static AppBuilder BuildAvaloniaApp() =>
-            AppBuilder.Configure<App>()
+        public static AppBuilder BuildAvaloniaApp()
+        {
+            // 无头测试不等动效帧：页面直接为终态，真实桌面 Release 仍保持 170ms 动效。
+            GuiMotion.Enabled = false;
+            return AppBuilder.Configure<App>()
                 // UseHeadlessDrawing = false → 走真实 Skia，才能截图与解码位图
                 .UseHeadless(new AvaloniaHeadlessPlatformOptions { UseHeadlessDrawing = false })
                 .UseSkia();
+        }
     }
 }

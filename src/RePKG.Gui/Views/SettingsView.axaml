@@ -1,5 +1,11 @@
 <UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:vm="using:RePKG.Gui.ViewModels"
              x:Class="RePKG.Gui.Views.SettingsView" x:DataType="vm:SettingsViewModel" x:CompileBindings="True">
+  <UserControl.Styles>
+    <Style Selector="Button.theme-card"><Setter Property="Background" Value="{DynamicResource GgBgSurfaceAltBrush}" /><Setter Property="BorderBrush" Value="{DynamicResource GgBorderSubtleBrush}" /><Setter Property="BorderThickness" Value="1" /><Setter Property="CornerRadius" Value="10" /><Setter Property="HorizontalContentAlignment" Value="Stretch" /><Setter Property="VerticalContentAlignment" Value="Stretch" /></Style>
+    <Style Selector="Button.theme-card:pointerover /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="{DynamicResource GgBgHoverBrush}" /><Setter Property="BorderBrush" Value="{DynamicResource GgBorderStrongBrush}" /></Style>
+    <Style Selector="Button.theme-card.selected"><Setter Property="Background" Value="{DynamicResource GgAccentSoftBrush}" /><Setter Property="BorderBrush" Value="{DynamicResource GgAccentBrush}" /><Setter Property="BorderThickness" Value="1" /></Style>
+    <Style Selector="Button.theme-card.selected:pointerover /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="{DynamicResource GgAccentSoftBrush}" /><Setter Property="BorderBrush" Value="{DynamicResource GgAccentBrush}" /></Style>
+  </UserControl.Styles>
   <Grid RowDefinitions="Auto,*">
     <Border BorderBrush="{DynamicResource GgBorderSubtleBrush}" BorderThickness="0,0,0,1" Padding="20,15,20,13">
       <StackPanel Spacing="3"><TextBlock Text="{DynamicResource gui.tab.settings}" Classes="pageTitle" /><TextBlock Text="外观、便携配置与更新：改动即时生效并写入本地设置" Classes="pageSub" /></StackPanel>
@@ -17,10 +23,21 @@
             </Grid>
             <Border Classes="hairline" Margin="16,0" />
             <Grid ColumnDefinitions="230,*" Margin="16,11">
-              <StackPanel Spacing="2" VerticalAlignment="Center"><TextBlock Text="{CompiledBinding ThemeLabel}" FontWeight="Medium" /><TextBlock Text="仅两套主题：石墨深廊（深色）· 纸素画廊（浅色）" Classes="muted" /></StackPanel>
-              <ComboBox Grid.Column="1" ItemsSource="{CompiledBinding ThemeOptions}" SelectedItem="{CompiledBinding SelectedTheme, Mode=TwoWay}" Width="260" HorizontalAlignment="Left">
-                <ComboBox.ItemTemplate><DataTemplate x:DataType="vm:ThemeOption"><TextBlock Text="{CompiledBinding Name}" /></DataTemplate></ComboBox.ItemTemplate>
-              </ComboBox>
+              <StackPanel Spacing="2" VerticalAlignment="Top" Margin="0,4,0,0"><TextBlock Text="{CompiledBinding ThemeLabel}" FontWeight="Medium" /><TextBlock Text="{DynamicResource settings.theme.hint}" Classes="muted" /></StackPanel>
+              <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="10">
+                <Button Classes="theme-card" Classes.selected="{CompiledBinding IsDarkThemeSelected}" Command="{CompiledBinding SelectDarkThemeCommand}" Width="200" Height="84" Padding="0" ToolTip.Tip="{DynamicResource settings.theme.dark}">
+                  <Grid RowDefinitions="Auto,*" RowSpacing="6" Margin="12,10,12,8">
+                    <Grid ColumnDefinitions="*,Auto"><TextBlock Text="{DynamicResource settings.theme.dark}" FontWeight="SemiBold" FontSize="13" /><Border Grid.Column="1" Width="18" Height="18" CornerRadius="9" Background="{DynamicResource GgAccentBrush}" IsVisible="{CompiledBinding IsDarkThemeSelected}"><TextBlock Text="✓" FontSize="11" FontWeight="Bold" Foreground="{DynamicResource GgOnAccentBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" /></Border></Grid>
+                    <Border Grid.Row="1" Background="{DynamicResource GgPreviewDarkBgBrush}" CornerRadius="6" Height="36" ClipToBounds="True"><Grid ColumnDefinitions="*,Auto,*" Margin="8,0"><StackPanel Grid.Column="0" Spacing="3" VerticalAlignment="Center"><Border Height="3" Width="38" CornerRadius="1.5" Background="{DynamicResource GgPreviewDarkTextStrongBrush}" HorizontalAlignment="Left" /><Border Height="3" Width="24" CornerRadius="1.5" Background="{DynamicResource GgPreviewDarkTextMutedBrush}" HorizontalAlignment="Left" /></StackPanel><Border Grid.Column="1" Width="22" Height="20" CornerRadius="4" Background="{DynamicResource GgPreviewDarkAccentBrush}" /><Border Grid.Column="2" Width="38" Height="20" CornerRadius="4" Background="{DynamicResource GgPreviewDarkSurfaceBrush}" HorizontalAlignment="Right" /></Grid></Border>
+                  </Grid>
+                </Button>
+                <Button Classes="theme-card" Classes.selected="{CompiledBinding IsLightThemeSelected}" Command="{CompiledBinding SelectLightThemeCommand}" Width="200" Height="84" Padding="0" ToolTip.Tip="{DynamicResource settings.theme.light}">
+                  <Grid RowDefinitions="Auto,*" RowSpacing="6" Margin="12,10,12,8">
+                    <Grid ColumnDefinitions="*,Auto"><TextBlock Text="{DynamicResource settings.theme.light}" FontWeight="SemiBold" FontSize="13" /><Border Grid.Column="1" Width="18" Height="18" CornerRadius="9" Background="{DynamicResource GgAccentBrush}" IsVisible="{CompiledBinding IsLightThemeSelected}"><TextBlock Text="✓" FontSize="11" FontWeight="Bold" Foreground="{DynamicResource GgOnAccentBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" /></Border></Grid>
+                    <Border Grid.Row="1" Background="{DynamicResource GgPreviewLightBgBrush}" BorderBrush="{DynamicResource GgBorderSubtleBrush}" BorderThickness="1" CornerRadius="6" Height="36" ClipToBounds="True"><Grid ColumnDefinitions="*,Auto,*" Margin="8,0"><StackPanel Grid.Column="0" Spacing="3" VerticalAlignment="Center"><Border Height="3" Width="38" CornerRadius="1.5" Background="{DynamicResource GgPreviewLightTextStrongBrush}" HorizontalAlignment="Left" /><Border Height="3" Width="24" CornerRadius="1.5" Background="{DynamicResource GgPreviewLightTextMutedBrush}" HorizontalAlignment="Left" /></StackPanel><Border Grid.Column="1" Width="22" Height="20" CornerRadius="4" Background="{DynamicResource GgPreviewLightAccentBrush}" /><Border Grid.Column="2" Width="38" Height="20" CornerRadius="4" Background="{DynamicResource GgPreviewLightSurfaceBrush}" BorderBrush="{DynamicResource GgBorderSubtleBrush}" BorderThickness="1" HorizontalAlignment="Right" /></Grid></Border>
+                  </Grid>
+                </Button>
+              </StackPanel>
             </Grid>
           </StackPanel>
         </Border>

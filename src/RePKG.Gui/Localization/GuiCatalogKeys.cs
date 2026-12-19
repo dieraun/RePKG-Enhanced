@@ -401,7 +401,37 @@ namespace RePKG.Gui.Localization
             ("gui.error.copied", "已复制到剪贴板。", "Copied to the clipboard."),
             ("gui.error.exported", "已导出：{0}", "Exported: {0}"),
             ("gui.error.exportFailed", "导出失败：{0}", "Export failed: {0}"),
-            ("gui.error.empty", "没有错误信息。", "No errors.")
+            ("gui.error.empty", "没有错误信息。", "No errors."),
+
+            // v4：深色默认、纸素画廊浅色化、D1–D12 打磨新增的可见文案（中英同步）
+            ("gui.filter.allShort", "全部", "All"),
+            ("gui.preview.search", "搜索条目…", "Search entries…"),
+            ("gui.preview.sidebar.emptyTitle", "还没有壁纸包", "No wallpaper packages yet"),
+            ("gui.preview.sidebar.emptyHint", "点击上方 + 添加 .pkg 或目录", "Use + above to add a .pkg or folder"),
+            ("gui.preview.canvas", "预览画布", "Preview canvas"),
+            ("gui.preview.unselected", "未选择条目", "No item selected"),
+            ("gui.preview.details", "详情 ›", "Details ›"),
+            ("gui.preview.zoomFit", "适应", "Fit"),
+            ("gui.convert.addMaterial", "+ 添加素材 ▾", "+ Add media ▾"),
+            ("gui.convert.format.jpg.name", "JPG 序列", "JPG sequence"),
+            ("gui.convert.format.jpg.desc", "逐帧静态图 · 每帧一个文件", "Frame-by-frame stills · one file per frame"),
+            ("gui.convert.format.jpg.tag", "图像", "IMAGE"),
+            ("gui.convert.format.gif.name", "GIF 动图", "GIF animation"),
+            ("gui.convert.format.gif.desc", "循环动图 · 调色板量化", "Looping animation · palette quantization"),
+            ("gui.convert.format.gif.tag", "动图", "GIF"),
+            ("gui.convert.format.mp4.name", "MP4 视频", "MP4 video"),
+            ("gui.convert.format.mp4.desc", "图片序列 → MP4 · H.264 优先", "Image sequence → MP4 · H.264 preferred"),
+            ("gui.convert.format.mp4.tag", "视频", "VIDEO"),
+            ("gui.convert.format.mux.name", "混流 MP4", "Muxed MP4"),
+            ("gui.convert.format.mux.desc", "视频轨 + 音频轨 → 有声 MP4", "Video track + audio track → MP4 with sound"),
+            ("gui.convert.format.mux.tag", "混流", "MUX"),
+            ("gui.convert.format.compose.name", "整目录合成", "Folder compose"),
+            ("gui.convert.format.compose.desc", "扫描输入目录 → 单个 MP4", "Scan input folder → one MP4"),
+            ("gui.convert.format.compose.tag", "合成", "COMPOSE"),
+            ("gui.convert.fit.short.pad", "补边", "Pad"),
+            ("gui.convert.fit.short.crop", "裁剪", "Crop"),
+            ("gui.convert.fit.short.reject", "报错", "Error"),
+            ("settings.theme.hint", "选择后立即生效并写入本地配置", "Applies immediately and is saved locally")
         };
 
         /// <summary>把缺失的 GUI 键补进文案表（幂等；已存在的不覆盖，所以重复 Apply 安全）。</summary>

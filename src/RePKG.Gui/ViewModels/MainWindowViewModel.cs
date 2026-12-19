@@ -19,6 +19,15 @@ using RePKG.Shared.Settings;
 
 namespace RePKG.Gui.ViewModels
 {
+    /// <summary>状态栏圆点语义：就绪 / 进行中 / 成功 / 失败。</summary>
+    public enum ShellStatusKind
+    {
+        Ready,
+        Busy,
+        Success,
+        Error
+    }
+
     public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     {
         private readonly IDialogService _dialogs;
@@ -67,6 +76,11 @@ namespace RePKG.Gui.ViewModels
                 },
                 openExternal: _dialogs.OpenExternalAsync);
 
+            PreviewMode.PropertyChanged += OnModePropertyChanged;
+            UnpackMode.PropertyChanged += OnModePropertyChanged;
+            ConvertMode.PropertyChanged += OnModePropertyChanged;
+            Settings.PropertyChanged += OnModePropertyChanged;
+
             _localizer.LanguageChanged += OnLanguageChanged;
         }
 
@@ -110,7 +124,64 @@ namespace RePKG.Gui.ViewModels
 
         public string VersionText => "v" + AppInfo.Version;
 
-        /// <summary>底部状态栏：取当前工作页的实时状态；设置/关于保持就绪。</summary>
+        /// <summary>底部状态栏的唯一状态源：取当前工作页的实时状态；设置/关于空闲时保持就绪。</summary>
+        public ShellStatusKind StatusKind
+        {
+            get
+            {
+                var busy = SelectedTabIndex switch
+                {
+                    0 => PreviewMode.IsPreviewLoading,
+                    1 => UnpackMode.IsExporting,
+                    2 => ConvertMode.IsBusy,
+                    3 => Settings.IsChecking,
+                    _ => false
+                };
+
+                if (busy)
+                    return ShellStatusKind.Busy;
+
+                var error = SelectedTabIndex switch
+                {
+                    1 => UnpackMode.HasFailedEntries || UnpackMode.ShowErrorSection,
+                    2 => ConvertMode.HasIssues,
+                    _ => false
+                };
+
+                if (error)
+                    return ShellStatusKind.Error;
+
+                return SelectedTabIndex == 2 && ConvertMode.HasResult
+                    ? ShellStatusKind.Success
+                    : ShellStatusKind.Ready;
+            }
+        }
+
+        // XAML 的 Classes.* 绑定需要布尔值；它们只读投影同一个 StatusKind，不保存第二份状态。
+        public bool StatusIsBusy => StatusKind == ShellStatusKind.Busy;
+
+        public bool StatusIsError => StatusKind == ShellStatusKind.Error;
+
+        public bool StatusIsSuccess => StatusKind == ShellStatusKind.Success;
+
+        public bool StatusIsReady => StatusKind == ShellStatusKind.Ready;
+
+        private void NotifyStatusChanged()
+        {
+            OnPropertyChanged(nameof(StatusKind));
+            OnPropertyChanged(nameof(StatusIsBusy));
+            OnPropertyChanged(nameof(StatusIsError));
+            OnPropertyChanged(nameof(StatusIsSuccess));
+            OnPropertyChanged(nameof(StatusIsReady));
+        }
+
+        private void OnModePropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+        {
+            NotifyStatusChanged();
+            OnPropertyChanged(nameof(ActiveStatusText));
+            OnPropertyChanged(nameof(SummaryText));
+        }
+
         public string ActiveStatusText => SelectedTabIndex switch
         {
             0 => string.IsNullOrWhiteSpace(PreviewMode.StatusText) ? _localizer.Get("gui.status.ready") : PreviewMode.StatusText,
@@ -139,6 +210,7 @@ namespace RePKG.Gui.ViewModels
             OnPropertyChanged(nameof(IsConvertActive));
             OnPropertyChanged(nameof(IsSettingsActive));
             OnPropertyChanged(nameof(IsAboutActive));
+            NotifyStatusChanged();
             OnPropertyChanged(nameof(ActiveStatusText));
         }
 
@@ -223,6 +295,11 @@ namespace RePKG.Gui.ViewModels
         public void Dispose()
         {
             _localizer.LanguageChanged -= OnLanguageChanged;
+
+            PreviewMode.PropertyChanged -= OnModePropertyChanged;
+            UnpackMode.PropertyChanged -= OnModePropertyChanged;
+            ConvertMode.PropertyChanged -= OnModePropertyChanged;
+            Settings.PropertyChanged -= OnModePropertyChanged;
 
             PreviewMode.Dispose();
             UnpackMode.Dispose();

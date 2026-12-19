@@ -15,6 +15,7 @@ namespace RePKG.Gui.Views
     {
         private NoticeWindow(string title, string message, string okText)
         {
+            Icon = RePKG.Gui.Services.BrandAssets.Icon;
             Title = title;
             Width = 560;
             Height = 280;

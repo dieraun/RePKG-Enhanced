@@ -8,6 +8,7 @@ namespace RePKG.Gui.Views
         public PreviewBrowserView()
         {
             InitializeComponent();
+            PageMotion.AttachFlyout(this.FindControl<Button>("AddMenuButton")?.Flyout);
         }
 
         private void OnTreeSelectionChanged(object? sender, SelectionChangedEventArgs e)

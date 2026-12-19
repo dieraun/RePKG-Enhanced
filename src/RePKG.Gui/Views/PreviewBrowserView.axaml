@@ -5,61 +5,160 @@
              x:DataType="vm:PreviewModeViewModel"
              x:CompileBindings="True">
   <Border Background="{DynamicResource GgBgSurfaceBrush}" BorderBrush="{DynamicResource GgBorderSubtleBrush}" BorderThickness="0,0,1,0">
-    <Grid RowDefinitions="Auto,Auto,Auto,Auto,Auto,*" Margin="12,12,12,10">
-      <!-- 包架 -->
+    <Grid RowDefinitions="Auto,Auto,Auto,Auto,Auto,*" Margin="12">
+      <!-- D1 包架：仅一个 28×28 主色 + 按钮，点击打开 Flyout；空态区仍保留两个完整按钮。 -->
       <StackPanel Grid.Row="0" Spacing="6">
-        <Grid ColumnDefinitions="*,Auto,Auto" Margin="2,0,2,0">
+        <Grid ColumnDefinitions="*,Auto" Margin="2,0,0,0">
           <TextBlock Text="{CompiledBinding PackageCountText}" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center" />
-          <Button Grid.Column="1" Classes="icon" Content="+" Command="{CompiledBinding AddPackagesCommand}" ToolTip.Tip="{DynamicResource gui.addPackage}" FontSize="17" FontWeight="SemiBold" />
-          <Button Grid.Column="2" Classes="icon" Content="＋" Command="{CompiledBinding AddFolderCommand}" ToolTip.Tip="{DynamicResource gui.addFolder}" FontSize="12" />
+          <Button x:Name="AddMenuButton" Grid.Column="1" Classes="icon" Content="+" FontSize="17" FontWeight="SemiBold" Width="28" Height="28" Padding="0"
+                  Foreground="{DynamicResource GgAccentBrush}" BorderBrush="{DynamicResource GgAccentBrush}" BorderThickness="1"
+                  ToolTip.Tip="{DynamicResource gui.addPackage}">
+            <Button.Flyout>
+              <Flyout Placement="BottomEdgeAlignedRight">
+                <Border Classes="card" Padding="8" MinWidth="176">
+                  <StackPanel Spacing="3">
+                    <Button Classes="ghost" Content="{DynamicResource gui.addPackage}" Command="{CompiledBinding AddPackagesCommand}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" />
+                    <Button Classes="ghost" Content="{DynamicResource gui.addFolder}" Command="{CompiledBinding AddFolderCommand}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" />
+                  </StackPanel>
+                </Border>
+              </Flyout>
+            </Button.Flyout>
+          </Button>
         </Grid>
-        <ListBox ItemsSource="{CompiledBinding Packages}" SelectedItem="{CompiledBinding SelectedPackage}" MaxHeight="126" Background="Transparent" BorderThickness="0" Padding="0">
+
+        <!-- D3 包列表：未选中透明；悬停 GgBgHover，选中 GgBgSelected + 左侧 2px 朱橙条淡入。 -->
+        <ListBox ItemsSource="{CompiledBinding Packages}" SelectedItem="{CompiledBinding SelectedPackage}" MaxHeight="132" Background="Transparent" BorderThickness="0" Padding="0">
+          <ListBox.Styles>
+            <Style Selector="ListBoxItem">
+              <Setter Property="Padding" Value="0" />
+              <Setter Property="Margin" Value="0,1" />
+              <Setter Property="MinHeight" Value="44" />
+              <Setter Property="CornerRadius" Value="8" />
+              <Setter Property="VerticalContentAlignment" Value="Stretch" />
+            </Style>
+            <Style Selector="ListBoxItem:selected /template/ ContentPresenter#PART_ContentPresenter">
+              <Setter Property="Background" Value="{DynamicResource GgBgSelectedBrush}" />
+            </Style>
+            <Style Selector="Border.row-bar">
+              <Setter Property="Opacity" Value="0" />
+              <Setter Property="Transitions">
+                <Transitions>
+                  <DoubleTransition Property="Opacity" Duration="0:0:0.11" Easing="{StaticResource GgEaseLinear}" />
+                </Transitions>
+              </Setter>
+            </Style>
+            <Style Selector="ListBoxItem:selected Border.row-bar">
+              <Setter Property="Opacity" Value="1" />
+            </Style>
+          </ListBox.Styles>
           <ListBox.ItemTemplate>
             <DataTemplate x:DataType="vm:PackageViewModel">
-              <Border Padding="10,6" CornerRadius="6" Background="{DynamicResource GgBgSelectedBrush}" BorderBrush="{DynamicResource GgAccentBrush}" BorderThickness="2,0,0,0">
-                <StackPanel Spacing="1">
+              <Grid>
+                <Border Classes="row-bar" Width="2" Height="24" CornerRadius="1" Margin="2,0,0,0" HorizontalAlignment="Left" VerticalAlignment="Center" Background="{DynamicResource GgAccentBrush}" />
+                <StackPanel Margin="10,7,8,7" Spacing="1">
                   <TextBlock Text="{CompiledBinding DisplayName}" FontWeight="Medium" TextTrimming="CharacterEllipsis" />
                   <TextBlock Text="{CompiledBinding Summary}" Classes="mono" FontSize="11" Foreground="{DynamicResource GgTextMutedBrush}" TextTrimming="CharacterEllipsis" />
                 </StackPanel>
-              </Border>
+              </Grid>
             </DataTemplate>
           </ListBox.ItemTemplate>
         </ListBox>
       </StackPanel>
 
-      <Border Grid.Row="1" Classes="hairline" Margin="0,10,0,10" />
+      <Border Grid.Row="1" Classes="hairline" Margin="0,10,0,10" IsVisible="{CompiledBinding HasPackages}" />
 
-      <!-- 分段筛选 -->
+      <!-- D2 单行 6 等分分段筛选：全部 / 图片 / 视频 / 文本 / 音频 / 其它；每段 28 高，不换行。 -->
       <ListBox Grid.Row="2" ItemsSource="{CompiledBinding FilterOptions}" SelectedItem="{CompiledBinding SelectedFilter}"
-               Background="{DynamicResource GgBgSurfaceAltBrush}" CornerRadius="8" Padding="2" BorderThickness="0" MaxHeight="64" Margin="0,0,0,8">
-        <ListBox.ItemsPanel><ItemsPanelTemplate><WrapPanel Orientation="Horizontal" /></ItemsPanelTemplate></ListBox.ItemsPanel>
+               IsVisible="{CompiledBinding HasPackages}" Background="{DynamicResource GgBgSurfaceAltBrush}"
+               BorderBrush="{DynamicResource GgBorderSubtleBrush}" BorderThickness="1" CornerRadius="8" Padding="2"
+               Height="34" Margin="0,0,0,8">
+        <ListBox.ItemsPanel>
+          <ItemsPanelTemplate><UniformGrid Columns="6" /></ItemsPanelTemplate>
+        </ListBox.ItemsPanel>
         <ListBox.Styles>
-          <Style Selector="ListBoxItem"><Setter Property="Padding" Value="8,4" /><Setter Property="MinHeight" Value="26" /><Setter Property="Margin" Value="1" /><Setter Property="CornerRadius" Value="6" /><Setter Property="FontSize" Value="12" /></Style>
-          <Style Selector="ListBoxItem:selected /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="{DynamicResource GgBgSurfaceBrush}" /><Setter Property="Foreground" Value="{DynamicResource GgAccentBrush}" /></Style>
+          <Style Selector="ListBoxItem">
+            <Setter Property="Padding" Value="0" />
+            <Setter Property="MinHeight" Value="28" />
+            <Setter Property="Height" Value="28" />
+            <Setter Property="Margin" Value="0" />
+            <Setter Property="CornerRadius" Value="6" />
+            <Setter Property="FontSize" Value="11.5" />
+            <Setter Property="HorizontalContentAlignment" Value="Center" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
+          </Style>
+          <Style Selector="ListBoxItem:pointerover:not(:disabled) /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="{DynamicResource GgBgHoverBrush}" />
+          </Style>
+          <Style Selector="ListBoxItem:selected /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="{DynamicResource GgSegmentedSelectedBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource GgSegmentedSelectedBorderBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="Foreground" Value="{DynamicResource GgTextPrimaryBrush}" />
+          </Style>
         </ListBox.Styles>
-        <ListBox.ItemTemplate><DataTemplate x:DataType="vm:EntryKindFilter"><TextBlock Text="{CompiledBinding Name}" FontSize="12" /></DataTemplate></ListBox.ItemTemplate>
+        <ListBox.ItemTemplate>
+          <DataTemplate x:DataType="vm:EntryKindFilter">
+            <TextBlock Text="{CompiledBinding ShortName}" FontSize="11.5" TextAlignment="Center" VerticalAlignment="Center" />
+          </DataTemplate>
+        </ListBox.ItemTemplate>
       </ListBox>
 
-      <!-- 搜索 -->
-      <TextBox Grid.Row="3" Classes="mono" Text="{CompiledBinding SearchText, Mode=TwoWay}" PlaceholderText="搜索条目…" MinHeight="30" Height="30" Padding="10,5" FontSize="12" Margin="0,0,0,8" />
+      <!-- D11 无包时搜索、筛选、树与条目列表全部收起，只保留包架与空态引导。 -->
+      <TextBox Grid.Row="3" Classes="mono" Text="{CompiledBinding SearchText, Mode=TwoWay}" PlaceholderText="{DynamicResource gui.preview.search}"
+               MinHeight="30" Height="30" Padding="10,5" FontSize="12" Margin="0,0,0,8" IsVisible="{CompiledBinding HasPackages}" />
 
-      <!-- 树形目录（选文件夹作为路径筛选） -->
-      <TreeView Grid.Row="4" ItemsSource="{CompiledBinding TreeNodes}" SelectionChanged="OnTreeSelectionChanged" Background="Transparent" BorderThickness="0" MaxHeight="132" VerticalAlignment="Top" Margin="0,0,0,4">
-        <TreeView.Styles><Style Selector="TreeViewItem"><Setter Property="IsExpanded" Value="{ReflectionBinding IsExpanded, Mode=TwoWay}" /></Style></TreeView.Styles>
+      <StackPanel Grid.Row="2" Grid.RowSpan="4" HorizontalAlignment="Center" VerticalAlignment="Top" Margin="0,26,0,0" Spacing="6" IsVisible="{CompiledBinding !HasPackages}">
+        <Path Data="M2,6 L9,2 L16,6 L16,14 L9,18 L2,14 Z M2,6 L9,10 L16,6 M9,10 L9,18" Width="24" Height="24" Stretch="Uniform" Stroke="{DynamicResource GgTextMutedBrush}" StrokeThickness="1.4" StrokeLineCap="Round" StrokeJoin="Round" HorizontalAlignment="Center" Opacity="0.75" />
+        <TextBlock Text="{DynamicResource gui.preview.sidebar.emptyTitle}" FontSize="12.5" Foreground="{DynamicResource GgTextSecondaryBrush}" HorizontalAlignment="Center" />
+        <TextBlock Text="{DynamicResource gui.preview.sidebar.emptyHint}" Classes="muted" TextAlignment="Center" TextWrapping="Wrap" MaxWidth="196" />
+      </StackPanel>
+
+      <!-- 文件树目录：只有存在可选节点时显示，与下方条目列表用发丝线分隔。 -->
+      <TreeView Grid.Row="4" ItemsSource="{CompiledBinding TreeNodes}" SelectionChanged="OnTreeSelectionChanged" Background="Transparent" BorderThickness="0"
+                MaxHeight="132" VerticalAlignment="Top" Margin="0,0,0,4" IsVisible="{CompiledBinding HasTreeNodes}">
+        <TreeView.Styles>
+          <Style Selector="TreeViewItem"><Setter Property="IsExpanded" Value="{ReflectionBinding IsExpanded, Mode=TwoWay}" /></Style>
+        </TreeView.Styles>
         <TreeView.ItemTemplate>
-          <TreeDataTemplate ItemsSource="{Binding Children}" x:DataType="vm:PreviewTreeNode"><TextBlock Text="{Binding Name}" FontSize="12" Foreground="{DynamicResource GgTextSecondaryBrush}" /></TreeDataTemplate>
+          <TreeDataTemplate ItemsSource="{Binding Children}" x:DataType="vm:PreviewTreeNode">
+            <TextBlock Text="{Binding Name}" FontSize="12" Foreground="{DynamicResource GgTextSecondaryBrush}" />
+          </TreeDataTemplate>
         </TreeView.ItemTemplate>
       </TreeView>
 
-      <!-- 条目列表：等宽大小靠右 -->
-      <Border Grid.Row="5" BorderBrush="{DynamicResource GgBorderSubtleBrush}" BorderThickness="0,1,0,0" Padding="0,6,0,0" Margin="0,0,0,6">
+      <!-- D4 条目行：去掉整列橙点；等宽路径 + 右对齐大小，选中用行底 + 左侧 2px 条淡入。 -->
+      <Border Grid.Row="5" BorderBrush="{DynamicResource GgBorderSubtleBrush}" BorderThickness="0,1,0,0" Padding="0,6,0,0" IsVisible="{CompiledBinding HasPackages}">
         <ListBox ItemsSource="{CompiledBinding VisibleEntries}" SelectedItem="{CompiledBinding SelectedEntry}" Background="Transparent" BorderThickness="0" Padding="0">
+          <ListBox.Styles>
+            <Style Selector="ListBoxItem">
+              <Setter Property="Padding" Value="0" />
+              <Setter Property="Margin" Value="0,1" />
+              <Setter Property="MinHeight" Value="30" />
+              <Setter Property="CornerRadius" Value="6" />
+            </Style>
+            <Style Selector="ListBoxItem:selected /template/ ContentPresenter#PART_ContentPresenter">
+              <Setter Property="Background" Value="{DynamicResource GgBgSelectedBrush}" />
+            </Style>
+            <Style Selector="Border.row-bar">
+              <Setter Property="Opacity" Value="0" />
+              <Setter Property="Transitions">
+                <Transitions>
+                  <DoubleTransition Property="Opacity" Duration="0:0:0.11" Easing="{StaticResource GgEaseLinear}" />
+                </Transitions>
+              </Setter>
+            </Style>
+            <Style Selector="ListBoxItem:selected Border.row-bar">
+              <Setter Property="Opacity" Value="1" />
+            </Style>
+          </ListBox.Styles>
           <ListBox.ItemTemplate>
             <DataTemplate x:DataType="vm:EntryViewModel">
-              <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="7">
-                <Border Grid.Column="0" Width="6" Height="6" CornerRadius="3" Background="{DynamicResource GgAccentBrush}" VerticalAlignment="Center" />
-                <TextBlock Grid.Column="1" Text="{CompiledBinding FullPath}" Classes="mono" FontSize="12" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" ToolTip.Tip="{CompiledBinding FullPath}" />
-                <TextBlock Grid.Column="2" Text="{CompiledBinding LengthText}" Classes="mono" FontSize="11.5" Foreground="{DynamicResource GgTextMutedBrush}" VerticalAlignment="Center" />
+              <Grid>
+                <Border Classes="row-bar" Width="2" Height="18" CornerRadius="1" Margin="1,0,0,0" HorizontalAlignment="Left" VerticalAlignment="Center" Background="{DynamicResource GgAccentBrush}" />
+                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8" Margin="9,5,7,5">
+                  <TextBlock Grid.Column="0" Text="{CompiledBinding FullPath}" Classes="mono" FontSize="12" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" ToolTip.Tip="{CompiledBinding FullPath}" />
+                  <TextBlock Grid.Column="1" Text="{CompiledBinding LengthText}" Classes="mono" FontSize="11" Foreground="{DynamicResource GgTextMutedBrush}" VerticalAlignment="Center" />
+                </Grid>
               </Grid>
             </DataTemplate>
           </ListBox.ItemTemplate>

@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
+  <!-- 朱橙 // 印记：石墨圆角方印，圆角约边长 23%；两笔为 29px 圆头斜线。 -->
+  <!-- 256/128/64/48 母版与 AppIcon-256.png 和 ICO 大尺寸帧一致；16/24/32 帧另行加粗、拉开线距。 -->
+  <rect x="24" y="24" width="208" height="208" rx="48" fill="#0E0F11" stroke="#2D3036" stroke-width="3"/>
+  <path d="M82 201 L122 54" fill="none" stroke="#FF5A36" stroke-width="29" stroke-linecap="round"/>
+  <path d="M137 201 L177 54" fill="none" stroke="#F4F3F0" stroke-width="29" stroke-linecap="round"/>
+</svg>

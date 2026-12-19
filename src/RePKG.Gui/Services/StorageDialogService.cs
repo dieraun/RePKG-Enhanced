@@ -157,6 +157,7 @@ namespace RePKG.Gui.Services
 
             var window = new Window
             {
+                Icon = BrandAssets.Icon,
                 Title = _localizer.Format("gui.unpack.conflict.title", proposedName),
                 Width = 460,
                 SizeToContent = SizeToContent.Height,
@@ -280,6 +281,7 @@ namespace RePKG.Gui.Services
 
             var window = new Window
             {
+                Icon = BrandAssets.Icon,
                 Title = _localizer.Get("gui.convert.compatMode.confirmTitle"),
                 Width = 480,
                 SizeToContent = SizeToContent.Height,

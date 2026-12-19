@@ -175,6 +175,7 @@ namespace RePKG.Gui.ViewModels
 
         // —— 石墨画廊画布壳属性（只读展示，不改预览解码逻辑） ——
         public bool HasSelectedEntry => SelectedEntry != null;
+        public bool HasTreeNodes => TreeNodes.Count > 0;
 
         public string CanvasTitle => SelectedEntry != null
             ? (SelectedPackage?.DisplayName ?? string.Empty) + "  ›  " + SelectedEntry.FullPath
@@ -650,6 +651,8 @@ namespace RePKG.Gui.ViewModels
             finally
             {
                 _rebuildingTree = false;
+                // 也覆盖 SelectedPackage == null 的提前返回：清空包后树必须真正收起。
+                OnPropertyChanged(nameof(HasTreeNodes));
             }
 
             RefreshVisibleEntries();

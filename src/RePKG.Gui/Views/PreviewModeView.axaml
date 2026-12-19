@@ -7,14 +7,14 @@
              x:DataType="vm:PreviewModeViewModel"
              x:CompileBindings="True">
   <Grid RowDefinitions="Auto,*">
-    <!-- 预览页页眉 -->
+    <!-- 预览页页眉：统一 20,15,20,13。 -->
     <Border Grid.Row="0" BorderBrush="{DynamicResource GgBorderSubtleBrush}" BorderThickness="0,0,0,1" Padding="20,15,20,13">
       <Grid ColumnDefinitions="*,Auto">
         <StackPanel Spacing="3">
           <TextBlock Text="{DynamicResource gui.tab.preview}" Classes="pageTitle" />
           <TextBlock Text="在左侧选择条目，这里实时查看图片、视频与文本" Classes="pageSub" />
         </StackPanel>
-        <Button Grid.Column="1" Classes="ghost" VerticalAlignment="Center" ToolTip.Tip="{CompiledBinding PreviewOptionsText}">
+        <Button x:Name="PreviewOptionsButton" Grid.Column="1" Classes="ghost" VerticalAlignment="Center" ToolTip.Tip="{CompiledBinding PreviewOptionsText}">
           <Button.Flyout>
             <Flyout Placement="BottomEdgeAlignedRight">
               <Border Classes="card" Width="310">
@@ -51,31 +51,32 @@
     <Grid Grid.Row="1" ColumnDefinitions="272,*">
       <views:PreviewBrowserView Grid.Column="0" DataContext="{CompiledBinding}" />
 
-      <!-- 右侧：深色灯箱画布 + 30px 路径信息条 -->
+      <!-- 右侧：纸素画廊为暖灰衬纸，石墨深廊为深色灯箱；外边距 16,14,16,12。 -->
       <Grid Grid.Column="1" RowDefinitions="*,Auto" Margin="16,14,16,12" RowSpacing="8">
         <Border Grid.Row="0" Background="{DynamicResource GgCanvasBrush}" BorderBrush="{DynamicResource GgCanvasBorderBrush}" BorderThickness="1" CornerRadius="10" ClipToBounds="True">
           <Grid RowDefinitions="Auto,*">
-            <!-- 画布标题条：始终告诉用户这是预览 -->
-            <Border Grid.Row="0" Background="{DynamicResource GgCanvasBorderBrush}" BorderBrush="{DynamicResource GgCanvasBorderBrush}" BorderThickness="0,0,0,1" Padding="16,0" Height="40">
+            <!-- 画布标题条：比衬纸深/浅一阶的纸色/墨色，不再用边框色当底。 -->
+            <Border Grid.Row="0" Background="{DynamicResource GgCanvasHeaderBrush}" BorderBrush="{DynamicResource GgCanvasBorderBrush}" BorderThickness="0,0,0,1" Padding="16,0" Height="40">
               <Grid ColumnDefinitions="*,Auto">
                 <TextBlock Text="{CompiledBinding CanvasTitle}" Foreground="{DynamicResource GgOnCanvasBrush}" FontSize="13" FontWeight="Medium" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" ToolTip.Tip="{CompiledBinding CanvasTitle}" />
                 <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-                  <Border Background="{DynamicResource GgCanvasBrush}" BorderBrush="{DynamicResource GgBorderStrongBrush}" BorderThickness="1" CornerRadius="4" Padding="6,1" IsVisible="{CompiledBinding HasSelectedEntry}">
+                  <Border Background="{DynamicResource GgBgSurfaceBrush}" BorderBrush="{DynamicResource GgBorderStrongBrush}" BorderThickness="1" CornerRadius="4" Padding="6,1" IsVisible="{CompiledBinding HasSelectedEntry}">
                     <TextBlock Text="{CompiledBinding CanvasBadge}" Classes="mono" FontSize="11" Foreground="{DynamicResource GgOnCanvasBrush}" />
                   </Border>
-                  <TextBlock Text="{CompiledBinding CanvasMetaText}" Classes="mono" FontSize="11.5" Foreground="{DynamicResource GgOnCanvasBrush}" Opacity="0.78" VerticalAlignment="Center" />
+                  <TextBlock Text="{CompiledBinding CanvasMetaText}" Classes="mono" FontSize="11.5" Foreground="{DynamicResource GgOnCanvasMutedBrush}" VerticalAlignment="Center" />
                 </StackPanel>
               </Grid>
             </Border>
 
             <Panel Grid.Row="1" SizeChanged="OnPreviewPanelSizeChanged">
-              <!-- 已选图片/视频首帧 -->
-              <Image Source="{CompiledBinding PreviewImage}" Stretch="Uniform" Cursor="Hand" Margin="18"
-                     ToolTip.Tip="{DynamicResource gui.preview.zoomHint}" Tapped="OnPreviewImageTapped"
-                     IsVisible="{CompiledBinding PreviewImage, Converter={x:Static conv:ObjectConverters.IsNotNull}}" />
+              <!-- 已选图片/视频首帧：透明底使用暖灰/石墨两阶棋盘格，换源后 130ms Linear 淡入。 -->
+              <views:CheckerImage x:Name="PreviewImageElement" Source="{CompiledBinding PreviewImage}"
+                                  CheckerABrush="{DynamicResource GgCheckerABrush}" CheckerBBrush="{DynamicResource GgCheckerBBrush}"
+                                  Cursor="Hand" Margin="18" ToolTip.Tip="{DynamicResource gui.preview.zoomHint}" Tapped="OnPreviewImageTapped"
+                                  IsVisible="{CompiledBinding PreviewImage, Converter={x:Static conv:ObjectConverters.IsNotNull}}" />
 
-              <!-- 文本预览：直接作为可选中文本展示，不再套白底 TextBox -->
-              <ScrollViewer Margin="16,14" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto"
+              <!-- 文本预览：直接作为可选中文本展示，不再套白底 TextBox。 -->
+              <ScrollViewer x:Name="PreviewTextElement" Margin="16,14" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto"
                             IsVisible="{CompiledBinding PreviewText, Converter={x:Static conv:ObjectConverters.IsNotNull}}">
                 <SelectableTextBlock Text="{CompiledBinding PreviewText}" Classes="mono" FontSize="12" Foreground="{DynamicResource GgOnCanvasBrush}" TextWrapping="NoWrap" />
               </ScrollViewer>
@@ -85,18 +86,19 @@
               <TextBlock Text="{CompiledBinding PreviewNote}" TextWrapping="Wrap" TextAlignment="Center" Margin="28" Foreground="{DynamicResource GgOnCanvasBrush}" Opacity="0.85"
                          HorizontalAlignment="Center" VerticalAlignment="Center" IsVisible="{CompiledBinding PreviewNote, Converter={x:Static conv:ObjectConverters.IsNotNull}}" />
 
-              <!-- 空态放置区：明确写出“预览画布”，不再铺品牌海报 -->
-              <Border Width="430" Height="244" HorizontalAlignment="Center" VerticalAlignment="Center" CornerRadius="12" BorderBrush="{DynamicResource GgBorderStrongBrush}" BorderThickness="1" Background="{DynamicResource GgCanvasBrush}" IsVisible="{CompiledBinding !HasSelectedEntry}">
+              <!-- D5 空态放置区：纸白卡面 + 1px 虚线边框，文字走主题令牌。 -->
+              <Grid Width="430" Height="244" HorizontalAlignment="Center" VerticalAlignment="Center" IsVisible="{CompiledBinding !HasSelectedEntry}">
+                <Rectangle Fill="{DynamicResource GgBgSurfaceBrush}" Stroke="{DynamicResource GgBorderStrongBrush}" StrokeThickness="1" StrokeDashArray="4,3" RadiusX="12" RadiusY="12" />
                 <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="10" MaxWidth="360">
                   <Path Data="M3,4 L17,4 L17,16 L3,16 Z M3,13 L8,9 L12,12 L15,10 L17,12 M13,7.2 A1.1,1.1 0 1 1 10.8,7.2 A1.1,1.1 0 1 1 13,7.2 Z" Width="34" Height="34" Stretch="Uniform" Stroke="{DynamicResource GgTextMutedBrush}" StrokeThickness="1.5" StrokeLineCap="Round" StrokeJoin="Round" HorizontalAlignment="Center" />
-                  <TextBlock Text="预览画布" FontSize="15" FontWeight="SemiBold" Foreground="{DynamicResource GgOnCanvasBrush}" HorizontalAlignment="Center" />
+                  <TextBlock Text="{DynamicResource gui.preview.canvas}" FontSize="15" FontWeight="SemiBold" Foreground="{DynamicResource GgTextPrimaryBrush}" HorizontalAlignment="Center" />
                   <TextBlock Text="{CompiledBinding CanvasEmptyHint}" FontSize="12" Foreground="{DynamicResource GgTextMutedBrush}" TextWrapping="Wrap" TextAlignment="Center" HorizontalAlignment="Center" />
                   <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Center" Margin="0,4,0,0">
                     <Button Classes="primary" Content="{DynamicResource gui.addPackage}" Command="{CompiledBinding AddPackagesCommand}" />
-                    <Button Content="{DynamicResource gui.addFolder}" Command="{CompiledBinding AddFolderCommand}" Foreground="{DynamicResource GgOnCanvasBrush}" BorderBrush="{DynamicResource GgTextMutedBrush}" />
+                    <Button Content="{DynamicResource gui.addFolder}" Command="{CompiledBinding AddFolderCommand}" />
                   </StackPanel>
                 </StackPanel>
-              </Border>
+              </Grid>
 
               <!-- 视频首帧提示 -->
               <StackPanel VerticalAlignment="Bottom" HorizontalAlignment="Center" Spacing="6" Margin="0,0,0,14" IsVisible="{CompiledBinding HasVideoCover}">
@@ -106,10 +108,10 @@
                 <Button Classes="primary" Content="{DynamicResource gui.preview.exportFirstFrame}" Command="{CompiledBinding ExportFirstFrameCommand}" HorizontalAlignment="Center" IsVisible="{CompiledBinding CanExportFirstFrame}" />
               </StackPanel>
 
-              <!-- 右下角浮动缩放胶囊（点击打开可缩放查看器） -->
+              <!-- 右下角浮动缩放胶囊（点击打开可缩放查看器）：随画布令牌一起变浅。 -->
               <Border HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,14,14" Background="{DynamicResource GgBgSurfaceBrush}" BorderBrush="{DynamicResource GgBorderStrongBrush}" BorderThickness="1" CornerRadius="999" Padding="4,2" Cursor="Hand" Tapped="OnPreviewImageTapped" ToolTip.Tip="{DynamicResource gui.preview.zoomHint}" IsVisible="{CompiledBinding HasSelectedEntry}">
                 <StackPanel Orientation="Horizontal" Spacing="1">
-                  <Button Classes="ghost" Content="适应" FontSize="12" Padding="8,2" MinHeight="26" />
+                  <Button Classes="ghost" Content="{DynamicResource gui.preview.zoomFit}" FontSize="12" Padding="8,2" MinHeight="26" />
                   <Button Classes="ghost" Content="−" FontSize="14" Padding="7,1" MinHeight="26" />
                   <Button Classes="ghost mono" Content="100%" FontSize="12" Padding="8,2" MinHeight="26" />
                   <Button Classes="ghost" Content="+" FontSize="14" Padding="7,1" MinHeight="26" />
@@ -119,11 +121,12 @@
           </Grid>
         </Border>
 
-        <!-- 画布下缘信息条 -->
+        <!-- D5 画布下缘信息条：未选中时左侧给出明确占位，右侧详情隐藏；有选中才显示路径与详情。 -->
         <Border Grid.Row="1" Height="30" Background="{DynamicResource GgBgSurfaceBrush}" BorderBrush="{DynamicResource GgBorderSubtleBrush}" BorderThickness="1" CornerRadius="6" Padding="12,0">
           <Grid ColumnDefinitions="*,Auto">
-            <SelectableTextBlock Grid.Column="0" Text="{CompiledBinding CanvasPathText}" Classes="mono" FontSize="11.5" Foreground="{DynamicResource GgTextMutedBrush}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" ToolTip.Tip="{CompiledBinding CanvasPathText}" />
-            <TextBlock Grid.Column="1" Text="详情 ›" FontSize="12" Foreground="{DynamicResource GgAccentBrush}" VerticalAlignment="Center" Margin="14,0,0,0" ToolTip.Tip="{CompiledBinding PreviewDetails}" />
+            <TextBlock Grid.Column="0" Text="{DynamicResource gui.preview.unselected}" FontSize="12" Foreground="{DynamicResource GgTextMutedBrush}" VerticalAlignment="Center" IsVisible="{CompiledBinding !HasSelectedEntry}" />
+            <SelectableTextBlock Grid.Column="0" Text="{CompiledBinding CanvasPathText}" Classes="mono" FontSize="11.5" Foreground="{DynamicResource GgTextMutedBrush}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" ToolTip.Tip="{CompiledBinding CanvasPathText}" IsVisible="{CompiledBinding HasSelectedEntry}" />
+            <TextBlock Grid.Column="1" Text="{DynamicResource gui.preview.details}" FontSize="12" Foreground="{DynamicResource GgAccentBrush}" VerticalAlignment="Center" Margin="14,0,0,0" ToolTip.Tip="{CompiledBinding PreviewDetails}" IsVisible="{CompiledBinding HasSelectedEntry}" />
           </Grid>
         </Border>
       </Grid>

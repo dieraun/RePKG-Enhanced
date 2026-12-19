@@ -49,6 +49,7 @@ namespace RePKG.Gui.Views
             _localizer = localizer ?? throw new ArgumentNullException(nameof(localizer));
             _outputDirectory = outputDirectory;
 
+            Icon = RePKG.Gui.Services.BrandAssets.Icon;
             Title = _localizer.Get("hw.title");
             Width = 520;
             Height = 460;

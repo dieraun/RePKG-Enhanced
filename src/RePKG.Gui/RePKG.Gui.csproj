@@ -9,6 +9,7 @@
     <AssemblyName>RePKG-Enhanced</AssemblyName>
     <RootNamespace>RePKG.Gui</RootNamespace>
     <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
+    <ApplicationIcon>Assets\Images\AppIcon.ico</ApplicationIcon>
   </PropertyGroup>
 
   <!-- Windows x64 发布：NativeAOT + 三个原生库全部内嵌（单文件 .exe，目录里不留 DLL） -->
@@ -45,6 +46,7 @@
   <ItemGroup>
     <AvaloniaResource Include="Assets\Fonts\**" />
     <AvaloniaResource Include="Assets\Images\**" />
+    <AvaloniaResource Include="Assets\Brand\**" />
   </ItemGroup>
 
   <Import Project="..\..\build\NativeBundle.targets" />

@@ -16,6 +16,7 @@ namespace RePKG.Gui.Views
         public ConvertModeView()
         {
             InitializeComponent();
+            PageMotion.AttachFlyout(this.FindControl<Button>("AddMediaButton")?.Flyout);
         }
 
         private void OnItemPointerPressed(object? sender, PointerPressedEventArgs e)

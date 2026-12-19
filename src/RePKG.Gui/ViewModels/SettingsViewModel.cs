@@ -101,6 +101,21 @@ namespace RePKG.Gui.ViewModels
 
         public System.Collections.ObjectModel.ObservableCollection<ThemeOption> ThemeOptions { get; } = new();
 
+        public bool IsDarkThemeSelected => SelectedTheme?.Value == "dark";
+        public bool IsLightThemeSelected => SelectedTheme?.Value == "light";
+
+        [RelayCommand]
+        private void SelectDarkTheme()
+        {
+            SelectedTheme = ThemeOptions.First(option => option.Value == "dark");
+        }
+
+        [RelayCommand]
+        private void SelectLightTheme()
+        {
+            SelectedTheme = ThemeOptions.First(option => option.Value == "light");
+        }
+
         public string ConfigPath => _settings.FilePath;
 
         public string ErrorsDirectory => ErrorReportWriter.EnsureDirectory();
@@ -147,6 +162,9 @@ namespace RePKG.Gui.ViewModels
 
         partial void OnSelectedThemeChanged(ThemeOption value)
         {
+            OnPropertyChanged(nameof(IsDarkThemeSelected));
+            OnPropertyChanged(nameof(IsLightThemeSelected));
+
             if (_suspendSave || value == null)
                 return;
 

@@ -6,20 +6,20 @@
     </Border>
     <ScrollViewer Grid.Row="1" HorizontalScrollBarVisibility="Disabled">
       <StackPanel Margin="20,16,20,24" Spacing="18" MaxWidth="980" HorizontalAlignment="Stretch">
-        <!-- 灯箱式品牌头：深色底在深浅主题中均保持为暗房展台 -->
-        <Border CornerRadius="12" ClipToBounds="True" Background="{DynamicResource GgCanvasBrush}" BorderBrush="{DynamicResource GgCanvasBorderBrush}" BorderThickness="1" MinHeight="172">
+        <!-- 纸素画廊：关于头图在深色下为墨色展台，浅色下为暖纸海报，右侧封面图以遮罩渐隐到纸色。 -->
+        <Border CornerRadius="12" ClipToBounds="True" Background="{DynamicResource GgHeroBgBrush}" BorderBrush="{DynamicResource GgBorderSubtleBrush}" BorderThickness="1" MinHeight="172">
           <Grid>
-            <Image Source="avares://RePKG-Enhanced/Assets/Images/splash-rider.jpg" Stretch="UniformToFill" HorizontalAlignment="Right" Width="560" Opacity="0.78" />
-            <Border Background="{DynamicResource GgCanvasBrush}" Opacity="0.42" />
+            <Image Source="avares://RePKG-Enhanced/Assets/Images/splash-rider.jpg" Stretch="UniformToFill" HorizontalAlignment="Right" Width="560" Opacity="{DynamicResource GgHeroImageOpacity}" />
+            <Border Background="{DynamicResource GgHeroScrimBrush}" />
             <Grid ColumnDefinitions="*,Auto" Margin="28,24">
               <StackPanel VerticalAlignment="Center" Spacing="5" MaxWidth="580" HorizontalAlignment="Left">
                 <TextBlock Text="GRAPHITE GALLERY  /  ABOUT" Classes="eyebrow" Foreground="{DynamicResource GgAccentBrush}" />
-                <TextBlock Text="{CompiledBinding ProductName}" Classes="display" Foreground="{DynamicResource GgOnCanvasBrush}" />
-                <TextBlock Text="{CompiledBinding Tagline}" Foreground="{DynamicResource GgOnCanvasBrush}" Opacity="0.94" />
-                <TextBlock Text="{CompiledBinding Description}" TextWrapping="Wrap" Foreground="{DynamicResource GgOnCanvasBrush}" Opacity="0.76" Margin="0,3,0,0" />
+                <TextBlock Text="{CompiledBinding ProductName}" Classes="display" Foreground="{DynamicResource GgHeroInkBrush}" />
+                <TextBlock Text="{CompiledBinding Tagline}" Foreground="{DynamicResource GgHeroInkBrush}" Opacity="0.94" />
+                <TextBlock Text="{CompiledBinding Description}" TextWrapping="Wrap" Foreground="{DynamicResource GgHeroMutedBrush}" Opacity="0.76" Margin="0,3,0,0" />
               </StackPanel>
-              <Border Grid.Column="1" VerticalAlignment="Top" Background="{DynamicResource GgCanvasBorderBrush}" BorderBrush="{DynamicResource GgBorderStrongBrush}" BorderThickness="1" CornerRadius="999" Padding="11,5">
-                <TextBlock Text="LOCAL · PRIVATE" Classes="eyebrow" Foreground="{DynamicResource GgOnCanvasBrush}" />
+              <Border Grid.Column="1" VerticalAlignment="Top" Background="{DynamicResource GgBgSurfaceBrush}" BorderBrush="{DynamicResource GgBorderStrongBrush}" BorderThickness="1" CornerRadius="999" Padding="11,5">
+                <TextBlock Text="LOCAL · PRIVATE" Classes="eyebrow" Foreground="{DynamicResource GgTextSecondaryBrush}" />
               </Border>
             </Grid>
           </Grid>

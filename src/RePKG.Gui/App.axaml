@@ -10,7 +10,7 @@
   <Application.Resources>
     <ResourceDictionary>
       <ResourceDictionary.ThemeDictionaries>
-        <ResourceDictionary x:Key="Default">
+        <ResourceDictionary x:Key="Dark">
           <SolidColorBrush x:Key="GgBgAppBrush" Color="#0E0F11" />
           <SolidColorBrush x:Key="GgBgSurfaceBrush" Color="#16171A" />
           <SolidColorBrush x:Key="GgBgSurfaceAltBrush" Color="#1D1F23" />
@@ -99,6 +99,27 @@
           <Color x:Key="SystemAccentColorDark1">#E1492A</Color>
           <Color x:Key="SystemAccentColorLight2">#FF7455</Color>
           <Color x:Key="SystemAccentColorDark2">#E1492A</Color>
+          <SolidColorBrush x:Key="GgCanvasHeaderBrush" Color="#111214" />
+          <SolidColorBrush x:Key="GgOnCanvasMutedBrush" Color="#9A968E" />
+          <SolidColorBrush x:Key="GgCheckerABrush" Color="#0B0C0E" />
+          <SolidColorBrush x:Key="GgCheckerBBrush" Color="#141517" />
+          <SolidColorBrush x:Key="GgBrandTileBrush" Color="#08090A" />
+          <SolidColorBrush x:Key="GgBrandTileStrokeABrush" Color="#FF5A36" />
+          <SolidColorBrush x:Key="GgBrandTileStrokeBBrush" Color="#F4F3F0" />
+          <SolidColorBrush x:Key="GgHeroBgBrush" Color="#08090A" />
+          <SolidColorBrush x:Key="GgHeroInkBrush" Color="#F4F3F0" />
+          <SolidColorBrush x:Key="GgHeroMutedBrush" Color="#B5B2AB" />
+          <LinearGradientBrush x:Key="GgHeroScrimBrush" StartPoint="0%,0%" EndPoint="100%,0%">
+            <GradientStop Offset="0" Color="#FF08090A" />
+            <GradientStop Offset="0.58" Color="#D908090A" />
+            <GradientStop Offset="1" Color="#0008090A" />
+          </LinearGradientBrush>
+          <x:Double x:Key="GgHeroImageOpacity">0.78</x:Double>
+          <SolidColorBrush x:Key="GgSegmentedSelectedBrush" Color="#25282D" />
+          <SolidColorBrush x:Key="GgSegmentedSelectedBorderBrush" Color="#393D44" />
+          <SolidColorBrush x:Key="GgZoomBackdropBrush" Color="#E61E1E1E" />
+          <SolidColorBrush x:Key="GgZoomOverlayBrush" Color="#B4101010" />
+          <SolidColorBrush x:Key="GgZoomInkBrush" Color="#FFFFFF" />
         </ResourceDictionary>
         <ResourceDictionary x:Key="Light">
           <SolidColorBrush x:Key="GgBgAppBrush" Color="#F4F2ED" />
@@ -120,9 +141,9 @@
           <SolidColorBrush x:Key="GgWarningBrush" Color="#9A6410" />
           <SolidColorBrush x:Key="GgDangerBrush" Color="#C22F2F" />
           <SolidColorBrush x:Key="GgDangerSoftBrush" Color="#F9E2E0" />
-          <SolidColorBrush x:Key="GgCanvasBrush" Color="#0F1012" />
-          <SolidColorBrush x:Key="GgCanvasBorderBrush" Color="#1F2125" />
-          <SolidColorBrush x:Key="GgOnCanvasBrush" Color="#F4F3F0" />
+          <SolidColorBrush x:Key="GgCanvasBrush" Color="#EBE6DA" />
+          <SolidColorBrush x:Key="GgCanvasBorderBrush" Color="#D6CFC0" />
+          <SolidColorBrush x:Key="GgOnCanvasBrush" Color="#26231E" />
 
           <SolidColorBrush x:Key="SystemControlBackgroundAltHighBrush" Color="#F4F2ED" />
           <SolidColorBrush x:Key="SystemControlBackgroundAltMediumHighBrush" Color="#F4F2ED" />
@@ -189,16 +210,61 @@
           <Color x:Key="SystemAccentColorDark1">#9A3310</Color>
           <Color x:Key="SystemAccentColorLight2">#D24B12</Color>
           <Color x:Key="SystemAccentColorDark2">#9A3310</Color>
+          <SolidColorBrush x:Key="GgCanvasHeaderBrush" Color="#E0D9C9" />
+          <SolidColorBrush x:Key="GgOnCanvasMutedBrush" Color="#6E675A" />
+          <SolidColorBrush x:Key="GgCheckerABrush" Color="#E6E0D3" />
+          <SolidColorBrush x:Key="GgCheckerBBrush" Color="#DBD4C4" />
+          <SolidColorBrush x:Key="GgBrandTileBrush" Color="#C2410C" />
+          <SolidColorBrush x:Key="GgBrandTileStrokeABrush" Color="#FFFFFF" />
+          <SolidColorBrush x:Key="GgBrandTileStrokeBBrush" Color="#FFE9DE" />
+          <LinearGradientBrush x:Key="GgHeroBgBrush" StartPoint="0%,0%" EndPoint="100%,0%">
+            <GradientStop Offset="0" Color="#F7F3EA" />
+            <GradientStop Offset="1" Color="#EFE8DA" />
+          </LinearGradientBrush>
+          <SolidColorBrush x:Key="GgHeroInkBrush" Color="#1B1A17" />
+          <SolidColorBrush x:Key="GgHeroMutedBrush" Color="#5A544A" />
+          <LinearGradientBrush x:Key="GgHeroScrimBrush" StartPoint="0%,0%" EndPoint="100%,0%">
+            <GradientStop Offset="0" Color="#FFF7F3EA" />
+            <GradientStop Offset="0.58" Color="#D9F7F3EA" />
+            <GradientStop Offset="1" Color="#00F7F3EA" />
+          </LinearGradientBrush>
+          <x:Double x:Key="GgHeroImageOpacity">0.26</x:Double>
+          <SolidColorBrush x:Key="GgSegmentedSelectedBrush" Color="#FBFAF7" />
+          <SolidColorBrush x:Key="GgSegmentedSelectedBorderBrush" Color="#E2DDD2" />
+          <SolidColorBrush x:Key="GgZoomBackdropBrush" Color="#F4F2ED" />
+          <SolidColorBrush x:Key="GgZoomOverlayBrush" Color="#CCF4F2ED" />
+          <SolidColorBrush x:Key="GgZoomInkBrush" Color="#26231E" />
         </ResourceDictionary>
       </ResourceDictionary.ThemeDictionaries>
+
+      <!-- 主题预览卡固定示意色（不随当前主题变化） -->
+      <SolidColorBrush x:Key="GgPreviewDarkBgBrush" Color="#0E0F11" />
+      <SolidColorBrush x:Key="GgPreviewDarkSurfaceBrush" Color="#16171A" />
+      <SolidColorBrush x:Key="GgPreviewDarkAccentBrush" Color="#FF5A36" />
+      <SolidColorBrush x:Key="GgPreviewLightBgBrush" Color="#F4F2ED" />
+      <SolidColorBrush x:Key="GgPreviewLightSurfaceBrush" Color="#FBFAF7" />
+      <SolidColorBrush x:Key="GgPreviewLightAccentBrush" Color="#C2410C" />
+      <SolidColorBrush x:Key="GgPreviewDarkTextStrongBrush" Color="#B5B2AB" />
+      <SolidColorBrush x:Key="GgPreviewDarkTextMutedBrush" Color="#5E5C58" />
+      <SolidColorBrush x:Key="GgPreviewLightTextStrongBrush" Color="#4B463E" />
+      <SolidColorBrush x:Key="GgPreviewLightTextMutedBrush" Color="#B8B0A2" />
       <x:Double x:Key="GapSmall">8</x:Double>
       <x:Double x:Key="GapMedium">12</x:Double>
       <x:Double x:Key="GapLarge">16</x:Double>
+      <!-- 动效曲线：进入/选中/弹层 CubicEaseOut，颜色与行过渡 Linear。 -->
+      <CubicEaseOut x:Key="GgEaseOut" />
+      <LinearEasing x:Key="GgEaseLinear" />
     </ResourceDictionary>
   </Application.Resources>
 
   <Application.Styles>
     <FluentTheme />
+
+    <!-- Flyout 在独立 PopupRoot 中排版，不能继承 Window 上的 avares 复合字体键；弹层统一用系统 UI 字体。 -->
+    <Style Selector="FlyoutPresenter">
+      <Setter Property="FontFamily" Value="Microsoft YaHei UI, Segoe UI" />
+      <Setter Property="FontSize" Value="13" />
+    </Style>
 
     <Style Selector="Window">
       <Setter Property="Background" Value="{DynamicResource GgBgAppBrush}" />
@@ -210,6 +276,8 @@
     <Style Selector="TextBlock">
       <Setter Property="Foreground" Value="{DynamicResource GgTextPrimaryBrush}" />
       <Setter Property="FontSize" Value="13" />
+      <!-- D12：默认单行；说明文字在各自 TextBlock 上显式 TextWrapping="Wrap"。 -->
+      <Setter Property="TextWrapping" Value="NoWrap" />
     </Style>
     <Style Selector="SelectableTextBlock">
       <Setter Property="Foreground" Value="{DynamicResource GgTextSecondaryBrush}" />
@@ -295,19 +363,59 @@
       <Setter Property="BorderBrush" Value="{DynamicResource GgBorderStrongBrush}" />
       <Setter Property="BorderThickness" Value="1" />
       <Setter Property="CornerRadius" Value="6" />
-      <Setter Property="Padding" Value="13,5" />
+      <Setter Property="Padding" Value="12,5" />
       <Setter Property="MinHeight" Value="32" />
       <Setter Property="FontSize" Value="13" />
       <Setter Property="FontWeight" Value="Medium" />
+      <Setter Property="RenderTransform" Value="scale(1)" />
+      <Setter Property="Transitions">
+        <Transitions>
+          <BrushTransition Property="Background" Duration="0:0:0.11" Easing="{StaticResource GgEaseOut}" />
+          <BrushTransition Property="Foreground" Duration="0:0:0.11" Easing="{StaticResource GgEaseOut}" />
+          <BrushTransition Property="BorderBrush" Duration="0:0:0.11" Easing="{StaticResource GgEaseOut}" />
+          <TransformOperationsTransition Property="RenderTransform" Duration="0:0:0.09" Easing="{StaticResource GgEaseOut}" />
+        </Transitions>
+      </Setter>
     </Style>
-    <Style Selector="Button:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Style Selector="Button /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Transitions">
+        <Transitions>
+          <BrushTransition Property="Background" Duration="0:0:0.11" Easing="{StaticResource GgEaseOut}" />
+          <BrushTransition Property="Foreground" Duration="0:0:0.11" Easing="{StaticResource GgEaseOut}" />
+          <BrushTransition Property="BorderBrush" Duration="0:0:0.11" Easing="{StaticResource GgEaseOut}" />
+        </Transitions>
+      </Setter>
+    </Style>
+    <Style Selector="Button:focus-visible">
+      <Setter Property="BorderBrush" Value="{DynamicResource GgAccentBrush}" />
+      <Setter Property="BorderThickness" Value="2" />
+    </Style>
+    <Style Selector="Button:pointerover:not(:disabled) /template/ ContentPresenter#PART_ContentPresenter">
       <Setter Property="Background" Value="{DynamicResource GgBgHoverBrush}" />
       <Setter Property="BorderBrush" Value="{DynamicResource GgBorderStrongBrush}" />
       <Setter Property="Foreground" Value="{DynamicResource GgTextPrimaryBrush}" />
     </Style>
-    <Style Selector="Button:pressed /template/ ContentPresenter#PART_ContentPresenter">
+    <Style Selector="Button:pressed:not(:disabled)">
+      <Setter Property="RenderTransform" Value="scale(0.985)" />
+      <Setter Property="Transitions">
+        <Transitions>
+          <BrushTransition Property="Background" Duration="0:0:0.09" Easing="{StaticResource GgEaseOut}" />
+          <BrushTransition Property="Foreground" Duration="0:0:0.09" Easing="{StaticResource GgEaseOut}" />
+          <BrushTransition Property="BorderBrush" Duration="0:0:0.09" Easing="{StaticResource GgEaseOut}" />
+          <TransformOperationsTransition Property="RenderTransform" Duration="0:0:0.09" Easing="{StaticResource GgEaseOut}" />
+        </Transitions>
+      </Setter>
+    </Style>
+    <Style Selector="Button:pressed:not(:disabled) /template/ ContentPresenter#PART_ContentPresenter">
       <Setter Property="Background" Value="{DynamicResource GgBgSelectedBrush}" />
       <Setter Property="Foreground" Value="{DynamicResource GgTextPrimaryBrush}" />
+      <Setter Property="Transitions">
+        <Transitions>
+          <BrushTransition Property="Background" Duration="0:0:0.09" Easing="{StaticResource GgEaseOut}" />
+          <BrushTransition Property="Foreground" Duration="0:0:0.09" Easing="{StaticResource GgEaseOut}" />
+          <BrushTransition Property="BorderBrush" Duration="0:0:0.09" Easing="{StaticResource GgEaseOut}" />
+        </Transitions>
+      </Setter>
     </Style>
     <Style Selector="Button.primary">
       <Setter Property="Background" Value="{DynamicResource GgAccentBrush}" />
@@ -315,12 +423,12 @@
       <Setter Property="BorderBrush" Value="{DynamicResource GgAccentBrush}" />
       <Setter Property="FontWeight" Value="SemiBold" />
     </Style>
-    <Style Selector="Button.primary:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Style Selector="Button.primary:pointerover:not(:disabled) /template/ ContentPresenter#PART_ContentPresenter">
       <Setter Property="Background" Value="{DynamicResource GgAccentHoverBrush}" />
       <Setter Property="BorderBrush" Value="{DynamicResource GgAccentHoverBrush}" />
       <Setter Property="Foreground" Value="{DynamicResource GgOnAccentBrush}" />
     </Style>
-    <Style Selector="Button.primary:pressed /template/ ContentPresenter#PART_ContentPresenter">
+    <Style Selector="Button.primary:pressed:not(:disabled) /template/ ContentPresenter#PART_ContentPresenter">
       <Setter Property="Background" Value="{DynamicResource GgAccentPressedBrush}" />
       <Setter Property="BorderBrush" Value="{DynamicResource GgAccentPressedBrush}" />
       <Setter Property="Foreground" Value="{DynamicResource GgOnAccentBrush}" />
@@ -330,7 +438,7 @@
       <Setter Property="BorderBrush" Value="Transparent" />
       <Setter Property="Foreground" Value="{DynamicResource GgTextSecondaryBrush}" />
     </Style>
-    <Style Selector="Button.ghost:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Style Selector="Button.ghost:pointerover:not(:disabled) /template/ ContentPresenter#PART_ContentPresenter">
       <Setter Property="Background" Value="{DynamicResource GgBgHoverBrush}" />
       <Setter Property="BorderBrush" Value="Transparent" />
       <Setter Property="Foreground" Value="{DynamicResource GgTextPrimaryBrush}" />
@@ -340,7 +448,7 @@
       <Setter Property="BorderBrush" Value="{DynamicResource GgDangerBrush}" />
       <Setter Property="Foreground" Value="{DynamicResource GgDangerBrush}" />
     </Style>
-    <Style Selector="Button.danger:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Style Selector="Button.danger:pointerover:not(:disabled) /template/ ContentPresenter#PART_ContentPresenter">
       <Setter Property="Background" Value="{DynamicResource GgDangerSoftBrush}" />
       <Setter Property="BorderBrush" Value="{DynamicResource GgDangerBrush}" />
       <Setter Property="Foreground" Value="{DynamicResource GgDangerBrush}" />
@@ -353,7 +461,7 @@
       <Setter Property="MinHeight" Value="28" />
       <Setter Property="MinWidth" Value="28" />
     </Style>
-    <Style Selector="Button.icon:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Style Selector="Button.icon:pointerover:not(:disabled) /template/ ContentPresenter#PART_ContentPresenter">
       <Setter Property="Background" Value="{DynamicResource GgAccentSoftBrush}" />
       <Setter Property="BorderBrush" Value="Transparent" />
       <Setter Property="Foreground" Value="{DynamicResource GgAccentBrush}" />
@@ -366,8 +474,25 @@
       <Setter Property="Width" Value="56" />
       <Setter Property="MinHeight" Value="54" />
       <Setter Property="CornerRadius" Value="10" />
+      <Setter Property="Transitions">
+        <Transitions>
+          <BrushTransition Property="Background" Duration="0:0:0.14" Easing="{StaticResource GgEaseOut}" />
+          <BrushTransition Property="Foreground" Duration="0:0:0.12" Easing="{StaticResource GgEaseLinear}" />
+          <BrushTransition Property="BorderBrush" Duration="0:0:0.12" Easing="{StaticResource GgEaseLinear}" />
+          <TransformOperationsTransition Property="RenderTransform" Duration="0:0:0.09" Easing="{StaticResource GgEaseOut}" />
+        </Transitions>
+      </Setter>
     </Style>
-    <Style Selector="Button.rail:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Style Selector="Button.rail /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Transitions">
+        <Transitions>
+          <BrushTransition Property="Background" Duration="0:0:0.14" Easing="{StaticResource GgEaseOut}" />
+          <BrushTransition Property="Foreground" Duration="0:0:0.12" Easing="{StaticResource GgEaseLinear}" />
+          <BrushTransition Property="BorderBrush" Duration="0:0:0.12" Easing="{StaticResource GgEaseLinear}" />
+        </Transitions>
+      </Setter>
+    </Style>
+    <Style Selector="Button.rail:pointerover:not(:disabled) /template/ ContentPresenter#PART_ContentPresenter">
       <Setter Property="Background" Value="{DynamicResource GgBgHoverBrush}" />
       <Setter Property="Foreground" Value="{DynamicResource GgTextPrimaryBrush}" />
       <Setter Property="BorderBrush" Value="Transparent" />
@@ -376,13 +501,43 @@
       <Setter Property="Background" Value="{DynamicResource GgAccentSoftBrush}" />
       <Setter Property="Foreground" Value="{DynamicResource GgAccentBrush}" />
     </Style>
-    <Style Selector="Button.rail.active:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Style Selector="Button.rail:pressed:not(:disabled) /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource GgBgSelectedBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource GgAccentBrush}" />
+      <Setter Property="BorderBrush" Value="Transparent" />
+    </Style>
+    <Style Selector="Button.rail:focus-visible">
+      <Setter Property="BorderBrush" Value="{DynamicResource GgAccentBrush}" />
+      <Setter Property="BorderThickness" Value="2" />
+    </Style>
+    <Style Selector="Button.rail.active:pointerover:not(:disabled) /template/ ContentPresenter#PART_ContentPresenter">
       <Setter Property="Background" Value="{DynamicResource GgAccentSoftBrush}" />
       <Setter Property="Foreground" Value="{DynamicResource GgAccentBrush}" />
       <Setter Property="BorderBrush" Value="Transparent" />
     </Style>
+    <!-- 指挥栏选中条：透明度 0→1 + ScaleY 0.4→1，140ms CubicEaseOut；不改变布局。 -->
+    <Style Selector="Border.rail-indicator">
+      <Setter Property="RenderTransformOrigin" Value="50%,50%" />
+      <Setter Property="RenderTransform" Value="scaleY(0.4)" />
+      <Setter Property="Opacity" Value="0" />
+      <Setter Property="Transitions">
+        <Transitions>
+          <DoubleTransition Property="Opacity" Duration="0:0:0.14" Easing="{StaticResource GgEaseOut}" />
+          <TransformOperationsTransition Property="RenderTransform" Duration="0:0:0.14" Easing="{StaticResource GgEaseOut}" />
+        </Transitions>
+      </Setter>
+    </Style>
+    <Style Selector="Border.rail-indicator.active">
+      <Setter Property="Opacity" Value="1" />
+      <Setter Property="RenderTransform" Value="scaleY(1)" />
+    </Style>
     <Style Selector="Button:disabled">
       <Setter Property="Opacity" Value="0.4" />
+      <Setter Property="Transitions" Value="{x:Null}" />
+      <Setter Property="RenderTransform" Value="scale(1)" />
+    </Style>
+    <Style Selector="Button:disabled /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Transitions" Value="{x:Null}" />
     </Style>
 
     <Style Selector="TextBox">
@@ -428,7 +583,7 @@
       <Setter Property="CornerRadius" Value="6" />
       <Setter Property="MinHeight" Value="30" />
     </Style>
-    <Style Selector="ListBoxItem:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Style Selector="ListBoxItem:pointerover:not(:disabled) /template/ ContentPresenter#PART_ContentPresenter">
       <Setter Property="Background" Value="{DynamicResource GgBgHoverBrush}" />
     </Style>
     <Style Selector="ListBoxItem:selected /template/ ContentPresenter#PART_ContentPresenter">
@@ -460,6 +615,105 @@
     </Style>
     <Style Selector="Separator">
       <Setter Property="Background" Value="{DynamicResource GgBorderSubtleBrush}" />
+    </Style>
+    <!-- v4 统一微交互：110–120ms 状态色过渡；仅交互/状态变化时运行，不引入持续动画或模糊。 -->
+    <Style Selector="ListBoxItem">
+      <Setter Property="Transitions">
+        <Transitions>
+          <BrushTransition Property="Background" Duration="0:0:0.11" Easing="{StaticResource GgEaseLinear}" />
+          <BrushTransition Property="Foreground" Duration="0:0:0.11" Easing="{StaticResource GgEaseLinear}" />
+          <BrushTransition Property="BorderBrush" Duration="0:0:0.11" Easing="{StaticResource GgEaseLinear}" />
+        </Transitions>
+      </Setter>
+    </Style>
+    <Style Selector="ListBoxItem /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Transitions">
+        <Transitions>
+          <BrushTransition Property="Background" Duration="0:0:0.11" Easing="{StaticResource GgEaseLinear}" />
+          <BrushTransition Property="Foreground" Duration="0:0:0.11" Easing="{StaticResource GgEaseLinear}" />
+          <BrushTransition Property="BorderBrush" Duration="0:0:0.11" Easing="{StaticResource GgEaseLinear}" />
+        </Transitions>
+      </Setter>
+    </Style>
+    <Style Selector="ListBoxItem:focus-visible">
+      <Setter Property="BorderBrush" Value="{DynamicResource GgAccentBrush}" />
+      <Setter Property="BorderThickness" Value="2" />
+    </Style>
+    <Style Selector="TreeViewItem">
+      <Setter Property="Transitions">
+        <Transitions>
+          <BrushTransition Property="Background" Duration="0:0:0.11" Easing="{StaticResource GgEaseLinear}" />
+          <BrushTransition Property="Foreground" Duration="0:0:0.11" Easing="{StaticResource GgEaseLinear}" />
+          <BrushTransition Property="BorderBrush" Duration="0:0:0.11" Easing="{StaticResource GgEaseLinear}" />
+        </Transitions>
+      </Setter>
+    </Style>
+    <Style Selector="TreeViewItem:pointerover:not(:disabled) /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource GgBgHoverBrush}" />
+    </Style>
+    <Style Selector="TreeViewItem:focus-visible">
+      <Setter Property="BorderBrush" Value="{DynamicResource GgAccentBrush}" />
+      <Setter Property="BorderThickness" Value="2" />
+    </Style>
+    <Style Selector="ComboBox">
+      <Setter Property="Transitions">
+        <Transitions>
+          <BrushTransition Property="Background" Duration="0:0:0.12" Easing="{StaticResource GgEaseOut}" />
+          <BrushTransition Property="Foreground" Duration="0:0:0.12" Easing="{StaticResource GgEaseOut}" />
+          <BrushTransition Property="BorderBrush" Duration="0:0:0.12" Easing="{StaticResource GgEaseOut}" />
+        </Transitions>
+      </Setter>
+    </Style>
+    <Style Selector="ComboBox:pointerover:not(:disabled)">
+      <Setter Property="BorderBrush" Value="{DynamicResource GgBorderStrongBrush}" />
+    </Style>
+    <Style Selector="ComboBox:focus-visible">
+      <Setter Property="BorderBrush" Value="{DynamicResource GgAccentBrush}" />
+      <Setter Property="BorderThickness" Value="2" />
+    </Style>
+    <Style Selector="TextBox">
+      <Setter Property="Transitions">
+        <Transitions>
+          <BrushTransition Property="Background" Duration="0:0:0.12" Easing="{StaticResource GgEaseOut}" />
+          <BrushTransition Property="Foreground" Duration="0:0:0.12" Easing="{StaticResource GgEaseOut}" />
+          <BrushTransition Property="BorderBrush" Duration="0:0:0.12" Easing="{StaticResource GgEaseOut}" />
+        </Transitions>
+      </Setter>
+    </Style>
+    <Style Selector="TextBox:pointerover:not(:disabled)">
+      <Setter Property="BorderBrush" Value="{DynamicResource GgBorderStrongBrush}" />
+    </Style>
+    <Style Selector="TextBox:focus-visible">
+      <Setter Property="BorderBrush" Value="{DynamicResource GgAccentBrush}" />
+      <Setter Property="BorderThickness" Value="2" />
+    </Style>
+    <Style Selector="CheckBox, RadioButton">
+      <Setter Property="Transitions">
+        <Transitions>
+          <BrushTransition Property="Foreground" Duration="0:0:0.11" Easing="{StaticResource GgEaseLinear}" />
+          <BrushTransition Property="Background" Duration="0:0:0.11" Easing="{StaticResource GgEaseLinear}" />
+          <BrushTransition Property="BorderBrush" Duration="0:0:0.11" Easing="{StaticResource GgEaseLinear}" />
+        </Transitions>
+      </Setter>
+    </Style>
+    <Style Selector="CheckBox:pointerover:not(:disabled), RadioButton:pointerover:not(:disabled)">
+      <Setter Property="Foreground" Value="{DynamicResource GgTextPrimaryBrush}" />
+    </Style>
+    <Style Selector="CheckBox:focus-visible, RadioButton:focus-visible">
+      <Setter Property="BorderBrush" Value="{DynamicResource GgAccentBrush}" />
+      <Setter Property="BorderThickness" Value="2" />
+    </Style>
+    <!-- 进度填充数值 160ms Linear；不确定态仍由 Fluent 自带的循环指示承担。 -->
+    <Style Selector="ProgressBar">
+      <Setter Property="Transitions">
+        <Transitions>
+          <DoubleTransition Property="Value" Duration="0:0:0.16" Easing="{StaticResource GgEaseLinear}" />
+          <BrushTransition Property="Foreground" Duration="0:0:0.11" Easing="{StaticResource GgEaseLinear}" />
+        </Transitions>
+      </Setter>
+    </Style>
+    <Style Selector="ListBoxItem:disabled, TreeViewItem:disabled, ComboBox:disabled, TextBox:disabled, CheckBox:disabled, RadioButton:disabled">
+      <Setter Property="Opacity" Value="0.4" />
     </Style>
   </Application.Styles>
 </Application>

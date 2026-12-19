@@ -438,10 +438,11 @@ namespace RePKG.Gui.ViewModels
         protected void BuildFilterOptions(EntryKind? selected = null)
         {
             FilterOptions.Clear();
-            FilterOptions.Add(new EntryKindFilter(Localizer.Get("gui.filter.all"), null));
+            // v4 D2：预览侧栏按 全部 / 图片 / 视频 / 文本 / 音频 / 其它 排列；Unpack 仍显示完整名称。
+            FilterOptions.Add(new EntryKindFilter(Localizer.Get("gui.filter.all"), null, Localizer.Get("gui.filter.allShort")));
             FilterOptions.Add(new EntryKindFilter(Localizer.Get("gui.filter.image"), EntryKind.Image));
-            FilterOptions.Add(new EntryKindFilter(Localizer.Get("gui.filter.text"), EntryKind.Text));
             FilterOptions.Add(new EntryKindFilter(Localizer.Get("gui.filter.video"), EntryKind.Video));
+            FilterOptions.Add(new EntryKindFilter(Localizer.Get("gui.filter.text"), EntryKind.Text));
             FilterOptions.Add(new EntryKindFilter(Localizer.Get("gui.filter.audio"), EntryKind.Audio));
             FilterOptions.Add(new EntryKindFilter(Localizer.Get("gui.filter.other"), EntryKind.Other));
 
@@ -458,13 +459,15 @@ namespace RePKG.Gui.ViewModels
     /// <summary>条目筛选下拉项（文案随语言重建，Kind 是唯一语义）。</summary>
     public sealed class EntryKindFilter
     {
-        public EntryKindFilter(string name, EntryKind? kind)
+        public EntryKindFilter(string name, EntryKind? kind, string? shortName = null)
         {
             Name = name;
+            ShortName = shortName ?? name;
             Kind = kind;
         }
 
         public string Name { get; }
+        public string ShortName { get; }
         public EntryKind? Kind { get; }
 
         public override string ToString() => Name;

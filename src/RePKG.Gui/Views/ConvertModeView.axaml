@@ -1,45 +1,89 @@
-<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:vm="using:RePKG.Gui.ViewModels"
-             x:Class="RePKG.Gui.Views.ConvertModeView" x:DataType="vm:ConvertModeViewModel" x:CompileBindings="True">
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:RePKG.Gui.ViewModels"
+             x:Class="RePKG.Gui.Views.ConvertModeView"
+             x:DataType="vm:ConvertModeViewModel"
+             x:CompileBindings="True">
   <Grid RowDefinitions="Auto,*">
     <Border Grid.Row="0" BorderBrush="{DynamicResource GgBorderSubtleBrush}" BorderThickness="0,0,0,1" Padding="20,15,20,13">
       <Grid ColumnDefinitions="*,Auto">
-        <StackPanel Spacing="3"><TextBlock Text="{DynamicResource gui.tab.convert}" Classes="pageTitle" /><TextBlock Text="把一组帧图转换成 JPG、GIF 或 MP4，帧顺序就是输出顺序" Classes="pageSub" /></StackPanel>
-        <Border Grid.Column="1" Classes="chip" VerticalAlignment="Center"><TextBlock Text="{CompiledBinding ItemCountText}" Classes="mono" FontSize="11.5" Foreground="{DynamicResource GgAccentBrush}" /></Border>
+        <StackPanel Spacing="3">
+          <TextBlock Text="{DynamicResource gui.tab.convert}" Classes="pageTitle" />
+          <TextBlock Text="把一组帧图转换成 JPG、GIF 或 MP4，帧顺序就是输出顺序" Classes="pageSub" />
+        </StackPanel>
+        <Border Grid.Column="1" Classes="chip" VerticalAlignment="Center">
+          <TextBlock Text="{CompiledBinding ItemCountText}" Classes="mono" FontSize="11.5" Foreground="{DynamicResource GgAccentBrush}" />
+        </Border>
       </Grid>
     </Border>
 
     <Grid Grid.Row="1" ColumnDefinitions="*,344" Margin="16,12,16,12" ColumnSpacing="14">
       <!-- 主角：帧队列 -->
       <Grid Grid.Column="0" RowDefinitions="Auto,Auto,*" RowSpacing="8">
-        <WrapPanel Grid.Row="0" Orientation="Horizontal">
-          <Button Classes="primary" Content="{DynamicResource gui.convert.addImages}" Command="{CompiledBinding AddImagesCommand}" Margin="0,0,6,4" />
-          <Button Classes="ghost" Content="{DynamicResource gui.convert.addVideo}" Command="{CompiledBinding AddVideoCommand}" Margin="0,0,2,4" />
-          <Button Classes="ghost" Content="{DynamicResource gui.convert.addAudio}" Command="{CompiledBinding AddAudioCommand}" Margin="0,0,10,4" />
-          <Border Width="1" Height="18" Background="{DynamicResource GgBorderSubtleBrush}" Margin="4,0,8,4" VerticalAlignment="Center" />
-          <Button Classes="ghost" Content="{DynamicResource gui.convert.remove}" Command="{CompiledBinding RemoveSelectedCommand}" Margin="0,0,2,4" />
-          <Button Classes="ghost" Content="{DynamicResource gui.convert.moveUp}" Command="{CompiledBinding MoveSelectedUpCommand}" Margin="0,0,2,4" />
-          <Button Classes="ghost" Content="{DynamicResource gui.convert.moveDown}" Command="{CompiledBinding MoveSelectedDownCommand}" Margin="0,0,10,4" />
-          <Button Classes="ghost" Content="{DynamicResource gui.convert.clear}" Command="{CompiledBinding ClearCommand}" Foreground="{DynamicResource GgTextMutedBrush}" Margin="0,0,0,4" />
-        </WrapPanel>
+        <!-- D6 ①：唯一入口是次按钮 + Flyout；其余操作全部为幽灵图标按钮；全页唯一主按钮在右下吸底。 -->
+        <StackPanel Grid.Row="0" Orientation="Horizontal" Spacing="2">
+          <Button x:Name="AddMediaButton" Content="{DynamicResource gui.convert.addMaterial}" Margin="0,0,6,0">
+            <Button.Flyout>
+              <Flyout Placement="BottomEdgeAlignedLeft">
+                <Border Classes="card" Padding="8" MinWidth="190">
+                  <StackPanel Spacing="3">
+                    <Button Classes="ghost" Content="{DynamicResource gui.convert.addImages}" Command="{CompiledBinding AddImagesCommand}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" />
+                    <Button Classes="ghost" Content="{DynamicResource gui.convert.addVideo}" Command="{CompiledBinding AddVideoCommand}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" />
+                    <Button Classes="ghost" Content="{DynamicResource gui.convert.addAudio}" Command="{CompiledBinding AddAudioCommand}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" />
+                  </StackPanel>
+                </Border>
+              </Flyout>
+            </Button.Flyout>
+          </Button>
+          <Border Width="1" Height="18" Background="{DynamicResource GgBorderSubtleBrush}" Margin="4,0,4,0" VerticalAlignment="Center" />
+          <Button Classes="ghost" Width="28" Height="28" Padding="0" MinHeight="28" MinWidth="28" Command="{CompiledBinding RemoveSelectedCommand}"
+                  ToolTip.Tip="{DynamicResource gui.convert.remove}" AutomationProperties.Name="{DynamicResource gui.convert.remove}">
+            <Path Data="M3,4.5 H13 M6,4.5 V3 H10 V4.5 M4.5,4.5 L5.2,13.5 H10.8 L11.5,4.5 M7,7 V11 M9,7 V11"
+                  Width="16" Height="16" Stretch="Uniform" Stroke="{Binding $parent[Button].Foreground}" StrokeThickness="1.4" StrokeLineCap="Round" StrokeJoin="Round" IsHitTestVisible="False" />
+          </Button>
+          <Button Classes="ghost" Width="28" Height="28" Padding="0" MinHeight="28" MinWidth="28" Command="{CompiledBinding MoveSelectedUpCommand}"
+                  ToolTip.Tip="{DynamicResource gui.convert.moveUp}" AutomationProperties.Name="{DynamicResource gui.convert.moveUp}">
+            <Path Data="M8,13 V3 M4,7 L8,3 L12,7" Width="16" Height="16" Stretch="Uniform" Stroke="{Binding $parent[Button].Foreground}" StrokeThickness="1.5" StrokeLineCap="Round" StrokeJoin="Round" IsHitTestVisible="False" />
+          </Button>
+          <Button Classes="ghost" Width="28" Height="28" Padding="0" MinHeight="28" MinWidth="28" Command="{CompiledBinding MoveSelectedDownCommand}"
+                  ToolTip.Tip="{DynamicResource gui.convert.moveDown}" AutomationProperties.Name="{DynamicResource gui.convert.moveDown}">
+            <Path Data="M8,3 V13 M4,9 L8,13 L12,9" Width="16" Height="16" Stretch="Uniform" Stroke="{Binding $parent[Button].Foreground}" StrokeThickness="1.5" StrokeLineCap="Round" StrokeJoin="Round" IsHitTestVisible="False" />
+          </Button>
+          <Button Classes="ghost" Width="28" Height="28" Padding="0" MinHeight="28" MinWidth="28" Command="{CompiledBinding ClearCommand}"
+                  ToolTip.Tip="{DynamicResource gui.convert.clear}" AutomationProperties.Name="{DynamicResource gui.convert.clear}">
+            <Path Data="M4,4 L12,12 M12,4 L4,12" Width="16" Height="16" Stretch="Uniform" Stroke="{Binding $parent[Button].Foreground}" StrokeThickness="1.5" StrokeLineCap="Round" IsHitTestVisible="False" />
+          </Button>
+        </StackPanel>
         <TextBlock Grid.Row="1" Text="{DynamicResource gui.convert.orderHint}" Classes="muted" TextWrapping="Wrap" Margin="2,0,0,0" />
         <Border Grid.Row="2" Background="{DynamicResource GgBgSurfaceBrush}" BorderBrush="{DynamicResource GgBorderSubtleBrush}" BorderThickness="1" CornerRadius="10">
           <Grid RowDefinitions="Auto,*">
             <Border Grid.Row="0" BorderBrush="{DynamicResource GgBorderSubtleBrush}" BorderThickness="0,0,0,1" Padding="12,8" Background="{DynamicResource GgBgSurfaceAltBrush}">
-              <Grid ColumnDefinitions="42,*,Auto" ColumnSpacing="8"><TextBlock Grid.Column="0" Text="#" Classes="eyebrow" /><TextBlock Grid.Column="1" Text="帧队列" Classes="eyebrow" /><TextBlock Grid.Column="2" Text="拖动排序" Classes="eyebrow" /></Grid>
+              <Grid ColumnDefinitions="42,*,Auto" ColumnSpacing="8">
+                <TextBlock Grid.Column="0" Text="#" Classes="eyebrow" />
+                <TextBlock Grid.Column="1" Text="帧队列" Classes="eyebrow" />
+                <TextBlock Grid.Column="2" Text="拖动排序" Classes="eyebrow" />
+              </Grid>
             </Border>
             <ListBox Grid.Row="1" x:Name="ItemsList" ItemsSource="{CompiledBinding Items}" SelectedItem="{CompiledBinding SelectedItem, Mode=TwoWay}" SelectionMode="Single" Background="Transparent" BorderThickness="0" Padding="4"
                      DragDrop.AllowDrop="True" DragDrop.DragOver="OnItemDragOver" DragDrop.Drop="OnItemDrop" PointerPressed="OnItemPointerPressed" PointerMoved="OnItemPointerMoved" PointerReleased="OnItemPointerReleased">
-              <ListBox.ItemTemplate><DataTemplate x:DataType="vm:ConvertItemViewModel"><Grid ColumnDefinitions="42,*,Auto" ColumnSpacing="8" Margin="4,3">
-                <TextBlock Grid.Column="0" Text="{CompiledBinding Index}" Classes="mono" Foreground="{DynamicResource GgAccentBrush}" FontWeight="SemiBold" VerticalAlignment="Center" />
-                <StackPanel Grid.Column="1" Spacing="1"><TextBlock Text="{CompiledBinding FileName}" TextTrimming="CharacterEllipsis" FontSize="13" /><TextBlock Text="{CompiledBinding KindText}" FontSize="11.5" Foreground="{DynamicResource GgTextMutedBrush}" /></StackPanel>
-                <TextBlock Grid.Column="2" Text="{DynamicResource gui.convert.dragHandle}" Foreground="{DynamicResource GgTextMutedBrush}" VerticalAlignment="Center" />
-              </Grid></DataTemplate></ListBox.ItemTemplate>
+              <ListBox.ItemTemplate>
+                <DataTemplate x:DataType="vm:ConvertItemViewModel">
+                  <Grid ColumnDefinitions="42,*,Auto" ColumnSpacing="8" Margin="4,3">
+                    <TextBlock Grid.Column="0" Text="{CompiledBinding Index}" Classes="mono" Foreground="{DynamicResource GgAccentBrush}" FontWeight="SemiBold" VerticalAlignment="Center" />
+                    <StackPanel Grid.Column="1" Spacing="1">
+                      <TextBlock Text="{CompiledBinding FileName}" TextTrimming="CharacterEllipsis" FontSize="13" />
+                      <TextBlock Text="{CompiledBinding KindText}" FontSize="11.5" Foreground="{DynamicResource GgTextMutedBrush}" />
+                    </StackPanel>
+                    <TextBlock Grid.Column="2" Text="{DynamicResource gui.convert.dragHandle}" Foreground="{DynamicResource GgTextMutedBrush}" VerticalAlignment="Center" />
+                  </Grid>
+                </DataTemplate>
+              </ListBox.ItemTemplate>
             </ListBox>
           </Grid>
         </Border>
       </Grid>
 
-      <!-- 右侧参数面：输出格式卡 + 画质滑杆 + 2×2 参数 + 状态 + 吸底主按钮 -->
+      <!-- 右侧参数面：输出格式单选卡 + 画质滑杆 + 2×2 参数 + 状态 + 吸底主按钮 -->
       <Border Grid.Column="1" Background="{DynamicResource GgBgSurfaceBrush}" BorderBrush="{DynamicResource GgBorderSubtleBrush}" BorderThickness="1" CornerRadius="10" Padding="16,14">
         <Grid RowDefinitions="*,Auto">
           <ScrollViewer Grid.Row="0" VerticalScrollBarVisibility="Auto" Padding="0,0,4,0">
@@ -50,29 +94,164 @@
                 <Button Grid.Column="1" Classes="icon" Content="…" Command="{CompiledBinding ChooseOutputCommand}" ToolTip.Tip="{DynamicResource gui.browse}" />
                 <Button Grid.Column="2" Classes="icon" Content="↗" Command="{CompiledBinding OpenOutputCommand}" ToolTip.Tip="{DynamicResource gui.open}" />
               </Grid>
-              <StackPanel Spacing="4" Orientation="Horizontal"><TextBlock Text="{DynamicResource gui.convert.options}" Classes="sectionTitle" /><TextBlock Text="{CompiledBinding SelectedFormatHint}" Classes="muted" TextWrapping="Wrap" MaxWidth="260" VerticalAlignment="Center" /></StackPanel>
-              <ListBox ItemsSource="{x:Null}" SelectedIndex="{CompiledBinding SelectedFormatIndex, Mode=TwoWay}" Background="Transparent" BorderThickness="0" Padding="0" MaxHeight="164">
+              <StackPanel Spacing="4" Orientation="Horizontal">
+                <TextBlock Text="{DynamicResource gui.convert.options}" Classes="sectionTitle" />
+                <TextBlock Text="{CompiledBinding SelectedFormatHint}" Classes="muted" TextWrapping="Wrap" MaxWidth="260" VerticalAlignment="Center" />
+              </StackPanel>
+
+              <!-- D6 ②：5 张纵向单选卡；SelectedIndex 仍绑定 SelectedFormatIndex；行高 42。 -->
+              <ListBox ItemsSource="{x:Null}" SelectedIndex="{CompiledBinding SelectedFormatIndex, Mode=TwoWay}" Background="Transparent" BorderThickness="0" Padding="0">
                 <ListBox.Items>
-                  <ListBoxItem Content="{DynamicResource gui.convert.action.jpg}" />
-                  <ListBoxItem Content="{DynamicResource gui.convert.action.gif}" />
-                  <ListBoxItem Content="{DynamicResource gui.convert.action.mp4}" />
-                  <ListBoxItem Content="{DynamicResource gui.convert.action.mp4Audio}" />
-                  <ListBoxItem Content="{DynamicResource gui.convert.action.compose}" />
+                  <ListBoxItem>
+                    <Border Classes="format-row" BorderThickness="2,0,0,0" BorderBrush="Transparent" Padding="8,0,10,0">
+                      <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10" VerticalAlignment="Center">
+                        <Border Grid.Column="0" Classes="format-dot" Width="10" Height="10" CornerRadius="5" BorderThickness="1.5" BorderBrush="{DynamicResource GgBorderStrongBrush}" Background="Transparent" VerticalAlignment="Center" />
+                        <StackPanel Grid.Column="1" Spacing="1" VerticalAlignment="Center">
+                          <TextBlock Text="{DynamicResource gui.convert.format.jpg.name}" FontSize="13" FontWeight="Medium" />
+                          <TextBlock Text="{DynamicResource gui.convert.format.jpg.desc}" FontSize="12" Foreground="{DynamicResource GgTextMutedBrush}" />
+                        </StackPanel>
+                        <TextBlock Grid.Column="2" Text="{DynamicResource gui.convert.format.jpg.tag}" Classes="eyebrow" FontSize="9.5" VerticalAlignment="Center" />
+                      </Grid>
+                    </Border>
+                  </ListBoxItem>
+                  <ListBoxItem>
+                    <Border Classes="format-row" BorderThickness="2,0,0,0" BorderBrush="Transparent" Padding="8,0,10,0">
+                      <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10" VerticalAlignment="Center">
+                        <Border Grid.Column="0" Classes="format-dot" Width="10" Height="10" CornerRadius="5" BorderThickness="1.5" BorderBrush="{DynamicResource GgBorderStrongBrush}" Background="Transparent" VerticalAlignment="Center" />
+                        <StackPanel Grid.Column="1" Spacing="1" VerticalAlignment="Center">
+                          <TextBlock Text="{DynamicResource gui.convert.format.gif.name}" FontSize="13" FontWeight="Medium" />
+                          <TextBlock Text="{DynamicResource gui.convert.format.gif.desc}" FontSize="12" Foreground="{DynamicResource GgTextMutedBrush}" />
+                        </StackPanel>
+                        <TextBlock Grid.Column="2" Text="{DynamicResource gui.convert.format.gif.tag}" Classes="eyebrow" FontSize="9.5" VerticalAlignment="Center" />
+                      </Grid>
+                    </Border>
+                  </ListBoxItem>
+                  <ListBoxItem>
+                    <Border Classes="format-row" BorderThickness="2,0,0,0" BorderBrush="Transparent" Padding="8,0,10,0">
+                      <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10" VerticalAlignment="Center">
+                        <Border Grid.Column="0" Classes="format-dot" Width="10" Height="10" CornerRadius="5" BorderThickness="1.5" BorderBrush="{DynamicResource GgBorderStrongBrush}" Background="Transparent" VerticalAlignment="Center" />
+                        <StackPanel Grid.Column="1" Spacing="1" VerticalAlignment="Center">
+                          <TextBlock Text="{DynamicResource gui.convert.format.mp4.name}" FontSize="13" FontWeight="Medium" />
+                          <TextBlock Text="{DynamicResource gui.convert.format.mp4.desc}" FontSize="12" Foreground="{DynamicResource GgTextMutedBrush}" />
+                        </StackPanel>
+                        <TextBlock Grid.Column="2" Text="{DynamicResource gui.convert.format.mp4.tag}" Classes="eyebrow" FontSize="9.5" VerticalAlignment="Center" />
+                      </Grid>
+                    </Border>
+                  </ListBoxItem>
+                  <ListBoxItem>
+                    <Border Classes="format-row" BorderThickness="2,0,0,0" BorderBrush="Transparent" Padding="8,0,10,0">
+                      <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10" VerticalAlignment="Center">
+                        <Border Grid.Column="0" Classes="format-dot" Width="10" Height="10" CornerRadius="5" BorderThickness="1.5" BorderBrush="{DynamicResource GgBorderStrongBrush}" Background="Transparent" VerticalAlignment="Center" />
+                        <StackPanel Grid.Column="1" Spacing="1" VerticalAlignment="Center">
+                          <TextBlock Text="{DynamicResource gui.convert.format.mux.name}" FontSize="13" FontWeight="Medium" />
+                          <TextBlock Text="{DynamicResource gui.convert.format.mux.desc}" FontSize="12" Foreground="{DynamicResource GgTextMutedBrush}" />
+                        </StackPanel>
+                        <TextBlock Grid.Column="2" Text="{DynamicResource gui.convert.format.mux.tag}" Classes="eyebrow" FontSize="9.5" VerticalAlignment="Center" />
+                      </Grid>
+                    </Border>
+                  </ListBoxItem>
+                  <ListBoxItem>
+                    <Border Classes="format-row" BorderThickness="2,0,0,0" BorderBrush="Transparent" Padding="8,0,10,0">
+                      <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10" VerticalAlignment="Center">
+                        <Border Grid.Column="0" Classes="format-dot" Width="10" Height="10" CornerRadius="5" BorderThickness="1.5" BorderBrush="{DynamicResource GgBorderStrongBrush}" Background="Transparent" VerticalAlignment="Center" />
+                        <StackPanel Grid.Column="1" Spacing="1" VerticalAlignment="Center">
+                          <TextBlock Text="{DynamicResource gui.convert.format.compose.name}" FontSize="13" FontWeight="Medium" />
+                          <TextBlock Text="{DynamicResource gui.convert.format.compose.desc}" FontSize="12" Foreground="{DynamicResource GgTextMutedBrush}" />
+                        </StackPanel>
+                        <TextBlock Grid.Column="2" Text="{DynamicResource gui.convert.format.compose.tag}" Classes="eyebrow" FontSize="9.5" VerticalAlignment="Center" />
+                      </Grid>
+                    </Border>
+                  </ListBoxItem>
                 </ListBox.Items>
-                <ListBox.ItemsPanel><ItemsPanelTemplate><WrapPanel Orientation="Horizontal" /></ItemsPanelTemplate></ListBox.ItemsPanel>
                 <ListBox.Styles>
-                  <Style Selector="ListBoxItem"><Setter Property="Background" Value="{DynamicResource GgBgSurfaceAltBrush}" /><Setter Property="BorderBrush" Value="{DynamicResource GgBorderSubtleBrush}" /><Setter Property="BorderThickness" Value="1" /><Setter Property="CornerRadius" Value="8" /><Setter Property="Padding" Value="10,7" /><Setter Property="Margin" Value="0,0,6,6" /><Setter Property="MinHeight" Value="32" /><Setter Property="FontSize" Value="12.5" /></Style>
-                  <Style Selector="ListBoxItem:selected /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="{DynamicResource GgAccentSoftBrush}" /><Setter Property="BorderBrush" Value="{DynamicResource GgAccentBrush}" /><Setter Property="Foreground" Value="{DynamicResource GgAccentBrush}" /></Style>
+                  <Style Selector="ListBoxItem">
+                    <Setter Property="Background" Value="{DynamicResource GgBgSurfaceAltBrush}" />
+                    <Setter Property="BorderBrush" Value="{DynamicResource GgBorderSubtleBrush}" />
+                    <Setter Property="BorderThickness" Value="1" />
+                    <Setter Property="CornerRadius" Value="8" />
+                    <Setter Property="Padding" Value="0" />
+                    <Setter Property="Margin" Value="0,0,0,6" />
+                    <Setter Property="Height" Value="42" />
+                    <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                    <Setter Property="VerticalContentAlignment" Value="Stretch" />
+                  </Style>
+                  <Style Selector="ListBoxItem:pointerover:not(:disabled) /template/ ContentPresenter#PART_ContentPresenter">
+                    <Setter Property="Background" Value="{DynamicResource GgBgHoverBrush}" />
+                    <Setter Property="BorderBrush" Value="{DynamicResource GgBorderStrongBrush}" />
+                  </Style>
+                  <Style Selector="ListBoxItem:selected /template/ ContentPresenter#PART_ContentPresenter">
+                    <Setter Property="Background" Value="{DynamicResource GgAccentSoftBrush}" />
+                    <Setter Property="BorderBrush" Value="{DynamicResource GgAccentBrush}" />
+                    <Setter Property="BorderThickness" Value="1" />
+                  </Style>
+                  <Style Selector="Border.format-row">
+                    <Setter Property="BorderBrush" Value="Transparent" />
+                    <Setter Property="Transitions">
+                      <Transitions>
+                        <BrushTransition Property="BorderBrush" Duration="0:0:0.11" Easing="{StaticResource GgEaseLinear}" />
+                      </Transitions>
+                    </Setter>
+                  </Style>
+                  <Style Selector="ListBoxItem:selected Border.format-row">
+                    <Setter Property="BorderBrush" Value="{DynamicResource GgAccentBrush}" />
+                  </Style>
+                  <Style Selector="Border.format-dot">
+                    <Setter Property="Transitions">
+                      <Transitions>
+                        <BrushTransition Property="Background" Duration="0:0:0.11" Easing="{StaticResource GgEaseLinear}" />
+                        <BrushTransition Property="BorderBrush" Duration="0:0:0.11" Easing="{StaticResource GgEaseLinear}" />
+                      </Transitions>
+                    </Setter>
+                  </Style>
+                  <Style Selector="ListBoxItem:selected Border.format-dot">
+                    <Setter Property="Background" Value="{DynamicResource GgAccentBrush}" />
+                    <Setter Property="BorderBrush" Value="{DynamicResource GgAccentBrush}" />
+                  </Style>
                 </ListBox.Styles>
               </ListBox>
 
               <Border Classes="hairline" />
-              <Grid ColumnDefinitions="*,Auto"><TextBlock Grid.Column="0" Text="{DynamicResource gui.convert.quality}" FontWeight="SemiBold" /><TextBlock Grid.Column="1" Text="{CompiledBinding QualityText}" Foreground="{DynamicResource GgAccentBrush}" FontSize="12" /></Grid>
+              <Grid ColumnDefinitions="*,Auto">
+                <TextBlock Grid.Column="0" Text="{DynamicResource gui.convert.quality}" FontWeight="SemiBold" />
+                <TextBlock Grid.Column="1" Text="{CompiledBinding QualityText}" Foreground="{DynamicResource GgAccentBrush}" FontSize="12" />
+              </Grid>
               <Slider Minimum="0" Maximum="8" TickFrequency="1" IsSnapToTickEnabled="True" Value="{CompiledBinding QualityIndex, Mode=TwoWay}" />
+
+              <!-- D6 ③：尺寸不一致改为三段分段控件：补边 / 裁剪 / 报错；FrameFitIndex 绑定不变。 -->
               <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
                 <TextBlock Text="{DynamicResource gui.convert.fit}" VerticalAlignment="Center" Foreground="{DynamicResource GgTextSecondaryBrush}" />
-                <ComboBox Grid.Column="1" SelectedIndex="{CompiledBinding FrameFitIndex, Mode=TwoWay}" Width="150"><ComboBoxItem Content="{DynamicResource gui.convert.fit.pad}" /><ComboBoxItem Content="{DynamicResource gui.convert.fit.crop}" /><ComboBoxItem Content="{DynamicResource gui.convert.fit.reject}" /></ComboBox>
+                <ListBox Grid.Column="1" ItemsSource="{x:Null}" SelectedIndex="{CompiledBinding FrameFitIndex, Mode=TwoWay}" Width="174" Height="32"
+                         Background="{DynamicResource GgBgSurfaceAltBrush}" BorderBrush="{DynamicResource GgBorderSubtleBrush}" BorderThickness="1" CornerRadius="8" Padding="2">
+                  <ListBox.Items>
+                    <ListBoxItem Content="{DynamicResource gui.convert.fit.short.pad}" ToolTip.Tip="{DynamicResource gui.convert.fit.pad}" />
+                    <ListBoxItem Content="{DynamicResource gui.convert.fit.short.crop}" ToolTip.Tip="{DynamicResource gui.convert.fit.crop}" />
+                    <ListBoxItem Content="{DynamicResource gui.convert.fit.short.reject}" ToolTip.Tip="{DynamicResource gui.convert.fit.reject}" />
+                  </ListBox.Items>
+                  <ListBox.ItemsPanel><ItemsPanelTemplate><UniformGrid Columns="3" /></ItemsPanelTemplate></ListBox.ItemsPanel>
+                  <ListBox.Styles>
+                    <Style Selector="ListBoxItem">
+                      <Setter Property="Padding" Value="0" />
+                      <Setter Property="Margin" Value="0" />
+                      <Setter Property="MinHeight" Value="26" />
+                      <Setter Property="Height" Value="26" />
+                      <Setter Property="CornerRadius" Value="6" />
+                      <Setter Property="FontSize" Value="11.5" />
+                      <Setter Property="HorizontalContentAlignment" Value="Center" />
+                      <Setter Property="VerticalContentAlignment" Value="Center" />
+                    </Style>
+                    <Style Selector="ListBoxItem:pointerover:not(:disabled) /template/ ContentPresenter#PART_ContentPresenter">
+                      <Setter Property="Background" Value="{DynamicResource GgBgHoverBrush}" />
+                    </Style>
+                    <Style Selector="ListBoxItem:selected /template/ ContentPresenter#PART_ContentPresenter">
+                      <Setter Property="Background" Value="{DynamicResource GgSegmentedSelectedBrush}" />
+                      <Setter Property="BorderBrush" Value="{DynamicResource GgSegmentedSelectedBorderBrush}" />
+                      <Setter Property="BorderThickness" Value="1" />
+                      <Setter Property="Foreground" Value="{DynamicResource GgTextPrimaryBrush}" />
+                    </Style>
+                  </ListBox.Styles>
+                </ListBox>
               </Grid>
+
               <Grid ColumnDefinitions="*,*" RowDefinitions="Auto,Auto" ColumnSpacing="10" RowSpacing="8">
                 <StackPanel Grid.Row="0" Grid.Column="0" Spacing="2"><TextBlock Text="{DynamicResource gui.convert.frameRate}" Classes="muted" /><NumericUpDown Value="{CompiledBinding FrameRate}" Minimum="1" Maximum="120" Increment="1" FormatString="0" Height="32" /></StackPanel>
                 <StackPanel Grid.Row="0" Grid.Column="1" Spacing="2"><TextBlock Text="{DynamicResource gui.convert.gifDelay}" Classes="muted" /><NumericUpDown Value="{CompiledBinding GifDelay}" Minimum="20" Maximum="500" Increment="10" FormatString="0" Height="32" /></StackPanel>
@@ -91,6 +270,7 @@
             <StackPanel Orientation="Horizontal" Spacing="8" IsVisible="{CompiledBinding IsBusy}"><ProgressBar IsIndeterminate="True" Width="120" VerticalAlignment="Center" /><TextBlock Text="{CompiledBinding StatusText}" FontSize="12" VerticalAlignment="Center" /></StackPanel>
             <TextBlock Text="{CompiledBinding ResultText}" IsVisible="{CompiledBinding HasResult}" Foreground="{DynamicResource GgSuccessBrush}" FontSize="12" TextWrapping="Wrap" />
             <Button Classes="ghost" Content="{DynamicResource gui.error.show}" Command="{CompiledBinding ShowLastErrorCommand}" IsVisible="{CompiledBinding HasIssues}" Foreground="{DynamicResource GgDangerBrush}" HorizontalAlignment="Left" FontSize="12" Padding="6,3" />
+            <!-- 全页唯一 primary：吸底开始转换。 -->
             <Button Classes="primary" Content="{CompiledBinding RunButtonText}" Command="{CompiledBinding RunSelectedCommand}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" MinHeight="38" FontSize="14" FontWeight="SemiBold" Margin="0,2,0,0" />
             <TextBlock Text="{DynamicResource gui.convert.hint}" Classes="muted" TextWrapping="Wrap" FontSize="11" />
           </StackPanel>

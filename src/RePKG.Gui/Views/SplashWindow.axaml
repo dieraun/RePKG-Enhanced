@@ -1,6 +1,7 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         x:Class="RePKG.Gui.Views.SplashWindow"
+        Icon="avares://RePKG-Enhanced/Assets/Images/AppIcon.ico"
         Title="RePKG-Enhanced"
         Width="720"
         Height="450"
