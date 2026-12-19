@@ -16,6 +16,7 @@ using Avalonia;
 using Avalonia.Headless.XUnit;
 using Avalonia.Media;
 using Avalonia.Media.Imaging;
+using RePKG.Application.Texture.Decoding;
 using RePKG.Gui.Localization;
 using RePKG.Gui.Services;
 using RePKG.Gui.ViewModels;

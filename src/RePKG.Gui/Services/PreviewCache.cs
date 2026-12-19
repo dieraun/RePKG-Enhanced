@@ -3,6 +3,7 @@
 
 using System;
 using System.Collections.Generic;
+using RePKG.Application.Texture.Decoding;
 using RePKG.Gui.ViewModels;
 
 namespace RePKG.Gui.Services

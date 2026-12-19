@@ -11,6 +11,15 @@ namespace RePKG.Application.Texture
         /// <summary>预算上限（1 GB）。</summary>
         public const long MaximumBytes = 1024L * 1024L * 1024L;
 
+        /// <summary>预览内联解码像素预算（512 MB）；与导出预算和预览字节上限独立。</summary>
+        public const long PreviewDecodeBytes = 512L * 1024L * 1024L;
+
+        /// <summary>视频/音频媒体预览单条字节上限（512 MB）。</summary>
+        public const long MediaPreviewMaxBytes = 512L * 1024L * 1024L;
+
+        /// <summary>视频/音频媒体预览解码超时（30 秒）。</summary>
+        public static readonly TimeSpan MediaPreviewTimeout = TimeSpan.FromSeconds(30);
+
         /// <summary>当前机器的默认预算（字节）。</summary>
         public static long DefaultBytes
         {

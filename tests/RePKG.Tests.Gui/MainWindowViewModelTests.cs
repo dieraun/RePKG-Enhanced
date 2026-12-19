@@ -7,6 +7,7 @@ using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
 using Avalonia.Headless.XUnit;
+using RePKG.Application.Texture.Decoding;
 using RePKG.Gui.Localization;
 using RePKG.Gui.Services;
 using RePKG.Gui.ViewModels;

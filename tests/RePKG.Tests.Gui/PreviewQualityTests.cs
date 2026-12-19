@@ -1,5 +1,5 @@
 using System.Collections.Generic;
-using RePKG.Gui.Services;
+using RePKG.Application.Texture.Decoding;
 using Xunit;
 
 namespace RePKG.Tests.Gui;
@@ -20,29 +20,29 @@ public sealed class PreviewQualityTests
     {
         // A3：800x600 能装下的最大级别是 688x344（下标 3），但自适应不得比中质量更糊，
         // 中质量是下标 2（1376x688），所以最终选 2。
-        Assert.Equal(2, PreviewMipmapPlanner.ChooseIndex(Levels, PreviewQualityMode.Auto, 800, 600));
+        Assert.Equal(2, MipmapSelectionPolicy.ChooseIndex(Levels, PreviewQualityMode.Auto, 800, 600));
     }
 
     [Fact]
     public void Auto_NeverGoesBlurrierThanMediumWhenNothingFits()
     {
         // A3：连最小级别都装不下时也不能退成「超快速」，最多退到中质量。
-        Assert.Equal(2, PreviewMipmapPlanner.ChooseIndex(Levels, PreviewQualityMode.Auto, 120, 120));
+        Assert.Equal(2, MipmapSelectionPolicy.ChooseIndex(Levels, PreviewQualityMode.Auto, 120, 120));
     }
 
     [Fact]
     public void FixedTiers_MapToLargestMiddleAndSmallest()
     {
-        Assert.Equal(0, PreviewMipmapPlanner.ChooseIndex(Levels, PreviewQualityMode.High, 800, 600));
-        Assert.Equal(2, PreviewMipmapPlanner.ChooseIndex(Levels, PreviewQualityMode.Medium, 800, 600));
-        Assert.Equal(4, PreviewMipmapPlanner.ChooseIndex(Levels, PreviewQualityMode.Fast, 800, 600));
+        Assert.Equal(0, MipmapSelectionPolicy.ChooseIndex(Levels, PreviewQualityMode.High, 800, 600));
+        Assert.Equal(2, MipmapSelectionPolicy.ChooseIndex(Levels, PreviewQualityMode.Medium, 800, 600));
+        Assert.Equal(4, MipmapSelectionPolicy.ChooseIndex(Levels, PreviewQualityMode.Fast, 800, 600));
     }
 
     [Fact]
     public void FixedTiers_IgnoreViewport()
     {
-        Assert.Equal(4, PreviewMipmapPlanner.ChooseIndex(Levels, PreviewQualityMode.Fast, 0, 0));
-        Assert.Equal(0, PreviewMipmapPlanner.ChooseIndex(Levels, PreviewQualityMode.Auto, 0, 0));
+        Assert.Equal(4, MipmapSelectionPolicy.ChooseIndex(Levels, PreviewQualityMode.Fast, 0, 0));
+        Assert.Equal(0, MipmapSelectionPolicy.ChooseIndex(Levels, PreviewQualityMode.Auto, 0, 0));
     }
 
     [Theory]
@@ -55,7 +55,7 @@ public sealed class PreviewQualityTests
     [InlineData(null, PreviewQualityMode.High)]
     public void Parse_NormalizesSettingValue(string? value, PreviewQualityMode expected)
     {
-        Assert.Equal(expected, PreviewMipmapPlanner.Parse(value));
+        Assert.Equal(expected, MipmapSelectionPolicy.Parse(value));
     }
 
     [Fact]
@@ -67,16 +67,16 @@ public sealed class PreviewQualityTests
                      PreviewQualityMode.Fast
                  })
         {
-            Assert.Equal(mode, PreviewMipmapPlanner.Parse(PreviewMipmapPlanner.ToSettingValue(mode)));
+            Assert.Equal(mode, MipmapSelectionPolicy.Parse(MipmapSelectionPolicy.ToSettingValue(mode)));
         }
     }
 
     [Fact]
     public void MaxDimensionForMode_ScalesOnlyLowerTiers()
     {
-        Assert.Equal(0, PreviewMipmapPlanner.MaxDimensionForMode(PreviewQualityMode.Auto, 800, 600));
-        Assert.Equal(0, PreviewMipmapPlanner.MaxDimensionForMode(PreviewQualityMode.High, 800, 600));
-        Assert.Equal(1600, PreviewMipmapPlanner.MaxDimensionForMode(PreviewQualityMode.Medium, 800, 600));
-        Assert.Equal(800, PreviewMipmapPlanner.MaxDimensionForMode(PreviewQualityMode.Fast, 800, 600));
+        Assert.Equal(0, MipmapSelectionPolicy.MaxDimensionForMode(PreviewQualityMode.Auto, 800, 600));
+        Assert.Equal(0, MipmapSelectionPolicy.MaxDimensionForMode(PreviewQualityMode.High, 800, 600));
+        Assert.Equal(1600, MipmapSelectionPolicy.MaxDimensionForMode(PreviewQualityMode.Medium, 800, 600));
+        Assert.Equal(800, MipmapSelectionPolicy.MaxDimensionForMode(PreviewQualityMode.Fast, 800, 600));
     }
 }

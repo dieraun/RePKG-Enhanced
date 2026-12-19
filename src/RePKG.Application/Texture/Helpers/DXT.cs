@@ -21,7 +21,10 @@
 // most of the algorithms and data used in this Class-file has been ported from LibSquish!
 // http://code.google.com/p/libsquish/
 
+using System;
+using System.Threading;
 using System.Threading.Tasks;
+using RePKG.Application.Texture.Decoding;
 using RePKG.Core.Texture;
 
 namespace RePKG.Application.Texture.Helpers
@@ -196,24 +199,50 @@ namespace RePKG.Application.Texture.Helpers
 
         public static byte[] DecompressImage(int width, int height, byte[] data, DXTFlags flags)
         {
-            var rgba = new byte[width * height * 4];
+            var rgba = new byte[checked(width * height * 4)];
+            DecompressImageInto(width, height, data, flags, rgba);
+            return rgba;
+        }
+
+        /// <summary>
+        /// Phase 3：把解压结果直接写进调用方提供的缓冲（可来自 ArrayPool / 像素接收器），避免再分配一份 RGBA。
+        /// 位运算/颜色/alpha 块算法与旧入口完全共用 DecompressBlockRow，未改动 DXT 编码语义。
+        /// </summary>
+        public static void DecompressImageInto(int width, int height, byte[] data, DXTFlags flags, byte[] rgba,
+            CancellationToken cancellationToken = default)
+            => DecompressImageInto(width, height, data, data?.Length ?? 0, flags, rgba, cancellationToken);
+
+        public static void DecompressImageInto(int width, int height, byte[] data, int dataLength, DXTFlags flags, byte[] rgba,
+            CancellationToken cancellationToken = default)
+        {
+            if (data == null) throw new ArgumentNullException(nameof(data));
+            if (rgba == null) throw new ArgumentNullException(nameof(rgba));
+            if (width <= 0 || height <= 0)
+                throw new TexReadException(TexErrorCode.DxtInvalidDimensions, $"Invalid DXT dimensions {width}x{height}");
+
+            var required = (long)width * height * 4;
+            if (required > int.MaxValue || rgba.LongLength < required)
+                throw new TexReadException(TexErrorCode.MipmapTooLarge, $"DXT destination too small for {width}x{height}");
+
+            cancellationToken.ThrowIfCancellationRequested();
 
             // 每块 8 字节（DXT1）或 16 字节（DXT3/DXT5）
             var bytesPerBlock = (flags & DXTFlags.DXT1) != 0 ? 8 : 16;
             var blockColumns = (width + 3) / 4;
             var blockRows = (height + 3) / 4;
 
-            // 大图按块行并行：一个块行只写 rgba 中属于自己那 4 行像素，行与行之间没有写冲突。
             if ((long) width * height >= ParallelDecompressMinimumPixels)
             {
                 Parallel.For(
                     0,
                     blockRows,
+                    new ParallelOptions { CancellationToken = cancellationToken },
                     () => new byte[4 * 16],
                     (blockRow, _, targetRGBA) =>
                     {
+                        cancellationToken.ThrowIfCancellationRequested();
                         DecompressBlockRow(
-                            rgba, data, width, height, blockColumns, blockRow, bytesPerBlock, flags, targetRGBA);
+                            rgba, data, dataLength, width, height, blockColumns, blockRow, bytesPerBlock, flags, targetRGBA);
                         return targetRGBA;
                     },
                     _ => { });
@@ -223,11 +252,12 @@ namespace RePKG.Application.Texture.Helpers
                 var targetRGBA = new byte[4 * 16];
 
                 for (var blockRow = 0; blockRow < blockRows; blockRow++)
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
                     DecompressBlockRow(
-                        rgba, data, width, height, blockColumns, blockRow, bytesPerBlock, flags, targetRGBA);
+                        rgba, data, dataLength, width, height, blockColumns, blockRow, bytesPerBlock, flags, targetRGBA);
+                }
             }
-
-            return rgba;
         }
 
         /// <summary>
@@ -237,6 +267,7 @@ namespace RePKG.Application.Texture.Helpers
         private static void DecompressBlockRow(
             byte[] rgba,
             byte[] data,
+            int dataLength,
             int width,
             int height,
             int blockColumns,
@@ -253,7 +284,7 @@ namespace RePKG.Application.Texture.Helpers
                 var sourceBlock_pos = (firstBlock + blockColumn) * bytesPerBlock;
 
                 // 与上游行为一致：数据提前结束时，剩余块保持全 0（透明黑）
-                if ((long) sourceBlock_pos + bytesPerBlock > data.Length)
+                if ((long) sourceBlock_pos + bytesPerBlock > dataLength)
                     return;
 
                 Decompress(targetRGBA, data, sourceBlock_pos, flags);

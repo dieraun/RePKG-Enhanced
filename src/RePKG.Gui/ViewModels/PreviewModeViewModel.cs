@@ -12,6 +12,7 @@ using System.Linq;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
+using RePKG.Application.Texture.Decoding;
 using Avalonia.Media.Imaging;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -61,7 +62,7 @@ namespace RePKG.Gui.ViewModels
                 saved.PreviewMaxMegabytes,
                 TexLimits.GuiMaximumMegabytes);
 
-            PreviewQualityModeIndex = (int) PreviewMipmapPlanner.Parse(saved.PreviewQualityMode);
+            PreviewQualityModeIndex = (int) MipmapSelectionPolicy.Parse(saved.PreviewQualityMode);
 
             _suspendSettingsSave = false;
         }
@@ -138,7 +139,7 @@ namespace RePKG.Gui.ViewModels
 
             var settings = _settings.Load().Clone();
             settings.PreviewMaxMegabytes = TexLimits.NormalizeMegabytes(PreviewMaxMegabytes, TexLimits.GuiMaximumMegabytes);
-            settings.PreviewQualityMode = PreviewMipmapPlanner.ToSettingValue(QualityMode);
+            settings.PreviewQualityMode = MipmapSelectionPolicy.ToSettingValue(QualityMode);
             _settings.Save(settings);
         }
 

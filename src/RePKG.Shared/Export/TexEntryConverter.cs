@@ -11,6 +11,7 @@ using System.Threading;
 using RePKG.Application.Exceptions;
 using RePKG.Application.Package;
 using RePKG.Application.Texture;
+using RePKG.Application.Texture.Decoding;
 using RePKG.Core.Package;
 using RePKG.Core.Texture;
 using RePKG.Shared.IO;
@@ -94,6 +95,8 @@ namespace RePKG.Shared.Export
 
         private readonly TexToImageConverter _imageConverter = new TexToImageConverter();
         private readonly TexJsonInfoGenerator _jsonInfoGenerator = new TexJsonInfoGenerator();
+        private readonly TexProbe _texProbe = new TexProbe();
+        private readonly TexDecoder _texDecoder = new TexDecoder();
 
         public bool CanConvert(PackageEntry entry)
         {
@@ -140,13 +143,38 @@ namespace RePKG.Shared.Export
                 Timer = timer
             };
 
-            ITex tex;
-            var readWatch = Stopwatch.StartNew();
+            TexInfo info;
+            DecodedTex decoded;
 
             try
             {
-                using (var stream = source.OpenEntry(entry))
-                    tex = TexReader.Create(maxBytes, decompressMipmaps: true, mipmapLevel: 0).ReadFrom(stream, leaveOpen: false);
+                using var stream = source.OpenEntry(entry);
+                var readWatch = Stopwatch.StartNew();
+                try
+                {
+                    info = _texProbe.Read(stream);
+                }
+                finally
+                {
+                    timer?.Add("tex-read", readWatch.Elapsed);
+                }
+
+                var decodeWatch = Stopwatch.StartNew();
+                try
+                {
+                    stream.Position = 0;
+                    decoded = _texDecoder.Decode(stream, info, new TexDecodeOptions(
+                        maxBytes, TexDecodeBudget.DefaultBytes, MipmapLevel: 0, Decompress: true), cancellationToken);
+                }
+                finally
+                {
+                    timer?.Add("decode", decodeWatch.Elapsed);
+                }
+            }
+            catch (TexReadException ex) when (ex.Code is TexErrorCode.MipmapTooLarge
+                                                   or TexErrorCode.DecodeBudgetExceeded or TexErrorCode.Lz4Corrupt)
+            {
+                return ExportRawTex(source, entry, targetPath, options, ex.Message, cancellationToken);
             }
             catch (TexEntryLimitException ex)
             {
@@ -158,55 +186,47 @@ namespace RePKG.Shared.Export
             }
             catch (OutOfMemoryException)
             {
-                // 内存不足也按"超限"处理：导出原始 .tex，不中断整批
-                return ExportRawTex(
-                    source,
-                    entry,
-                    targetPath,
-                    options,
-                    "解码时内存不足，已降级为原始 .tex",
-                    cancellationToken);
-            }
-            finally
-            {
-                timer?.Add("tex-read", readWatch.Elapsed);
+                return ExportRawTex(source, entry, targetPath, options, "解码时内存不足，已降级为原始 .tex", cancellationToken);
             }
 
-            cancellationToken.ThrowIfCancellationRequested();
-
-            var format = _imageConverter.GetConvertedFormat(tex);
-            var extension = format.GetFileExtension();
-            var imagePath = Path.ChangeExtension(targetPath, "." + extension);
-            var jsonPath = Path.ChangeExtension(targetPath, JsonExtension);
-
-            if (!options.Overwrite && File.Exists(imagePath))
-                return ConversionResult.Skip;
-
-            long bytesWritten;
-            var writeWatch = Stopwatch.StartNew();
-
-            using (var writer = AtomicFileWriter.Create(imagePath, flushToDisk: options.FlushWritesToDisk))
+            using (decoded)
             {
-                try
+                cancellationToken.ThrowIfCancellationRequested();
+
+                var format = _imageConverter.GetConvertedFormat(decoded);
+                var extension = format.GetFileExtension();
+                var imagePath = Path.ChangeExtension(targetPath, "." + extension);
+                var jsonPath = Path.ChangeExtension(targetPath, JsonExtension);
+
+                if (!options.Overwrite && File.Exists(imagePath))
+                    return ConversionResult.Skip;
+
+                long bytesWritten;
+                var writeWatch = Stopwatch.StartNew();
+
+                using (var writer = AtomicFileWriter.Create(imagePath, flushToDisk: options.FlushWritesToDisk))
                 {
-                    _imageConverter.WriteTo(tex, writer.Stream, writeOptions);
-                }
-                catch
-                {
-                    writer.Abort();
-                    throw;
+                    try
+                    {
+                        _imageConverter.Write(decoded, writer.Stream, writeOptions, cancellationToken);
+                    }
+                    catch
+                    {
+                        writer.Abort();
+                        throw;
+                    }
+
+                    writer.Commit();
+                    bytesWritten = writer.BytesWritten;
                 }
 
-                writer.Commit();
-                bytesWritten = writer.BytesWritten;
+                timer?.Add("write", writeWatch.Elapsed);
+
+                if (options.WriteTexInfo)
+                    WriteJsonInfo(info, jsonPath, options);
+
+                return new ConversionResult(imagePath, bytesWritten);
             }
-
-            timer?.Add("write", writeWatch.Elapsed);
-
-            if (options.WriteTexInfo)
-                WriteJsonInfo(tex, jsonPath, options);
-
-            return new ConversionResult(imagePath, bytesWritten);
         }
 
         /// <summary>超过单条上限（或 OOM）时的降级：原样导出 .tex，标记为 SkippedByLimit。</summary>
@@ -283,12 +303,39 @@ namespace RePKG.Shared.Export
                 Timer = options.CollectStats ? options.Metrics as IConversionStageTimer : null
             };
 
-            ITex tex;
+            TexInfo info;
+            DecodedTex decoded;
+            var timer = writeOptions.Timer;
+            var readWatch = Stopwatch.StartNew();
 
             try
             {
-                using (var stream = new FileStream(texPath, FileMode.Open, FileAccess.Read, FileShare.Read))
-                    tex = TexReader.Create(maxBytes, decompressMipmaps: true, mipmapLevel: 0).ReadFrom(stream, leaveOpen: false);
+                using var stream = new FileStream(texPath, FileMode.Open, FileAccess.Read, FileShare.Read);
+                try
+                {
+                    info = _texProbe.Read(stream);
+                }
+                finally
+                {
+                    timer?.Add("tex-read", readWatch.Elapsed);
+                }
+
+                var decodeWatch = Stopwatch.StartNew();
+                try
+                {
+                    stream.Position = 0;
+                    decoded = _texDecoder.Decode(stream, info, new TexDecodeOptions(
+                        maxBytes, TexDecodeBudget.DefaultBytes, MipmapLevel: 0, Decompress: true), cancellationToken);
+                }
+                finally
+                {
+                    timer?.Add("decode", decodeWatch.Elapsed);
+                }
+            }
+            catch (TexReadException ex) when (ex.Code is TexErrorCode.MipmapTooLarge
+                                                   or TexErrorCode.DecodeBudgetExceeded or TexErrorCode.Lz4Corrupt)
+            {
+                return ConversionResult.Limit(texPath, 0, ex.Message);
             }
             catch (TexEntryLimitException ex)
             {
@@ -304,38 +351,42 @@ namespace RePKG.Shared.Export
                 return ConversionResult.Limit(texPath, 0, "解码时内存不足，已跳过转换");
             }
 
-            var format = _imageConverter.GetConvertedFormat(tex);
-            var imagePath = Path.ChangeExtension(targetPath, "." + format.GetFileExtension());
-            var jsonPath = Path.ChangeExtension(targetPath, JsonExtension);
-
-            if (!options.Overwrite && File.Exists(imagePath))
-                return ConversionResult.Skip;
-
-            long bytesWritten;
-
-            using (var writer = AtomicFileWriter.Create(imagePath, flushToDisk: options.FlushWritesToDisk))
+            using (decoded)
             {
-                try
+                cancellationToken.ThrowIfCancellationRequested();
+                var format = _imageConverter.GetConvertedFormat(decoded);
+                var imagePath = Path.ChangeExtension(targetPath, "." + format.GetFileExtension());
+                var jsonPath = Path.ChangeExtension(targetPath, JsonExtension);
+
+                if (!options.Overwrite && File.Exists(imagePath))
+                    return ConversionResult.Skip;
+
+                long bytesWritten;
+
+                using (var writer = AtomicFileWriter.Create(imagePath, flushToDisk: options.FlushWritesToDisk))
                 {
-                    _imageConverter.WriteTo(tex, writer.Stream, writeOptions);
-                }
-                catch
-                {
-                    writer.Abort();
-                    throw;
+                    try
+                    {
+                        _imageConverter.Write(decoded, writer.Stream, writeOptions, cancellationToken);
+                    }
+                    catch
+                    {
+                        writer.Abort();
+                        throw;
+                    }
+
+                    writer.Commit();
+                    bytesWritten = writer.BytesWritten;
                 }
 
-                writer.Commit();
-                bytesWritten = writer.BytesWritten;
+                if (options.WriteTexInfo)
+                    WriteJsonInfo(info, jsonPath, options);
+
+                return new ConversionResult(imagePath, bytesWritten);
             }
-
-            if (options.WriteTexInfo)
-                WriteJsonInfo(tex, jsonPath, options);
-
-            return new ConversionResult(imagePath, bytesWritten);
         }
 
-        private void WriteJsonInfo(ITex tex, string jsonPath, ExportOptions options)
+        private void WriteJsonInfo(TexInfo tex, string jsonPath, ExportOptions options)
         {
             string json;
 

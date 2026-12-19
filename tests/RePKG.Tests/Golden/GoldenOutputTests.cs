@@ -1,6 +1,7 @@
 // Phase 0 金样本对拍：先记录 v5.0.0 重构前的逐字节输出基线，之后每个 Phase 必须保持一致。
 // 生成/更新基线：设置环境变量 REPKG_UPDATE_GOLDEN=1 运行本测试（只在明确要更新基线时使用）。
 
+#pragma warning disable xUnit1051 // 这些用例显式注入/取消 CancellationToken，不使用 TestContext 默认令牌
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -12,6 +13,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Threading.Tasks;
 using RePKG.Application.Texture;
+using RePKG.Application.Texture.Decoding;
 using RePKG.Core.Texture;
 using RePKG.Shared.Catalog;
 using RePKG.Shared.Export;
@@ -105,17 +107,21 @@ namespace RePKG.Tests.Golden
         private static async Task<Dictionary<string, byte[]>> BuildActualAsync()
         {
             var actual = new Dictionary<string, byte[]>(StringComparer.Ordinal);
-            var converter = new TexToImageConverter();
+            ITexImageEncoder encoder = new TexToImageConverter();
             var json = new TexJsonInfoGenerator();
 
             void AddDirect(string name, byte[] texBytes)
             {
+                // Phase 2 起直接金样本也走新管线：TexProbe 只读元数据 → TexDecoder(ArrayPool) → 新 encoder。
                 using var input = new MemoryStream(texBytes, writable: false);
-                var tex = TexReader.Default.ReadFrom(input);
+                var info = new TexProbe().Read(input);
+                input.Position = 0;
+                using var decoded = new TexDecoder().Decode(input, info,
+                    new TexDecodeOptions(long.MaxValue, TexDecodeBudget.DefaultBytes, MipmapLevel: 0, Decompress: true));
                 using var output = new MemoryStream();
-                var format = converter.WriteTo(tex, output);
+                var format = encoder.Write(decoded, output, new TexImageWriteOptions());
                 actual[name + "/output." + format.GetFileExtension()] = output.ToArray();
-                actual[name + "/metadata.json"] = Encoding.UTF8.GetBytes(json.GenerateInfo(tex));
+                actual[name + "/metadata.json"] = Encoding.UTF8.GetBytes(json.GenerateInfo(info));
             }
 
             AddDirect("rgba8888_single", SyntheticTexFactory.CreateRaw(8, 8, ColorPixels(8, 8, seed: 3, varyingAlpha: true)));

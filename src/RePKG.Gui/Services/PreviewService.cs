@@ -14,6 +14,7 @@ using System.Threading;
 using RePKG.Application.Exceptions;
 using RePKG.Application.Package;
 using RePKG.Application.Texture;
+using RePKG.Application.Texture.Decoding;
 using RePKG.Core.Package;
 using RePKG.Core.Texture;
 using RePKG.Gui.ViewModels;
@@ -64,14 +65,14 @@ namespace RePKG.Gui.Services
         public const int TextPreviewLimit = 64 * 1024;
 
         /// <summary>预览解码内存预算：512 MB（按 RGBA 峰值估算，与预览字节上限独立）。</summary>
-        public const long PreviewDecodeBudgetBytes = 512L * 1024 * 1024;
+        public const long PreviewDecodeBudgetBytes = TexDecodeBudget.PreviewDecodeBytes;
 
         // 待确认：P0-3 §3 要求「单独预算：视频 512 MB、解码超时 30 秒」，未给出具体常量名，这里按文档数值落地。
         /// <summary>媒体（视频/音频）预览字节上限：512 MB，超过直接放弃解码。</summary>
-        public const long MaxMediaBytes = 512L * 1024 * 1024;
+        public const long MaxMediaBytes = TexDecodeBudget.MediaPreviewMaxBytes;
 
         /// <summary>媒体（视频/音频）预览解码超时：30 秒，超时按「超出媒体预览预算」处理。</summary>
-        public static readonly TimeSpan MediaTimeout = TimeSpan.FromSeconds(30);
+        public static readonly TimeSpan MediaTimeout = TexDecodeBudget.MediaPreviewTimeout;
 
 
 
@@ -317,7 +318,7 @@ namespace RePKG.Gui.Services
                 using (var stream = open())
                     stream.CopyTo(memory);
 
-                var maxDimension = PreviewMipmapPlanner.MaxDimensionForMode(qualityMode, viewportWidth, viewportHeight);
+                var maxDimension = MipmapSelectionPolicy.MaxDimensionForMode(qualityMode, viewportWidth, viewportHeight);
 
                 return new PreviewData(imageBytes: LimitDimension(memory.ToArray(), maxDimension));
             }
@@ -336,93 +337,104 @@ namespace RePKG.Gui.Services
             int viewportWidth,
             int viewportHeight)
         {
-            // Phase 1：一次 open() 后在同一可 seek 流上完成探测与解码；去掉独立 VideoTextureProbe 开流与第二次解析开流。
+            // Phase 2：一次 open() → TexProbe 只读元数据 → 策略选层 → TexDecoder 只解选中层 → ITexImageEncoder。
+            // 全程不再 new 旧 TexReader/TexToImageConverter 的装配栈，也不做独立 VideoTextureProbe 开流。
             using var texStream = open();
-            var probe = TexReader.Create(long.MaxValue, decompressMipmaps: false, maxDecodeBytes: 0,
-                mipmapLevel: null, readMipmapBytes: false).ReadFrom(texStream, leaveOpen: true);
+            var info = new TexProbe().Read(texStream);
 
             cancellationToken.ThrowIfCancellationRequested();
 
-            if (probe.IsVideoTexture)
+            if (info.IsVideoTexture)
             {
-                // P0-3：视频贴图仍尝试取封面；直接复用已打开的 TEX 流，不再为封面另开句柄。
-                var coverMaxDimension = PreviewMipmapPlanner.MaxDimensionForMode(qualityMode, viewportWidth,
-                    viewportHeight);
+                var coverMaxDimension = MipmapSelectionPolicy.MaxDimensionForMode(qualityMode, viewportWidth, viewportHeight);
                 texStream.Position = 0;
-                var cover = TryLoadVideoTextureCover(texStream, localizer, cancellationToken, coverMaxDimension);
+                var cover = TryLoadVideoTextureCover(texStream, info, localizer, cancellationToken, coverMaxDimension);
 
                 if (cover != null)
                     return cover;
 
                 return new PreviewData(
                     note: localizer.Get("gui.preview.videoTexture"),
-                    details: DescribeTex(probe, null, localizer));
+                    details: DescribeTex(info, null, localizer));
             }
 
-            var choice = SelectMipmap(probe, maxBytes, maxDecodeBytes, qualityMode, viewportWidth, viewportHeight);
-
-            if (choice == null)
-                return NoFittingMipmap(probe, maxBytes, maxDecodeBytes, localizer);
+            var selection = MipmapSelectionPolicy.Choose(info, maxBytes, maxDecodeBytes, qualityMode, viewportWidth, viewportHeight);
+            if (!selection.Succeeded)
+            {
+                return selection.Failure switch
+                {
+                    MipmapSelectionFailure.BudgetExceeded => BudgetExceeded(info, maxDecodeBytes, localizer),
+                    _ => TooLargeForMipmap(info, maxBytes, localizer)
+                };
+            }
 
             cancellationToken.ThrowIfCancellationRequested();
 
-            ITex tex;
+            var decoder = new TexDecoder();
+            DecodedTex decoded;
 
             try
             {
                 texStream.Position = 0;
-                tex = TexReader.Create(maxBytes, decompressMipmaps: true, maxDecodeBytes: maxDecodeBytes,
-                    mipmapLevel: choice.Value.Level, readMipmapBytes: true).ReadFrom(texStream, leaveOpen: true);
+                decoded = decoder.Decode(texStream, info, new TexDecodeOptions(maxBytes, maxDecodeBytes,
+                    selection.Level, Decompress: true), cancellationToken);
             }
-            catch (TexDecodeBudgetException)
+            catch (TexReadException ex) when (ex.Code == TexErrorCode.DecodeBudgetExceeded)
             {
-                return BudgetExceeded(probe, maxDecodeBytes, localizer);
+                return BudgetExceeded(info, maxDecodeBytes, localizer);
             }
-            catch (TexEntryLimitException)
+            catch (TexReadException ex) when (ex.Code == TexErrorCode.MipmapTooLarge)
             {
-                return TooLargeForMipmap(probe, maxBytes, localizer);
+                return TooLargeForMipmap(info, maxBytes, localizer);
+            }
+            catch (TexReadException ex) when (ex.Code == TexErrorCode.Lz4Corrupt)
+            {
+                return new PreviewData(note: localizer.Format("gui.preview.failed", ex.Message), details: DescribeTex(info, selection, localizer));
             }
 
-            cancellationToken.ThrowIfCancellationRequested();
-
-            var converter = new TexToImageConverter();
-            var format = converter.GetConvertedFormat(tex);
-            var details = DescribeTex(tex, choice, localizer);
-
-            if (format != MipmapFormat.ImagePNG && format != MipmapFormat.ImageGIF)
-                return new PreviewData(note: localizer.Format("gui.preview.texUnsupported", format), details: details);
-
-            using var output = new MemoryStream();
-            converter.WriteTo(tex, output, new TexImageWriteOptions
+            using (decoded)
             {
-                MaxGifFrames = tex.IsGif ? 16 : 0
-            });
+                cancellationToken.ThrowIfCancellationRequested();
 
-            // 动画 GIF 不缩放（缩放会丢掉后续帧）；TEX 的尺寸已经由所选 mipmap 决定，不再二次下采样。
-            var imageBytes = output.ToArray();
+                ITexImageEncoder encoder = _defaultEncoder;
+                var format = _defaultEncoder.GetConvertedFormat(decoded);
+                var details = DescribeTex(info, selection, localizer);
 
-            // O7：Details 是界面语言相关的描述，缓存命中/切语言时要能按当前语言重算；只捕获数值元数据，不持有解码后的 tex。
-            var level = choice.Value.Level;
-            var width = choice.Value.Width;
-            var height = choice.Value.Height;
-            var count = choice.Value.Count;
-            var isGif = tex.IsGif;
+                if (format != MipmapFormat.ImagePNG && format != MipmapFormat.ImageGIF)
+                    return new PreviewData(note: localizer.Format("gui.preview.texUnsupported", format), details: details);
 
-            Func<ILocalizer, string> detailsFactory = loc =>
-            {
-                var text = loc.Format("gui.preview.texInfo", width, height, level, count);
+                using var output = new MemoryStream();
+                encoder.Write(decoded, output, new TexImageWriteOptions
+                {
+                    MaxGifFrames = info.IsGif ? 16 : 0
+                }, cancellationToken);
 
-                if (level > 0)
-                    text += Environment.NewLine + loc.Format("gui.preview.texDowngraded", level, width, height);
+                var imageBytes = output.ToArray();
 
-                if (isGif)
-                    text += Environment.NewLine + loc.Get("gui.preview.gifInfo");
+                var level = selection.Level;
+                var width = selection.Width;
+                var height = selection.Height;
+                var count = selection.Count;
+                var isGif = info.IsGif;
 
-                return text;
-            };
+                Func<ILocalizer, string> detailsFactory = loc =>
+                {
+                    var text = loc.Format("gui.preview.texInfo", width, height, level, count);
 
-            return new PreviewData(imageBytes: imageBytes, details: detailsFactory(localizer), detailsFactory: detailsFactory);
+                    if (level > 0)
+                        text += Environment.NewLine + loc.Format("gui.preview.texDowngraded", level, width, height);
+
+                    if (isGif)
+                        text += Environment.NewLine + loc.Get("gui.preview.gifInfo");
+
+                    return text;
+                };
+
+                return new PreviewData(imageBytes: imageBytes, details: detailsFactory(localizer), detailsFactory: detailsFactory);
+            }
         }
+
+        private static readonly TexToImageConverter _defaultEncoder = new TexToImageConverter();
 
         /// <summary>测试钩子：直接驱动 TEX 预览路径，以计数 open 工厂验证 Phase 1 单次开流。</summary>
         internal static PreviewData LoadTexForTests(
@@ -442,17 +454,19 @@ namespace RePKG.Gui.Services
         /// </summary>
         private static PreviewData? TryLoadVideoTextureCover(
             Stream texStream,
+            TexInfo info,
             ILocalizer localizer,
             CancellationToken cancellationToken,
             int maxDimension)
         {
             try
             {
-                var videoTex = TexReader.Create(long.MaxValue, decompressMipmaps: false, maxDecodeBytes: 0,
-                    mipmapLevel: null, readMipmapBytes: true).ReadFrom(texStream, leaveOpen: true);
+                using var decoded = new TexDecoder().Decode(texStream, info,
+                    new TexDecodeOptions(long.MaxValue, 0, MipmapLevel: 0, Decompress: false), cancellationToken);
 
                 using var video = new MemoryStream();
-                new TexToImageConverter().WriteTo(videoTex, video);
+                ITexImageEncoder encoder = _defaultEncoder;
+                encoder.Write(decoded, video, new TexImageWriteOptions(), cancellationToken);
 
                 if (video.Length == 0)
                     return null;
@@ -489,110 +503,23 @@ namespace RePKG.Gui.Services
             }
         }
 
-        private static PreviewData NoFittingMipmap(
-            ITex probe,
-            long maxBytes,
-            long maxDecodeBytes,
-            ILocalizer localizer)
-        {
-            var details = DescribeTex(probe, null, localizer);
-            var mipmaps = probe.FirstImage?.Mipmaps;
-
-            if (mipmaps == null || mipmaps.Count == 0)
-                return new PreviewData(
-                    note: localizer.Format("gui.preview.texTooLarge", FormatMegabytes(maxBytes)),
-                    details: details);
-
-            var anyWithinBudget = false;
-
-            foreach (var mipmap in mipmaps)
-            {
-                if (EstimateDecodedBytes(mipmap.Width, mipmap.Height) <= maxDecodeBytes)
-                {
-                    anyWithinBudget = true;
-                    break;
-                }
-            }
-
-            if (!anyWithinBudget)
-                return BudgetExceeded(probe, maxDecodeBytes, localizer);
-
-            return new PreviewData(
-                note: localizer.Format("gui.preview.texTooLarge", FormatMegabytes(maxBytes)),
-                details: details);
-        }
-
-        private static PreviewData BudgetExceeded(ITex probe, long maxDecodeBytes, ILocalizer localizer)
+        private static PreviewData BudgetExceeded(TexInfo info, long maxDecodeBytes, ILocalizer localizer)
         {
             return new PreviewData(
                 note: localizer.Format("gui.preview.texBudget", FormatMegabytes(maxDecodeBytes)),
-                details: DescribeTex(probe, null, localizer));
+                details: DescribeTex(info, null, localizer));
         }
 
-        private static PreviewData TooLargeForMipmap(ITex probe, long maxBytes, ILocalizer localizer)
+        private static PreviewData TooLargeForMipmap(TexInfo info, long maxBytes, ILocalizer localizer)
         {
             return new PreviewData(
                 note: localizer.Format("gui.preview.texTooLarge", FormatMegabytes(maxBytes)),
-                details: DescribeTex(probe, null, localizer));
+                details: DescribeTex(info, null, localizer));
         }
 
-        private static MipmapChoice? SelectMipmap(
-            ITex tex,
-            long maxBytes,
-            long maxDecodeBytes,
-            PreviewQualityMode qualityMode,
-            int viewportWidth,
-            int viewportHeight)
+        private static string DescribeTex(TexInfo info, MipmapSelection? choice, ILocalizer localizer)
         {
-            var mipmaps = tex.FirstImage?.Mipmaps;
-
-            if (mipmaps == null || mipmaps.Count == 0)
-                return null;
-
-            // 先按字节/解码预算过滤出可用级别，再按画质档位在可用级别里挑尺寸。
-            var sizes = new List<PreviewMipmapSize>();
-            var indexes = new List<int>();
-
-            for (var i = 0; i < mipmaps.Count; i++)
-            {
-                var mipmap = mipmaps[i];
-                var stored = mipmap.StoredByteCount > 0 ? mipmap.StoredByteCount : mipmap.Bytes?.LongLength ?? 0;
-                var decoded = EstimateDecodedBytes(mipmap.Width, mipmap.Height);
-
-                if (stored > maxBytes || decoded > maxDecodeBytes)
-                    continue;
-
-                sizes.Add(new PreviewMipmapSize(mipmap.Width, mipmap.Height));
-                indexes.Add(i);
-            }
-
-            if (sizes.Count == 0)
-                return null;
-
-            var choiceIndex = PreviewMipmapPlanner.ChooseIndex(sizes, qualityMode, viewportWidth, viewportHeight);
-
-            if (choiceIndex < 0 || choiceIndex >= sizes.Count)
-                choiceIndex = 0;
-
-            var level = indexes[choiceIndex];
-            var chosen = mipmaps[level];
-
-            return new MipmapChoice(level, chosen.Width, chosen.Height, mipmaps.Count);
-        }
-
-        private static long EstimateDecodedBytes(int width, int height)
-        {
-            if (width <= 0 || height <= 0)
-                return 0;
-
-            var pixels = (long) width * height;
-
-            return pixels > long.MaxValue / 4 ? long.MaxValue : pixels * 4;
-        }
-
-        private static string DescribeTex(ITex tex, MipmapChoice? choice, ILocalizer localizer)
-        {
-            var mipmaps = tex.FirstImage?.Mipmaps;
+            var mipmaps = info.FirstImageMipmaps;
             var level = choice?.Level ?? 0;
             var width = choice?.Width ?? (mipmaps != null && mipmaps.Count > 0 ? mipmaps[0].Width : 0);
             var height = choice?.Height ?? (mipmaps != null && mipmaps.Count > 0 ? mipmaps[0].Height : 0);
@@ -812,6 +739,5 @@ namespace RePKG.Gui.Services
                 : $"{value:0.##} {units[unit]}";
         }
 
-        private readonly record struct MipmapChoice(int Level, int Width, int Height, int Count);
     }
 }

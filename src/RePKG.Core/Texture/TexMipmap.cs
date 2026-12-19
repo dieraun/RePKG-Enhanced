@@ -11,6 +11,9 @@ namespace RePKG.Core.Texture
         public bool IsLZ4Compressed { get; set; }
         public MipmapFormat Format { get; set; }
         public long StoredByteCount { get; set; }
+
+        /// <summary>Phase 2：该层存储字节在输入流中的起始位置；只读探测记录，供新 TexDecoder 直接 seek。</summary>
+        public long DataOffset { get; set; }
         
         public Stream GetBytesStream()
         {

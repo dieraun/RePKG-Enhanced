@@ -118,7 +118,7 @@ namespace RePKG.Application.Texture
                 Height = reader.ReadInt32()
             };
 
-            mipmap.Bytes = ReadBytes(reader, out var byteCount);
+            mipmap.Bytes = ReadBytes(reader, mipmap, out var byteCount);
             mipmap.StoredByteCount = byteCount;
 
             return mipmap;
@@ -134,7 +134,7 @@ namespace RePKG.Application.Texture
                 DecompressedBytesCount = reader.ReadInt32()
             };
 
-            mipmap.Bytes = ReadBytes(reader, out var byteCount);
+            mipmap.Bytes = ReadBytes(reader, mipmap, out var byteCount);
             mipmap.StoredByteCount = byteCount;
 
             return mipmap;
@@ -170,12 +170,12 @@ namespace RePKG.Application.Texture
                 DecompressedBytesCount = reader.ReadInt32()
             };
 
-            mipmap.Bytes = ReadBytes(reader, out var byteCount);
+            mipmap.Bytes = ReadBytes(reader, mipmap, out var byteCount);
             mipmap.StoredByteCount = byteCount;
 
             return mipmap;
         }
-        private byte[] ReadBytes(BinaryReader reader, out int byteCount)
+        private byte[] ReadBytes(BinaryReader reader, TexMipmap mipmap, out int byteCount)
         {
             byteCount = reader.ReadInt32();
 
@@ -188,6 +188,7 @@ namespace RePKG.Application.Texture
                 throw new TexEntryLimitException(byteCount, MaxMipmapByteCount);
 
             var stream = reader.BaseStream;
+            mipmap.DataOffset = stream.CanSeek ? stream.Position : 0;
 
             if (stream.CanSeek && stream.Position + byteCount > stream.Length)
                 throw new UnsafeTexException("Detected invalid mipmap byte count - exceeds stream length");

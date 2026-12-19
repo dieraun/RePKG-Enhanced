@@ -6,16 +6,20 @@
 //  4. GetConvertedFormat 修正为对 GIF 返回 ImageGIF（原版误报 PNG）。
 
 using System;
+using System.Buffers;
 using System.Diagnostics;
 using System.IO;
+using System.Runtime.InteropServices;
 using System.Text;
+using System.Threading;
+using RePKG.Application.Texture.Decoding;
 using RePKG.Application.Texture.Gif;
 using RePKG.Core.Texture;
 using SkiaSharp;
 
 namespace RePKG.Application.Texture
 {
-    public class TexToImageConverter
+    public class TexToImageConverter : ITexImageEncoder
     {
         // 最近邻采样：避免裁剪路径引入插值颜色。
         // 说明：SkiaSharp 3.119.4 只有 DrawImage 有 SKSamplingOptions 重载，DrawBitmap 仍走 SKPaint，
@@ -83,6 +87,148 @@ namespace RePKG.Application.Texture
             return format;
         }
 
+#nullable enable
+        /// <summary>
+        /// Phase 2/3 新编码入口：直接消费 TexDecoder 的 DecodedTex（ArrayPool 缓冲）。
+        /// RGBA8888 单帧走 pinned 缓冲编码 PNG，不再复制出第二份 64 MB SKBitmap 像素。
+        /// 输出字节与旧 WriteTo(ITex) 保持金样本逐字节一致。
+        /// </summary>
+        public MipmapFormat Write(DecodedTex tex, Stream destination, TexImageWriteOptions options,
+            CancellationToken cancellationToken = default, IProgress<long>? progress = null)
+        {
+            if (tex == null) throw new ArgumentNullException(nameof(tex));
+            if (destination == null) throw new ArgumentNullException(nameof(destination));
+            cancellationToken.ThrowIfCancellationRequested();
+
+            if (tex.Info.IsVideoTexture)
+            {
+                WriteVideoTexture(tex, destination, options);
+                progress?.Report(tex.Pixels.Length);
+                return MipmapFormat.VideoMp4;
+            }
+
+            if (tex.Info.IsGif)
+                return WriteGif(tex, destination, options, cancellationToken, progress);
+
+            var image = tex.ImagesInternal[0];
+            var format = image.Format;
+
+            if (format.IsCompressed())
+                throw new InvalidOperationException("Raw mipmap format must be uncompressed");
+
+            if (format.IsRawFormat())
+            {
+                WritePng(tex, destination, options, cancellationToken);
+                progress?.Report(image.Length);
+                return MipmapFormat.ImagePNG;
+            }
+
+            cancellationToken.ThrowIfCancellationRequested();
+            var writeStart = Stopwatch.GetTimestamp();
+            try
+            {
+                destination.Write(new ReadOnlySpan<byte>(image.Buffer, 0, image.Length));
+            }
+            finally
+            {
+                Measure(options.Timer, "write", writeStart);
+            }
+            progress?.Report(image.Length);
+            return format;
+        }
+
+        public MipmapFormat GetConvertedFormat(DecodedTex tex)
+        {
+            if (tex == null) throw new ArgumentNullException(nameof(tex));
+            if (tex.Info.IsVideoTexture) return MipmapFormat.VideoMp4;
+            if (tex.Info.IsGif) return MipmapFormat.ImageGIF;
+            var format = tex.Format;
+            if (format.IsCompressed())
+                throw new InvalidOperationException("Raw mipmap format must be uncompressed");
+            return format.IsRawFormat() ? MipmapFormat.ImagePNG : format;
+        }
+
+        private static void WriteVideoTexture(DecodedTex tex, Stream destination, TexImageWriteOptions options)
+        {
+            var image = tex.ImagesInternal[0];
+            var bytes = new ReadOnlySpan<byte>(image.Buffer, 0, image.Length);
+            if (bytes.Length < 8 || bytes[4] != (byte)'f' || bytes[5] != (byte)'t' || bytes[6] != (byte)'y' || bytes[7] != (byte)'p')
+                throw new InvalidOperationException("Expected mp4 magic header");
+
+            var writeStart = Stopwatch.GetTimestamp();
+            try
+            {
+                destination.Write(bytes);
+            }
+            finally
+            {
+                Measure(options.Timer, "write", writeStart);
+            }
+        }
+
+        private static void WritePng(DecodedTex tex, Stream destination, TexImageWriteOptions options,
+            CancellationToken cancellationToken)
+        {
+            var image = tex.ImagesInternal[0];
+            var header = tex.Info.Header;
+
+            if (image.Format == MipmapFormat.RGBA8888)
+            {
+                var required = (long)image.Width * image.Height * 4;
+                if (image.Length < required)
+                    throw new InvalidOperationException(
+                        $"Mipmap data is truncated: {image.Length} bytes for {image.Width}x{image.Height} {image.Format}");
+
+                var info = new SKImageInfo(image.Width, image.Height, SKColorType.Rgba8888, SKAlphaType.Unpremul);
+                if (info.RowBytes == image.Width * 4)
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                    var handle = GCHandle.Alloc(image.Buffer, GCHandleType.Pinned);
+                    try
+                    {
+                        using var source = new SKBitmap();
+                        if (!source.InstallPixels(info, handle.AddrOfPinnedObject(), info.RowBytes))
+                            throw new InvalidOperationException("Failed to install pinned RGBA pixels");
+                        EncodePngWithCrop(source, header, destination, options);
+                    }
+                    finally
+                    {
+                        handle.Free();
+                    }
+
+                    return;
+                }
+            }
+
+            using (var source = SkiaPixels.Create(image.Format, image.Buffer, image.Width, image.Height))
+                EncodePngWithCrop(source, header, destination, options);
+        }
+
+        private static void EncodePngWithCrop(SKBitmap source, TexHeaderInfo header, Stream destination,
+            TexImageWriteOptions options)
+        {
+            var targetWidth = header.ImageWidth;
+            var targetHeight = header.ImageHeight;
+            var needsCrop = targetWidth > 0 && targetHeight > 0
+                && (targetWidth != source.Width || targetHeight != source.Height);
+
+            if (!needsCrop)
+            {
+                EncodePng(source, destination, options);
+                return;
+            }
+
+            var width = Math.Min(targetWidth, source.Width);
+            var height = Math.Min(targetHeight, source.Height);
+            using (var cropped = SkiaPixels.CreateTransparent(width, height))
+            {
+                using (var canvas = new SKCanvas(cropped))
+                    canvas.DrawBitmap(source, new SKRect(0, 0, width, height), new SKRect(0, 0, width, height), NearestPaint);
+                EncodePng(cropped, destination, options);
+            }
+        }
+
+#nullable restore
         /// <summary>把某个阶段的耗时交给调用方的计时器（没有计时器时是空操作）。</summary>
         private static void Measure(IConversionStageTimer timer, string stage, long startedAt)
         {
@@ -214,56 +360,133 @@ namespace RePKG.Application.Texture
         }
 
         private static void WriteGif(ITex tex, Stream destination, TexImageWriteOptions options)
+            => WriteGifCore(tex, destination, options, CancellationToken.None, null);
+
+#nullable enable
+        private static MipmapFormat WriteGif(DecodedTex decoded, Stream destination, TexImageWriteOptions options,
+            CancellationToken cancellationToken, IProgress<long>? progress)
+        {
+            var legacy = CreateLegacyGifTex(decoded);
+            return WriteGifCore(legacy, destination, options, cancellationToken, progress);
+        }
+
+        private static MipmapFormat WriteGifCore(ITex tex, Stream destination, TexImageWriteOptions options,
+            CancellationToken cancellationToken, IProgress<long>? progress)
         {
             var frameFormat = tex.FirstImage.FirstMipmap.Format;
-
             if (!frameFormat.IsRawFormat())
                 throw new InvalidOperationException(
                     "Only raw mipmap formats are supported right now while converting gif");
 
-            using (var frames = new GifFrameEnumerator(tex, options.MaxGifFrames))
-            using (var writer = new GifWriter(destination, frames.Width, frames.Height))
+            using var frames = new GifFrameEnumerator(tex, options.MaxGifFrames);
+            using var writer = new GifWriter(destination, frames.Width, frames.Height);
+
+            while (frames.TryNext(out var frame, out var delayCentiseconds))
             {
-                while (frames.TryNext(out var frame, out var delayCentiseconds))
+                cancellationToken.ThrowIfCancellationRequested();
+                using (frame)
                 {
-                    using (frame)
+                    var rgba = SkiaPixels.CopyRgba(frame);
+                    ColorQuantizer.Result quantized;
+                    var quantizeStart = Stopwatch.GetTimestamp();
+                    try
                     {
-                        var rgba = SkiaPixels.CopyRgba(frame);
-
-                        ColorQuantizer.Result quantized;
-                        var quantizeStart = Stopwatch.GetTimestamp();
-
-                        try
-                        {
-                            quantized = ColorQuantizer.Quantize(
-                                rgba, frame.Width * frame.Height, allowTransparency: true);
-                        }
-                        finally
-                        {
-                            Measure(options.Timer, "gif-quantize", quantizeStart);
-                        }
-
-                        var lzwStart = Stopwatch.GetTimestamp();
-
-                        try
-                        {
-                            writer.WriteFrame(
-                                quantized.Indices,
-                                frame.Width,
-                                frame.Height,
-                                quantized.Palette,
-                                quantized.ColorCount,
-                                delayCentiseconds,
-                                quantized.TransparentIndex);
-                        }
-                        finally
-                        {
-                            Measure(options.Timer, "gif-lzw", lzwStart);
-                        }
+                        quantized = ColorQuantizer.Quantize(rgba, frame.Width * frame.Height, allowTransparency: true);
                     }
+                    finally
+                    {
+                        Measure(options.Timer, "gif-quantize", quantizeStart);
+                    }
+
+                    cancellationToken.ThrowIfCancellationRequested();
+                    var lzwStart = Stopwatch.GetTimestamp();
+                    try
+                    {
+                        writer.WriteFrame(quantized.Indices, frame.Width, frame.Height, quantized.Palette,
+                            quantized.ColorCount, delayCentiseconds, quantized.TransparentIndex);
+                    }
+                    finally
+                    {
+                        Measure(options.Timer, "gif-lzw", lzwStart);
+                    }
+
+                    progress?.Report((long)frame.Width * frame.Height * 4);
                 }
             }
+
+            return MipmapFormat.ImageGIF;
         }
+
+        /// <summary>把已解码的 ArrayPool 缓冲区零拷贝包装成旧 GifFrameEnumerator 需要的只读 ITex 视图；不拥有/不释放缓冲。</summary>
+        private static Tex CreateLegacyGifTex(DecodedTex decoded)
+        {
+            var info = decoded.Info;
+            var h = info.Header;
+            var legacy = new Tex
+            {
+                Magic1 = info.Magic,
+                Magic2 = info.Magic2,
+                Header = new TexHeader
+                {
+                    Format = h.Format,
+                    Flags = h.Flags,
+                    TextureWidth = h.Width,
+                    TextureHeight = h.Height,
+                    ImageWidth = h.ImageWidth,
+                    ImageHeight = h.ImageHeight
+                },
+                ImagesContainer = new TexImageContainer
+                {
+                    Magic = "TEXB0001",
+                    ImageFormat = info.ImageFormat,
+                    ImageContainerVersion = info.ContainerVersion
+                }
+            };
+
+            foreach (var image in decoded.ImagesInternal)
+            {
+                var total = decoded.Info.Images.Count > image.Index
+                    ? decoded.Info.Images[image.Index].TotalMipmapCount
+                    : decoded.Info.TotalMipmapCount;
+                var texImage = new TexImage { TotalMipmapCount = total };
+                texImage.Mipmaps.Add(new TexMipmap
+                {
+                    Bytes = image.Buffer,
+                    Width = image.Width,
+                    Height = image.Height,
+                    Format = image.Format
+                });
+                legacy.ImagesContainer.Images.Add(texImage);
+            }
+
+            if (info.HasFrameInfo)
+            {
+                var container = new TexFrameInfoContainer
+                {
+                    Magic = "TEXS0003",
+                    GifWidth = info.GifWidth,
+                    GifHeight = info.GifHeight
+                };
+                foreach (var frame in info.Frames)
+                {
+                    container.Frames.Add(new TexFrameInfo
+                    {
+                        ImageId = frame.ImageId,
+                        Frametime = frame.Frametime,
+                        X = frame.ExactX,
+                        Y = frame.ExactY,
+                        Width = frame.ExactWidth != 0 ? frame.ExactWidth : frame.Width,
+                        Height = frame.ExactHeight != 0 ? frame.ExactHeight : frame.Height,
+                        WidthY = frame.WidthY,
+                        HeightX = frame.HeightX
+                    });
+                }
+                legacy.FrameInfoContainer = container;
+            }
+
+            return legacy;
+        }
+#nullable restore
     }
 
     public class ImageResult
