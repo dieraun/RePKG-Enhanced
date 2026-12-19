@@ -4,6 +4,7 @@
 
 using System;
 using System.IO;
+using RePKG.Application.Texture.Decoding;
 
 namespace RePKG.Shared.Diagnostics
 {
@@ -19,7 +20,17 @@ namespace RePKG.Shared.Diagnostics
         CodecMissing,
         FfmpegArgument,
         OutOfMemory,
-        CorruptImage
+        CorruptImage,
+        TexMagicMismatch,
+        TexTruncated,
+        TexUnsupportedFormat,
+        TexVersion,
+        TexInvalidCount,
+        TexMipmapTooLarge,
+        TexDecodeBudget,
+        TexLz4Corrupt,
+        TexDxtInvalidDimensions,
+        TexIo
     }
 
     public static class ErrorExplainer
@@ -80,6 +91,8 @@ namespace RePKG.Shared.Diagnostics
 
             switch (exception)
             {
+                case TexReadException tex:
+                    return ForTexError(tex.Code);
                 case UnauthorizedAccessException:
                     return ErrorReason.Permission;
                 case PathTooLongException:
@@ -101,6 +114,21 @@ namespace RePKG.Shared.Diagnostics
             return Classify(exception.Message);
         }
 
+        /// <summary>Phase 3：TEX 错误码只按 Code 归类，不再匹配底层异常消息文本。</summary>
+        public static ErrorReason ForTexError(TexErrorCode code) => code switch
+        {
+            TexErrorCode.MagicMismatch => ErrorReason.TexMagicMismatch,
+            TexErrorCode.Truncated => ErrorReason.TexTruncated,
+            TexErrorCode.UnsupportedFormat => ErrorReason.TexUnsupportedFormat,
+            TexErrorCode.Version => ErrorReason.TexVersion,
+            TexErrorCode.InvalidCount => ErrorReason.TexInvalidCount,
+            TexErrorCode.MipmapTooLarge => ErrorReason.TexMipmapTooLarge,
+            TexErrorCode.DecodeBudgetExceeded => ErrorReason.TexDecodeBudget,
+            TexErrorCode.Lz4Corrupt => ErrorReason.TexLz4Corrupt,
+            TexErrorCode.DxtInvalidDimensions => ErrorReason.TexDxtInvalidDimensions,
+            _ => ErrorReason.TexIo
+        };
+
         /// <summary>文案键后缀（与 <see cref="ErrorReason"/> 同名，全小写驼峰）。</summary>
         public static string ToKey(ErrorReason reason)
             => reason switch
@@ -115,6 +143,16 @@ namespace RePKG.Shared.Diagnostics
                 ErrorReason.FfmpegArgument => "ffmpegArgument",
                 ErrorReason.OutOfMemory => "outOfMemory",
                 ErrorReason.CorruptImage => "corruptImage",
+                ErrorReason.TexMagicMismatch => "texMagicMismatch",
+                ErrorReason.TexTruncated => "texTruncated",
+                ErrorReason.TexUnsupportedFormat => "texUnsupportedFormat",
+                ErrorReason.TexVersion => "texVersion",
+                ErrorReason.TexInvalidCount => "texInvalidCount",
+                ErrorReason.TexMipmapTooLarge => "texMipmapTooLarge",
+                ErrorReason.TexDecodeBudget => "texDecodeBudget",
+                ErrorReason.TexLz4Corrupt => "texLz4Corrupt",
+                ErrorReason.TexDxtInvalidDimensions => "texDxtInvalidDimensions",
+                ErrorReason.TexIo => "texIo",
                 _ => "unknown"
             };
 

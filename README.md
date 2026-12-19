@@ -293,7 +293,7 @@ $env:REPKG_BIG_TMP   = 'D:\tmp\repkg-bigfiles'
 dotnet test tests\RePKG.Tests.BigFiles -c Release
 ```
 
-Current test size (v5.0.0 working tree): `RePKG.Tests.Shared` 372 + `RePKG.Tests` 45 + `RePKG.Tests.Cli` 38 + `RePKG.Tests.Gui` 139 + `RePKG.Tests.Muxing` 19 = **613 unit/integration tests**, plus 2 gated large-file tests. v5 adds 14 regressions for schema migration, light-theme tokens, motion timing, the Convert layout and light error dialogs; the follow-up source-audit remediation adds 65 more (Shared +44, Gui +21) covering the weighted concurrency gate, full-property Clone/round-trip, non-object JSON, unpack selection notifications, sanitized paths, failure-detail race, live language switching, pause/resume/cancel and more. See the [remediation verification record](docs/12-v5.0.0-review-remediation.md).
+Current test size (v5.0.0 working tree): `RePKG.Tests.Shared` 383 + `RePKG.Tests` 56 + `RePKG.Tests.Cli` 38 + `RePKG.Tests.Gui` 142 + `RePKG.Tests.Muxing` 19 = **638 unit/integration tests**, plus 2 gated large-file tests. v5 adds 14 regressions for schema migration, light-theme tokens, motion timing, the Convert layout and light error dialogs; the follow-up source-audit remediation adds 65 more (Shared +44, Gui +21) covering the weighted concurrency gate, full-property Clone/round-trip, non-object JSON, unpack selection notifications, sanitized paths, failure-detail race, live language switching, pause/resume/cancel and more. See the [remediation verification record](docs/12-v5.0.0-review-remediation.md). A follow-up refactor (Phases 0–3) unified TEX probing, mipmap selection, decoding and encoding; see docs/13–16.
 
 ### Publishing (Windows x64, NativeAOT)
 

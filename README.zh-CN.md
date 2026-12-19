@@ -293,7 +293,7 @@ $env:REPKG_BIG_TMP   = 'D:\tmp\repkg-bigfiles'
 dotnet test tests\RePKG.Tests.BigFiles -c Release
 ```
 
-当前测试规模（v5.0.0 工作树）：`RePKG.Tests.Shared` 372 + `RePKG.Tests` 45 + `RePKG.Tests.Cli` 38 + `RePKG.Tests.Gui` 139 + `RePKG.Tests.Muxing` 19 = **613 个单元/集成测试**，外加 2 个大文件门禁。v5 新增 14 项主题迁移、浅色令牌、动效时长、转换页结构和浅色错误窗回归；随后的源码审查修复又补了 65 项（Shared +44、Gui +21），覆盖并发字节门、Clone/往返、非对象 JSON、卸载页选中通知、净化路径、失败明细竞态、真实语言切换、暂停/继续/取消等。详见 [源码审查修复验收记录](docs/12-v5.0.0-review-remediation.md)。
+当前测试规模（v5.0.0 工作树）：`RePKG.Tests.Shared` 383 + `RePKG.Tests` 56 + `RePKG.Tests.Cli` 38 + `RePKG.Tests.Gui` 142 + `RePKG.Tests.Muxing` 19 = **638 个单元/集成测试**，外加 2 个大文件门禁。v5 新增 14 项主题迁移、浅色令牌、动效时长、转换页结构和浅色错误窗回归；随后的源码审查修复又补了 65 项（Shared +44、Gui +21），覆盖并发字节门、Clone/往返、非对象 JSON、卸载页选中通知、净化路径、失败明细竞态、真实语言切换、暂停/继续/取消等。详见 [源码审查修复验收记录](docs/12-v5.0.0-review-remediation.md)。 随后完成 TEX 探测/选层/解码/编码统一重构（Phase 0–3），详见 docs/13–16。
 
 ### 发布（Windows x64，NativeAOT）
 

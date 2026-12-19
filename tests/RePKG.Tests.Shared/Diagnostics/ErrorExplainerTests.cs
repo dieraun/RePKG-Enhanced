@@ -3,6 +3,7 @@
 
 using System;
 using System.IO;
+using RePKG.Application.Texture.Decoding;
 using RePKG.Shared.Diagnostics;
 using Xunit;
 
@@ -41,6 +42,37 @@ namespace RePKG.Tests.Shared.Diagnostics
             Assert.Null(ErrorExplainer.Classify("something odd happened"));
             Assert.Null(ErrorExplainer.Classify(string.Empty));
             Assert.Null(ErrorExplainer.Classify((Exception?)null));
+        }
+
+        [Theory]
+        [InlineData(TexErrorCode.MagicMismatch, ErrorReason.TexMagicMismatch)]
+        [InlineData(TexErrorCode.Truncated, ErrorReason.TexTruncated)]
+        [InlineData(TexErrorCode.UnsupportedFormat, ErrorReason.TexUnsupportedFormat)]
+        [InlineData(TexErrorCode.Version, ErrorReason.TexVersion)]
+        [InlineData(TexErrorCode.InvalidCount, ErrorReason.TexInvalidCount)]
+        [InlineData(TexErrorCode.MipmapTooLarge, ErrorReason.TexMipmapTooLarge)]
+        [InlineData(TexErrorCode.DecodeBudgetExceeded, ErrorReason.TexDecodeBudget)]
+        [InlineData(TexErrorCode.Lz4Corrupt, ErrorReason.TexLz4Corrupt)]
+        [InlineData(TexErrorCode.DxtInvalidDimensions, ErrorReason.TexDxtInvalidDimensions)]
+        [InlineData(TexErrorCode.Io, ErrorReason.TexIo)]
+        public void Classify_TexReadException_MapsEveryCodeWithoutReadingMessage(TexErrorCode code, ErrorReason expected)
+        {
+            var exception = new TexReadException(code, "arbitrary wording that matches no keyword");
+            Assert.Equal(expected, ErrorExplainer.ForTexError(code));
+            Assert.Equal(expected, ErrorExplainer.Classify(exception));
+        }
+
+        [Fact]
+        public void EveryTexErrorCodeHasItsOwnReasonAndKey()
+        {
+            var reasons = new System.Collections.Generic.HashSet<ErrorReason>();
+            var keys = new System.Collections.Generic.HashSet<string>();
+            foreach (var code in Enum.GetValues<TexErrorCode>())
+            {
+                var reason = ErrorExplainer.ForTexError(code);
+                Assert.True(reasons.Add(reason), "TexErrorCode 应各自映射独立 ErrorReason: " + code);
+                Assert.True(keys.Add("gui.why." + ErrorExplainer.ToKey(reason)));
+            }
         }
 
         [Fact]
