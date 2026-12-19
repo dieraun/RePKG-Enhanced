@@ -4,11 +4,13 @@
 using System;
 using System.Collections.Generic;
 using RePKG.Gui.ViewModels;
-using RePKG.Shared.Localization;
 
 namespace RePKG.Gui.Services
 {
-    /// <summary>缓存键：包/条目对象身份 + 源文件长度与修改时间 + 全部影响结果的预览参数 + 生效语言。</summary>
+    /// <summary>
+    /// 缓存键：包/条目对象身份 + 源文件长度与修改时间 + 全部影响解码结果的预览参数。
+    /// O7：不包含界面语言——图片/视频首帧/波形字节与语言无关；文字型提示本就不入缓存，详情由 PreviewData 按当前语言重新描述。
+    /// </summary>
     internal readonly record struct PreviewCacheKey(
         object Package,
         object Entry,
@@ -19,8 +21,7 @@ namespace RePKG.Gui.Services
         long MaxBytes,
         PreviewQualityMode Quality,
         int ViewportWidth,
-        int ViewportHeight,
-        AppLanguage Language);
+        int ViewportHeight);
 
     /// <summary>单线程（UI 线程）使用的有界 LRU；仅缓存含图片/帧载荷的成功结果，失败、提示、文本不进缓存。</summary>
     internal sealed class PreviewCache
@@ -69,15 +70,16 @@ namespace RePKG.Gui.Services
             long bytes = image?.LongLength ?? 0;
             if (frame != null && !ReferenceEquals(frame, image)) bytes += frame.LongLength;
 
+            // 新值无效或单条就超预算：保留同键旧值，不做“先删旧再拒绝”的破坏性更新。
+            if (bytes <= 0 || bytes > _budgetBytes)
+                return false;
+
             if (_map.TryGetValue(key, out var existing))
             {
                 _bytes -= existing.Value.Bytes;
                 _lru.Remove(existing);
                 _map.Remove(key);
             }
-
-            if (bytes <= 0 || bytes > _budgetBytes)
-                return false;
 
             var item = new Item { Key = key, Data = data, Bytes = bytes };
             var node = _lru.AddFirst(item);

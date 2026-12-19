@@ -34,6 +34,8 @@ namespace RePKG.Gui.ViewModels
         private readonly ILocalizer _localizer;
         private readonly SettingsStore _settings;
         private readonly Mp4Capabilities _mp4Capabilities;
+        private readonly List<PackageViewModel> _trackedPreviewPackages = new();
+        private string? _summaryText;
 
         public MainWindowViewModel(IDialogService dialogs, Action<Action>? post = null)
             : this(dialogs, new Localizer(), SettingsStore.InMemory(), post)
@@ -72,7 +74,7 @@ namespace RePKG.Gui.ViewModels
                 {
                     GuiTheme.Apply(mode);
                     OnPropertyChanged(nameof(ThemeDisplayName));
-                    OnPropertyChanged(nameof(SummaryText));
+                    InvalidateSummary();
                 },
                 openExternal: _dialogs.OpenExternalAsync);
 
@@ -82,6 +84,10 @@ namespace RePKG.Gui.ViewModels
             Settings.PropertyChanged += OnModePropertyChanged;
 
             _localizer.LanguageChanged += OnLanguageChanged;
+
+            // O4：SummaryText 只在包集合/选中计数/主题/语言变化时失效重算，不再被每次进度或预览刷新连带重算。
+            PreviewMode.Packages.CollectionChanged += OnPreviewPackagesChanged;
+            ResyncPreviewPackageSubscriptions();
         }
 
         public ILocalizer Localizer => _localizer;
@@ -119,8 +125,10 @@ namespace RePKG.Gui.ViewModels
         public bool IsSettingsActive => SelectedTabIndex == 3;
         public bool IsAboutActive => SelectedTabIndex == 4;
 
-        /// <summary>当前主题的中文正式名称：仅石墨深廊 / 纸素画廊两套。</summary>
-        public string ThemeDisplayName => (global::Avalonia.Application.Current?.ActualThemeVariant ?? ThemeVariant.Dark) == ThemeVariant.Light ? "纸素画廊" : "石墨深廊";
+        /// <summary>当前主题的正式名称（随界面语言取中文/English）：仅石墨深廊 / 纸素画廊两套。</summary>
+        public string ThemeDisplayName => (global::Avalonia.Application.Current?.ActualThemeVariant ?? ThemeVariant.Dark) == ThemeVariant.Light
+            ? _localizer.Get("settings.theme.light")
+            : _localizer.Get("settings.theme.dark");
 
         public string VersionText => "v" + AppInfo.Version;
 
@@ -177,8 +185,73 @@ namespace RePKG.Gui.ViewModels
 
         private void OnModePropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
         {
-            NotifyStatusChanged();
-            OnPropertyChanged(nameof(ActiveStatusText));
+            var property = e.PropertyName;
+
+            // O4：按属性白名单过滤。预览内容、转换进度、导出进度文本等高频通知不再触发状态栏颜色/摘要重算。
+            var affectsStatusKind = sender switch
+            {
+                PreviewModeViewModel when property == nameof(PreviewModeViewModel.IsPreviewLoading) => true,
+                UnpackModeViewModel when property is nameof(UnpackModeViewModel.IsExporting)
+                    or nameof(UnpackModeViewModel.HasFailedEntries) or nameof(UnpackModeViewModel.ShowErrorSection) => true,
+                ConvertModeViewModel when property is nameof(ConvertModeViewModel.IsBusy)
+                    or nameof(ConvertModeViewModel.HasIssues) or nameof(ConvertModeViewModel.HasResult) => true,
+                SettingsViewModel when property == nameof(SettingsViewModel.IsChecking) => true,
+                _ => false
+            };
+
+            if (affectsStatusKind && IsActiveMode(sender))
+                NotifyStatusChanged();
+
+            if (property == nameof(UnpackModeViewModel.StatusText) && IsActiveMode(sender))
+                OnPropertyChanged(nameof(ActiveStatusText));
+        }
+
+        private bool IsActiveMode(object? sender)
+            => (sender is PreviewModeViewModel && SelectedTabIndex == 0)
+               || (sender is UnpackModeViewModel && SelectedTabIndex == 1)
+               || (sender is ConvertModeViewModel && SelectedTabIndex == 2)
+               || (sender is SettingsViewModel && SelectedTabIndex == 3);
+
+        private void OnPreviewPackagesChanged(object? sender, System.Collections.Specialized.NotifyCollectionChangedEventArgs e)
+        {
+            ResyncPreviewPackageSubscriptions();
+            InvalidateSummary();
+        }
+
+        private void ResyncPreviewPackageSubscriptions()
+        {
+            var current = PreviewMode.Packages;
+
+            for (var i = _trackedPreviewPackages.Count - 1; i >= 0; i--)
+            {
+                var tracked = _trackedPreviewPackages[i];
+
+                if (!current.Contains(tracked))
+                {
+                    tracked.PropertyChanged -= OnPreviewPackagePropertyChanged;
+                    _trackedPreviewPackages.RemoveAt(i);
+                }
+            }
+
+            foreach (var package in current)
+            {
+                if (_trackedPreviewPackages.Contains(package))
+                    continue;
+
+                package.PropertyChanged += OnPreviewPackagePropertyChanged;
+                _trackedPreviewPackages.Add(package);
+            }
+        }
+
+        private void OnPreviewPackagePropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+        {
+            if (e.PropertyName == nameof(PackageViewModel.SelectedCount))
+                InvalidateSummary();
+        }
+
+        private void InvalidateSummary()
+        {
+            _summaryText = null;
             OnPropertyChanged(nameof(SummaryText));
         }
 
@@ -190,17 +263,18 @@ namespace RePKG.Gui.ViewModels
             _ => _localizer.Get("gui.status.ready")
         };
 
-        /// <summary>底部右侧等宽摘要：包数 / 选中数 / 版本 / 主题名。</summary>
-        public string SummaryText
+        /// <summary>底部右侧等宽摘要：包数 / 选中数 / 版本 / 主题名（按当前语言模板生成并缓存）。</summary>
+        public string SummaryText => _summaryText ??= BuildSummaryText();
+
+        private string BuildSummaryText()
         {
-            get
-            {
-                var loaded = PreviewMode.Packages.Count;
-                var selected = 0;
-                foreach (var package in PreviewMode.Packages)
-                    selected += package.SelectedCount;
-                return loaded + " 个包 · " + selected + " 项 · " + VersionText + " · " + ThemeDisplayName;
-            }
+            var loaded = PreviewMode.Packages.Count;
+            var selected = 0;
+
+            foreach (var package in PreviewMode.Packages)
+                selected += package.SelectedCount;
+
+            return _localizer.Format("gui.shell.summary", loaded, selected, VersionText, ThemeDisplayName);
         }
 
         partial void OnSelectedTabIndexChanged(int value)
@@ -236,6 +310,25 @@ namespace RePKG.Gui.ViewModels
             2 => ConvertMode.HandleDroppedAsync(paths),
             _ => Task.CompletedTask
         };
+
+        /// <summary>B13：拖放命令边界失败时把可读原因写进当前工作页状态栏，不再静默吞掉。</summary>
+        public void ReportDropFailure(Exception ex)
+        {
+            var detail = ex.Message;
+
+            switch (SelectedTabIndex)
+            {
+                case 0:
+                    PreviewMode.ReportReadFailure(detail);
+                    break;
+                case 1:
+                    UnpackMode.ReportReadFailure(detail);
+                    break;
+                case 2:
+                    ConvertMode.ReportReadFailure(detail);
+                    break;
+            }
+        }
 
         /// <summary>启动自检要显示的提示；一切正常时返回 null。按当前语言即时生成。</summary>
         public string? BuildStartupNotice()
@@ -288,13 +381,21 @@ namespace RePKG.Gui.ViewModels
             PreviewMode.RefreshLanguage();
             UnpackMode.RefreshLanguage();
             ConvertMode.RefreshLanguage();
+            OnPropertyChanged(nameof(ThemeDisplayName));
             OnPropertyChanged(nameof(ActiveStatusText));
-            OnPropertyChanged(nameof(SummaryText));
+            InvalidateSummary();
         }
 
         public void Dispose()
         {
             _localizer.LanguageChanged -= OnLanguageChanged;
+
+            PreviewMode.Packages.CollectionChanged -= OnPreviewPackagesChanged;
+
+            foreach (var package in _trackedPreviewPackages)
+                package.PropertyChanged -= OnPreviewPackagePropertyChanged;
+
+            _trackedPreviewPackages.Clear();
 
             PreviewMode.PropertyChanged -= OnModePropertyChanged;
             UnpackMode.PropertyChanged -= OnModePropertyChanged;

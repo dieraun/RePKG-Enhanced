@@ -8,15 +8,15 @@
   </UserControl.Styles>
   <Grid RowDefinitions="Auto,*">
     <Border BorderBrush="{DynamicResource GgBorderSubtleBrush}" BorderThickness="0,0,0,1" Padding="20,15,20,13">
-      <StackPanel Spacing="3"><TextBlock Text="{DynamicResource gui.tab.settings}" Classes="pageTitle" /><TextBlock Text="外观、便携配置与更新：改动即时生效并写入本地设置" Classes="pageSub" /></StackPanel>
+      <StackPanel Spacing="3"><TextBlock Text="{DynamicResource gui.tab.settings}" Classes="pageTitle" /><TextBlock Text="{DynamicResource settings.subtitle}" Classes="pageSub" /></StackPanel>
     </Border>
     <ScrollViewer Grid.Row="1" HorizontalScrollBarVisibility="Disabled">
       <StackPanel Margin="20,16,20,24" MaxWidth="820" HorizontalAlignment="Stretch" Spacing="0">
-        <TextBlock Text="外观" Classes="eyebrow" Margin="0,0,0,6" />
+        <TextBlock Text="{DynamicResource settings.appearance}" Classes="eyebrow" Margin="0,0,0,6" />
         <Border Background="{DynamicResource GgBgSurfaceBrush}" BorderBrush="{DynamicResource GgBorderSubtleBrush}" BorderThickness="1" CornerRadius="10">
           <StackPanel>
             <Grid ColumnDefinitions="230,*" Margin="16,11">
-              <StackPanel Spacing="2" VerticalAlignment="Center"><TextBlock Text="{CompiledBinding LanguageLabel}" FontWeight="Medium" /><TextBlock Text="界面文案与控件语言，立即切换" Classes="muted" /></StackPanel>
+              <StackPanel Spacing="2" VerticalAlignment="Center"><TextBlock Text="{CompiledBinding LanguageLabel}" FontWeight="Medium" /><TextBlock Text="{DynamicResource settings.languageHint}" Classes="muted" /></StackPanel>
               <ComboBox Grid.Column="1" ItemsSource="{CompiledBinding LanguageOptions}" SelectedItem="{CompiledBinding SelectedLanguage, Mode=TwoWay}" Width="260" HorizontalAlignment="Left">
                 <ComboBox.ItemTemplate><DataTemplate x:DataType="vm:LanguageOption"><TextBlock Text="{CompiledBinding Name}" /></DataTemplate></ComboBox.ItemTemplate>
               </ComboBox>
@@ -46,7 +46,7 @@
         <Border Background="{DynamicResource GgBgSurfaceBrush}" BorderBrush="{DynamicResource GgBorderSubtleBrush}" BorderThickness="1" CornerRadius="10">
           <StackPanel>
             <Grid ColumnDefinitions="230,*" Margin="16,12">
-              <StackPanel Spacing="3"><TextBlock Text="配置文件" FontWeight="Medium" /><TextBlock Text="{CompiledBinding FilesHint}" Classes="muted" TextWrapping="Wrap" /></StackPanel>
+              <StackPanel Spacing="3"><TextBlock Text="{DynamicResource about.config}" FontWeight="Medium" /><TextBlock Text="{CompiledBinding FilesHint}" Classes="muted" TextWrapping="Wrap" /></StackPanel>
               <StackPanel Grid.Column="1" Spacing="8">
                 <Border Classes="inset"><SelectableTextBlock Classes="mono" Text="{CompiledBinding ConfigPath}" TextWrapping="Wrap" FontSize="11.5" Foreground="{DynamicResource GgTextSecondaryBrush}" /></Border>
                 <StackPanel Orientation="Horizontal" Spacing="6"><Button Classes="primary" Content="{CompiledBinding OpenConfigText}" Command="{CompiledBinding OpenConfigCommand}" MinHeight="30" /><Button Classes="ghost" Content="{CompiledBinding RevealConfigText}" Command="{CompiledBinding RevealConfigCommand}" MinHeight="30" /></StackPanel>
@@ -54,7 +54,7 @@
             </Grid>
             <Border Classes="hairline" Margin="16,0" />
             <Grid ColumnDefinitions="230,*" Margin="16,12">
-              <StackPanel Spacing="3"><TextBlock Text="错误报告" FontWeight="Medium" /><TextBlock Text="{CompiledBinding ErrorsHint}" Classes="muted" TextWrapping="Wrap" /></StackPanel>
+              <StackPanel Spacing="3"><TextBlock Text="{DynamicResource settings.errorReports}" FontWeight="Medium" /><TextBlock Text="{CompiledBinding ErrorsHint}" Classes="muted" TextWrapping="Wrap" /></StackPanel>
               <StackPanel Grid.Column="1" Spacing="8">
                 <Border Classes="inset"><SelectableTextBlock Classes="mono" Text="{CompiledBinding ErrorsDirectory}" TextWrapping="Wrap" FontSize="11.5" Foreground="{DynamicResource GgTextSecondaryBrush}" /></Border>
                 <Button Classes="ghost" Content="{CompiledBinding OpenErrorsText}" Command="{CompiledBinding OpenErrorsFolderCommand}" HorizontalAlignment="Left" MinHeight="30" />

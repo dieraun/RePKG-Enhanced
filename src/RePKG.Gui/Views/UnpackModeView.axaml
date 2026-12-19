@@ -5,7 +5,7 @@
       <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="12">
         <StackPanel Spacing="3">
           <TextBlock Text="{DynamicResource gui.tab.unpack}" Classes="pageTitle" />
-          <TextBlock Text="从 .pkg 中勾选需要的条目并导出到本地" Classes="pageSub" />
+          <TextBlock Text="{DynamicResource gui.unpack.subtitle}" Classes="pageSub" />
         </StackPanel>
         <Border Grid.Column="1" Classes="chip" VerticalAlignment="Center"><TextBlock Text="{CompiledBinding SelectedSummaryText}" Classes="mono" FontSize="11.5" Foreground="{DynamicResource GgAccentBrush}" /></Border>
         <Button Grid.Column="2" Classes="primary" MinHeight="36" Content="{DynamicResource gui.start}" Command="{CompiledBinding ExportCommand}" VerticalAlignment="Center" />
@@ -21,7 +21,7 @@
             <ListBox.Styles><Style Selector="ListBoxItem"><Setter Property="Padding" Value="8,4" /><Setter Property="MinHeight" Value="26" /><Setter Property="Margin" Value="1" /><Setter Property="CornerRadius" Value="6" /><Setter Property="FontSize" Value="12" /></Style><Style Selector="ListBoxItem:selected /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="{DynamicResource GgBgSurfaceBrush}" /><Setter Property="Foreground" Value="{DynamicResource GgAccentBrush}" /></Style></ListBox.Styles>
             <ListBox.ItemTemplate><DataTemplate x:DataType="vm:EntryKindFilter"><TextBlock Text="{CompiledBinding Name}" FontSize="12" /></DataTemplate></ListBox.ItemTemplate>
           </ListBox>
-          <TextBox Grid.Column="1" Classes="mono" Text="{CompiledBinding SearchText, Mode=TwoWay}" PlaceholderText="搜索条目…" MinHeight="30" Height="30" Padding="10,5" FontSize="12" VerticalAlignment="Center" />
+          <TextBox Grid.Column="1" Classes="mono" Text="{CompiledBinding SearchText, Mode=TwoWay}" PlaceholderText="{DynamicResource gui.unpack.searchPlaceholder}" MinHeight="30" Height="30" Padding="10,5" FontSize="12" VerticalAlignment="Center" />
           <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="2" VerticalAlignment="Center">
             <Button Classes="ghost" Content="{DynamicResource gui.selectAll}" Command="{CompiledBinding SelectAllCommand}" FontSize="12" Padding="8,4" />
             <Button Classes="ghost" Content="{DynamicResource gui.selectNone}" Command="{CompiledBinding SelectNoneCommand}" FontSize="12" Padding="8,4" />
@@ -35,9 +35,9 @@
             <Border Grid.Row="0" BorderBrush="{DynamicResource GgBorderSubtleBrush}" BorderThickness="0,0,0,1" Padding="12,8" Background="{DynamicResource GgBgSurfaceAltBrush}">
               <Grid ColumnDefinitions="30,*,72,86" ColumnSpacing="8">
                 <TextBlock Grid.Column="0" Text="☑" Classes="eyebrow" />
-                <TextBlock Grid.Column="1" Text="条目" Classes="eyebrow" />
-                <TextBlock Grid.Column="2" Text="类型" Classes="eyebrow" />
-                <TextBlock Grid.Column="3" Text="大小" Classes="eyebrow" HorizontalAlignment="Right" />
+                <TextBlock Grid.Column="1" Text="{DynamicResource gui.unpack.col.entry}" Classes="eyebrow" />
+                <TextBlock Grid.Column="2" Text="{DynamicResource gui.unpack.col.type}" Classes="eyebrow" />
+                <TextBlock Grid.Column="3" Text="{DynamicResource gui.unpack.col.size}" Classes="eyebrow" HorizontalAlignment="Right" />
               </Grid>
             </Border>
             <ListBox Grid.Row="1" ItemsSource="{CompiledBinding VisibleEntries}" SelectedItem="{CompiledBinding SelectedEntry}" Background="Transparent" BorderThickness="0" Padding="4">
@@ -66,7 +66,7 @@
           <Button Grid.Column="2" Classes="ghost" Content="{DynamicResource gui.browse}" Command="{CompiledBinding ChooseOutputCommand}" FontSize="12" />
           <Button Grid.Column="3" Classes="ghost" Content="{DynamicResource gui.open}" Command="{CompiledBinding RevealOutputCommand}" FontSize="12" />
           <Button Grid.Column="4" Classes="ghost" Command="{CompiledBinding ToggleExportTrayCommand}" ToolTip.Tip="{CompiledBinding OptionsSummaryText}">
-            <StackPanel Orientation="Horizontal" Spacing="6"><TextBlock Text="导出设置" FontSize="12" /><TextBlock Text="{CompiledBinding TrayChevronText}" FontSize="11" Foreground="{DynamicResource GgTextMutedBrush}" /></StackPanel>
+            <StackPanel Orientation="Horizontal" Spacing="6"><TextBlock Text="{DynamicResource gui.unpack.exportSettings}" FontSize="12" /><TextBlock Text="{CompiledBinding TrayChevronText}" FontSize="11" Foreground="{DynamicResource GgTextMutedBrush}" /></StackPanel>
           </Button>
         </Grid>
 
@@ -74,7 +74,7 @@
           <StackPanel Spacing="10">
             <Grid ColumnDefinitions="*,*" ColumnSpacing="24">
               <StackPanel Grid.Column="0" Spacing="6">
-                <TextBlock Text="内容" Classes="eyebrow" />
+                <TextBlock Text="{DynamicResource gui.unpack.content}" Classes="eyebrow" />
                 <WrapPanel Orientation="Horizontal">
                   <CheckBox Content="{DynamicResource gui.recursive}" IsChecked="{CompiledBinding Recursive}" Margin="0,0,12,4" />
                   <CheckBox Content="{DynamicResource gui.overwrite}" IsChecked="{CompiledBinding Overwrite}" Margin="0,0,12,4" />
@@ -87,7 +87,7 @@
                 <StackPanel Orientation="Horizontal" Spacing="6"><TextBlock Text="{DynamicResource gui.defaultSelection}" VerticalAlignment="Center" FontSize="12" Foreground="{DynamicResource GgTextMutedBrush}" /><ComboBox ItemsSource="{CompiledBinding DefaultSelectionOptions}" SelectedItem="{CompiledBinding SelectedDefaultSelection, Mode=TwoWay}" Width="180" Height="30" MinHeight="30"><ComboBox.ItemTemplate><DataTemplate x:DataType="vm:DefaultSelectionOption"><TextBlock Text="{CompiledBinding Name}" FontSize="12" /></DataTemplate></ComboBox.ItemTemplate></ComboBox></StackPanel>
               </StackPanel>
               <StackPanel Grid.Column="1" Spacing="6">
-                <TextBlock Text="性能" Classes="eyebrow" />
+                <TextBlock Text="{DynamicResource gui.perf.group}" Classes="eyebrow" />
                 <WrapPanel Orientation="Horizontal">
                   <StackPanel Margin="0,0,12,4"><TextBlock Text="{DynamicResource gui.concurrency}" FontSize="11" Foreground="{DynamicResource GgTextMutedBrush}" /><NumericUpDown Value="{CompiledBinding Concurrency}" Minimum="1" Maximum="{CompiledBinding ConcurrencyMax}" Increment="1" FormatString="0" Width="92" /></StackPanel>
                   <StackPanel Margin="0,0,12,4"><TextBlock Text="{DynamicResource gui.entryConcurrency}" FontSize="11" Foreground="{DynamicResource GgTextMutedBrush}" /><NumericUpDown Value="{CompiledBinding EntryConcurrency}" Minimum="1" Maximum="4" Increment="1" FormatString="0" Width="92" /></StackPanel>

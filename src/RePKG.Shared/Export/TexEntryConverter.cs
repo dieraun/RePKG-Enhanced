@@ -4,6 +4,7 @@
 //         新增：单条上限命中/OOM 时降级为原样导出 .tex（记 skipped-tex-limit），不再让整批失败。
 
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Threading;
@@ -23,10 +24,73 @@ namespace RePKG.Shared.Export
     /// 上限由 <see cref="ExportOptions.MaxTexEntryBytes"/> 给出（默认 300 MB；GUI 可配 32~2048 MB，CLI 可配 32~8192 MB）；
     /// 超过上限时不做转换，改为原样导出 .tex。非 TEX 条目仍然全程流式。
     /// </summary>
-    public sealed class TexEntryConverter : IEntryConverter
+    public sealed class TexEntryConverter : IEntryConverter, IEntryOutputPlanner
     {
         private const string TexExtension = ".tex";
         private const string JsonExtension = ".json";
+
+        // TEX 可能解码为 PNG/GIF/MP4，也可能原样搬出内嵌的图片容器；最坏情况还包括超限降级为原始 .tex。
+        private static readonly string[] PrimaryOutputExtensions = BuildPrimaryOutputExtensions();
+
+        private static string[] BuildPrimaryOutputExtensions()
+        {
+            var extensions = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+            foreach (var format in Enum.GetValues<MipmapFormat>())
+            {
+                try
+                {
+                    var extension = format.GetFileExtension();
+                    if (!string.IsNullOrEmpty(extension))
+                        extensions.Add(extension.TrimStart('.'));
+                }
+                catch (ArgumentOutOfRangeException)
+                {
+                    // 原始/压缩/非法枚举不是可直接写出的文件格式。
+                }
+            }
+
+            extensions.Add("tex");
+            var result = new string[extensions.Count];
+            extensions.CopyTo(result);
+            Array.Sort(result, StringComparer.OrdinalIgnoreCase);
+            return result;
+        }
+
+        /// <summary>
+        /// O2：队列计划阶段使用的保守输出集合。同一条 TEX 的图片、JSON 与降级 .tex 都源自同一 targetPath；
+        /// 实际格式只有解码后才确定，因此把所有可能扩展名都纳入互斥范围。
+        /// </summary>
+        public IReadOnlyCollection<string> GetPlannedOutputPaths(
+            PackageEntry entry,
+            string targetPath,
+            ExportOptions options)
+        {
+            if (entry == null) throw new ArgumentNullException(nameof(entry));
+            if (string.IsNullOrWhiteSpace(targetPath)) throw new ArgumentException("目标路径为空", nameof(targetPath));
+            if (options == null) throw new ArgumentNullException(nameof(options));
+
+            var comparer = OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
+            var paths = new HashSet<string>(comparer);
+
+            foreach (var extension in PrimaryOutputExtensions)
+            {
+                if (string.Equals(extension, "tex", StringComparison.OrdinalIgnoreCase))
+                    continue;
+
+                paths.Add(Path.ChangeExtension(targetPath, "." + extension));
+            }
+
+            // 超过上限（或 OOM/解码预算命中）时原样写回 .tex，用的是原始 targetPath（若它不是 .tex 则改成 .tex）。
+            paths.Add(targetPath.EndsWith(TexExtension, StringComparison.OrdinalIgnoreCase)
+                ? targetPath
+                : Path.ChangeExtension(targetPath, TexExtension));
+
+            if (options.WriteTexInfo)
+                paths.Add(Path.ChangeExtension(targetPath, JsonExtension));
+
+            return paths;
+        }
 
         private readonly TexToImageConverter _imageConverter = new TexToImageConverter();
         private readonly TexJsonInfoGenerator _jsonInfoGenerator = new TexJsonInfoGenerator();

@@ -6,6 +6,7 @@ using System;
 using System.Collections.Generic;
 using System.Reflection;
 using RePKG.Muxing;
+using RePKG.Shared.Localization;
 
 namespace RePKG.Gui.Services
 {
@@ -33,8 +34,11 @@ namespace RePKG.Gui.Services
     /// <summary>第三方组件的本机探测；所有异常都吞掉（探测失败视为缺失，绝不炸界面）。</summary>
     public static class EnvironmentProbe
     {
+        private static string Localized(ILocalizer? localizer, string key, string fallback)
+            => localizer?.Get(key) is { } value && !string.IsNullOrEmpty(value) ? value : fallback;
+
         /// <summary>托管程序集 + 原生库（可以在后台线程跑：只碰 CLR 与 DLL 加载）。</summary>
-        public static IReadOnlyList<ComponentProbeResult> ProbeComponents()
+        public static IReadOnlyList<ComponentProbeResult> ProbeComponents(ILocalizer? localizer = null)
         {
             var results = new List<ComponentProbeResult>();
 
@@ -48,7 +52,7 @@ namespace RePKG.Gui.Services
                 "https://github.com/CommunityToolkit/dotnet",
                 typeof(CommunityToolkit.Mvvm.ComponentModel.ObservableObject)));
 
-            results.Add(CheckSkia());
+            results.Add(CheckSkia(localizer));
 
             results.Add(CheckAssembly(
                 "K4os.Compression.LZ4",
@@ -60,7 +64,7 @@ namespace RePKG.Gui.Services
                 "https://github.com/Ruslan-B/FFmpeg.AutoGen",
                 typeof(FFmpeg.AutoGen.ffmpeg)));
 
-            results.Add(CheckFfmpegNative());
+            results.Add(CheckFfmpegNative(localizer));
 
             return results;
         }
@@ -69,14 +73,14 @@ namespace RePKG.Gui.Services
         /// 字体要在 UI 线程查（FontManager 归 Avalonia 的渲染线程管），所以单独一段，
         /// 不跟原生库探测一起丢后台。
         /// </summary>
-        public static IReadOnlyList<ComponentProbeResult> ProbeFonts(Func<string, bool> fontAvailable)
+        public static IReadOnlyList<ComponentProbeResult> ProbeFonts(Func<string, bool> fontAvailable, ILocalizer? localizer = null)
         {
             return new[]
             {
-                CheckFont("Inter", "https://github.com/rsms/inter", fontAvailable),
+                CheckFont("Inter", "https://github.com/rsms/inter", fontAvailable, localizer),
                 // 实际随包分发的是 Adobe Source Han Sans SC（App.axaml 里的族名），
                 // "Noto Sans CJK SC" 是上游同名分支、族名不同，按它探测会误报缺失。
-                CheckFont("Source Han Sans SC", "https://github.com/adobe-fonts/source-han-sans", fontAvailable)
+                CheckFont("Source Han Sans SC", "https://github.com/adobe-fonts/source-han-sans", fontAvailable, localizer)
             };
         }
 
@@ -95,7 +99,7 @@ namespace RePKG.Gui.Services
             }
         }
 
-        private static ComponentProbeResult CheckSkia()
+        private static ComponentProbeResult CheckSkia(ILocalizer? localizer)
         {
             const string name = "SkiaSharp";
             const string url = "https://github.com/mono/SkiaSharp";
@@ -111,13 +115,14 @@ namespace RePKG.Gui.Services
             }
             catch (Exception ex)
             {
-                return new ComponentProbeResult(name, url, false, ex.GetType().Name + "（缺少 libSkiaSharp）");
+                return new ComponentProbeResult(name, url, false,
+                    ex.GetType().Name + " (" + Localized(localizer, "env.detail.skiaMissing", "缺少 libSkiaSharp") + ")");
             }
         }
 
-        private static ComponentProbeResult CheckFfmpegNative()
+        private static ComponentProbeResult CheckFfmpegNative(ILocalizer? localizer)
         {
-            const string name = "FFmpeg 共享库（av*.dll）";
+            var name = Localized(localizer, "env.component.ffmpegNative", "FFmpeg 共享库（av*.dll）");
             const string url = "https://github.com/FFmpeg/FFmpeg";
 
             try
@@ -127,7 +132,8 @@ namespace RePKG.Gui.Services
                 if (capabilities.NativeReady)
                     return new ComponentProbeResult(name, url, true, "FFmpeg " + (capabilities.NativeVersion ?? "?"));
 
-                return new ComponentProbeResult(name, url, false, capabilities.Error ?? "未找到 av*.dll");
+                return new ComponentProbeResult(name, url, false,
+                    capabilities.Error ?? Localized(localizer, "env.detail.ffmpegNotFound", "未找到 av*.dll"));
             }
             catch (Exception ex)
             {
@@ -135,12 +141,15 @@ namespace RePKG.Gui.Services
             }
         }
 
-        private static ComponentProbeResult CheckFont(string family, string url, Func<string, bool> fontAvailable)
+        private static ComponentProbeResult CheckFont(string family, string url, Func<string, bool> fontAvailable, ILocalizer? localizer)
         {
             try
             {
                 var present = fontAvailable(family);
-                return new ComponentProbeResult(family, url, present, present ? "字体已注册" : "未注册");
+                var detail = present
+                    ? Localized(localizer, "env.detail.fontRegistered", "字体已注册")
+                    : Localized(localizer, "env.detail.fontNotRegistered", "未注册");
+                return new ComponentProbeResult(family, url, present, detail);
             }
             catch (Exception ex)
             {

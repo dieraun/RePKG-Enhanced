@@ -48,6 +48,8 @@ namespace RePKG.Shared.Export
         private int _completed;
         private int _packagesEnqueued;
         private long _bytesWrittenTotal;
+        private long _runStartedTicks;
+        private long _runFinishedTicks;
         private bool _disposed;
 
         public ExportQueue(ExportOptions options, IExportLog? log = null, IEntryConverter? converter = null)
@@ -72,6 +74,9 @@ namespace RePKG.Shared.Export
         }
 
         public ExportControl Control { get; }
+
+        /// <summary>本次运行实际生效的条目并发（含 <see cref="ExportOptions.EffectiveEntryConcurrency"/> 注入与 CPU 核数自动回退）。</summary>
+        public int EffectiveEntryConcurrency => ResolveEntryConcurrency();
 
         public ExportQueueState State
         {
@@ -124,6 +129,8 @@ namespace RePKG.Shared.Export
             catch (OperationCanceledException)
             {
                 _pending.TryRemove(item, out _);
+                // B15：从未被 channel 接受的任务不能留在“包总数”里，否则进度条/文案的分母会偏大。
+                Interlocked.Decrement(ref _packagesEnqueued);
 
                 var canceled = CreateCanceledResult(item, "任务在入队前被取消");
                 completion.TrySetResult(canceled);
@@ -131,6 +138,8 @@ namespace RePKG.Shared.Export
             }
             catch (ChannelClosedException)
             {
+                Interlocked.Decrement(ref _packagesEnqueued);
+
                 // 关闭与结算可能同时发生：若结算方已经接管，就等它的取消结果，避免同一个任务被记两次。
                 if (!_pending.TryRemove(item, out _))
                 {
@@ -190,6 +199,7 @@ namespace RePKG.Shared.Export
                 await Task.WhenAll(snapshot).ConfigureAwait(false);
             }
 
+            MarkFinished();
             SettleUnprocessed();
             return BuildSummary();
         }
@@ -221,6 +231,7 @@ namespace RePKG.Shared.Export
             {
             }
 
+            MarkFinished();
             SettleUnprocessed();
         }
 
@@ -233,7 +244,6 @@ namespace RePKG.Shared.Export
             var canceled = 0;
             var skippedTexLimit = 0;
             var bytes = 0L;
-            var duration = TimeSpan.Zero;
 
             foreach (var result in _results)
             {
@@ -243,12 +253,11 @@ namespace RePKG.Shared.Export
                 canceled += result.Canceled;
                 skippedTexLimit += result.SkippedTexLimit;
                 bytes += result.BytesWritten;
-
-                if (result.Duration > duration) duration = result.Duration;
             }
 
+            // B9：汇总耗时必须是整个队列的实际墙钟时间（并发/串行都可比），不是最慢单包耗时。
             return new ExportSummary(
-                packages, succeeded, skipped, failed, canceled, bytes, duration,
+                packages, succeeded, skipped, failed, canceled, bytes, GetElapsedDuration(),
                 skippedTexLimit, _metrics?.Snapshot());
         }
 
@@ -261,6 +270,7 @@ namespace RePKG.Shared.Export
                 if (Volatile.Read(ref _started) != 0) return;
 
                 var concurrency = Math.Max(1, _options.Concurrency);
+                Interlocked.CompareExchange(ref _runStartedTicks, System.Diagnostics.Stopwatch.GetTimestamp(), 0);
 
                 for (var i = 0; i < concurrency; i++)
                 {
@@ -407,7 +417,7 @@ namespace RePKG.Shared.Export
                 _metrics?.Measure(ConversionStage.PackageOpen, stageWatch);
                 stageWatch.Restart();
 
-                var targets = new List<(PackageEntry Entry, string Target)>();
+                var plannedEntries = new List<(PackageEntry Entry, string Target)>();
                 var collisions = new HashSet<string>(OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
 
                 foreach (var entry in source.Entries)
@@ -446,8 +456,11 @@ namespace RePKG.Shared.Export
                         continue;
                     }
 
-                    targets.Add((entry, target));
+                    plannedEntries.Add((entry, target));
                 }
+
+                // O2：在计划阶段就算出每条可能写出的目标集合，同一目标（含 TEX 的图片/JSON 派生目标）共用一把锁。
+                var targets = BuildTargetPlan(plannedEntries);
 
                 _metrics?.Measure(ConversionStage.PackageIndex, stageWatch);
 
@@ -456,19 +469,21 @@ namespace RePKG.Shared.Export
                 var canceledRest = false;
                 var entryConcurrency = ResolveEntryConcurrency();
                 var byteBudget = (int)Math.Min(int.MaxValue, _options.EntryConcurrencyByteLimit);
-                SemaphoreSlim? byteGate = null;
+                WeightedByteGate? byteGate = null;
 
                 if (entryConcurrency > 1 && byteBudget > 0)
                 {
                     // 在途字节闸门：并发条目按原始长度预占额度，避免同时解多个大 TEX 把内存打爆。
-                    byteGate = new SemaphoreSlim(byteBudget, byteBudget);
+                    // 注意：SemaphoreSlim.WaitAsync(int, CancellationToken) 的第一个参数是超时毫秒而不是扣减额度，
+                    // 因此这里使用按字节权重的异步闸门，保证 Acquire(cost) / Release(cost) 严格配对。
+                    byteGate = new WeightedByteGate(byteBudget);
                 }
 
                 try
                 {
                     if (entryConcurrency <= 1 || total <= 1)
                     {
-                        foreach (var (entry, target) in targets)
+                        foreach (var (entry, target, targetLocks) in targets)
                         {
                             if (canceledRest)
                             {
@@ -481,7 +496,7 @@ namespace RePKG.Shared.Export
                                 : copied => ReportProgress(item, entry.FullPath, copied, entry.Length, done, total, bytesWritten + copied);
 
                             var outcome = await ProcessEntryAsync(
-                                source, item, jobLog, entry, target, copyProgress, byteGate, byteBudget).ConfigureAwait(false);
+                                source, item, jobLog, entry, target, targetLocks, copyProgress, byteGate, byteBudget).ConfigureAwait(false);
 
                             ApplyOutcome(
                                 outcome, target, ref succeeded, ref skipped, ref skippedTexLimit, ref failed, ref canceled,
@@ -527,7 +542,7 @@ namespace RePKG.Shared.Export
                                 };
 
                             var outcome = await ProcessEntryAsync(
-                                source, item, jobLog, entry, target, copyProgress, byteGate, byteBudget).ConfigureAwait(false);
+                                source, item, jobLog, entry, target, pair.Locks, copyProgress, byteGate, byteBudget).ConfigureAwait(false);
 
                             int completedSnapshot;
                             long writtenSnapshot;
@@ -552,7 +567,13 @@ namespace RePKG.Shared.Export
                 }
                 finally
                 {
-                    byteGate?.Dispose();
+                    var disposed = new HashSet<SemaphoreSlim>();
+                    foreach (var planned in targets)
+                    foreach (var targetGate in planned.Locks)
+                    {
+                        if (disposed.Add(targetGate))
+                            targetGate.Dispose();
+                    }
                 }
 
                 if (canceledRest && _options.RollbackOnCancel)
@@ -626,9 +647,79 @@ namespace RePKG.Shared.Export
 
         private int ResolveEntryConcurrency()
         {
+            // 可注入的生效值让少核 CI 也能真正跑进并发字节门；未注入时保持原核数策略不变。
+            if (_options.EffectiveEntryConcurrency is int forced)
+                return Math.Clamp(forced, 1, 4);
+
             if (_options.EntryConcurrency <= 1) return 1;
             if (Environment.ProcessorCount < 4) return 1;
             return Math.Min(_options.EntryConcurrency, 4);
+        }
+
+        private TimeSpan GetElapsedDuration()
+        {
+            var started = Volatile.Read(ref _runStartedTicks);
+            if (started == 0)
+                return TimeSpan.Zero;
+
+            var finished = Volatile.Read(ref _runFinishedTicks);
+            var end = finished != 0 ? finished : System.Diagnostics.Stopwatch.GetTimestamp();
+            return System.Diagnostics.Stopwatch.GetElapsedTime(started, end);
+        }
+
+        private void MarkFinished()
+        {
+            if (Volatile.Read(ref _runStartedTicks) == 0)
+                return;
+
+            Interlocked.CompareExchange(ref _runFinishedTicks, System.Diagnostics.Stopwatch.GetTimestamp(), 0);
+        }
+
+        private List<(PackageEntry Entry, string Target, SemaphoreSlim[] Locks)> BuildTargetPlan(
+            IReadOnlyList<(PackageEntry Entry, string Target)> entries)
+        {
+            var comparer = OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
+            var gateTable = new Dictionary<string, SemaphoreSlim>(comparer);
+            var plan = new List<(PackageEntry Entry, string Target, SemaphoreSlim[] Locks)>(entries.Count);
+
+            foreach (var (entry, target) in entries)
+            {
+                IEnumerable<string> outputs;
+
+                if (_converter != null && _converter is IEntryOutputPlanner planner && _converter.CanConvert(entry))
+                    outputs = planner.GetPlannedOutputPaths(entry, target, _options);
+                else
+                    outputs = new[] { target };
+
+                var unique = new HashSet<string>(comparer);
+                var ordered = new List<string>();
+
+                foreach (var output in outputs)
+                {
+                    var full = Path.GetFullPath(output);
+                    if (unique.Add(full))
+                        ordered.Add(full);
+                }
+
+                // 所有条目按相同顺序申请锁，避免一条 TEX 同时等待图片与 JSON 时形成环路。
+                ordered.Sort(comparer);
+                var gates = new SemaphoreSlim[ordered.Count];
+
+                for (var i = 0; i < ordered.Count; i++)
+                {
+                    if (!gateTable.TryGetValue(ordered[i], out var gate))
+                    {
+                        gate = new SemaphoreSlim(1, 1);
+                        gateTable[ordered[i]] = gate;
+                    }
+
+                    gates[i] = gate;
+                }
+
+                plan.Add((entry, target, gates));
+            }
+
+            return plan;
         }
 
         /// <summary>
@@ -641,8 +732,9 @@ namespace RePKG.Shared.Export
             JsonlExportLog? jobLog,
             PackageEntry entry,
             string target,
+            SemaphoreSlim[] targetLocks,
             Action<long>? copyProgress,
-            SemaphoreSlim? byteGate,
+            WeightedByteGate? byteGate,
             int byteBudget)
         {
             try
@@ -664,20 +756,28 @@ namespace RePKG.Shared.Export
             }
 
             var convertible = _converter != null && _converter.CanConvert(entry);
-
-            // 需要转换的条目由转换器自己判断目标是否已存在（目标扩展名要到解析 tex 头之后才知道）
-            if (!convertible && !_options.Overwrite && File.Exists(target))
-                return EntryOutcome.SkippedEntry();
-
             var acquired = false;
             var cost = 0;
+            var acquiredLocks = new List<SemaphoreSlim>(targetLocks.Length);
 
             try
             {
+                // 同一目标（含 TEX 派生出的 .png/.json 等）串行：先拿目标锁再检查覆盖，最后才占字节预算。
+                foreach (var targetGate in targetLocks)
+                {
+                    await targetGate.WaitAsync(Control.Token).ConfigureAwait(false);
+                    acquiredLocks.Add(targetGate);
+                }
+
+                // 需要转换的条目由转换器自己判断目标是否已存在（目标扩展名要到解析 tex 头之后才知道）。
+                // 非转换条目也必须在拿到目标锁之后判断，否则并发下会绕过“不覆盖”语义。
+                if (!convertible && !_options.Overwrite && File.Exists(target))
+                    return EntryOutcome.SkippedEntry();
+
                 if (byteGate != null)
                 {
                     cost = (int)Math.Min(Math.Max(1L, entry.Length), Math.Max(1, byteBudget));
-                    await byteGate.WaitAsync(Control.Token).ConfigureAwait(false);
+                    await byteGate.AcquireAsync(cost, Control.Token).ConfigureAwait(false);
                     acquired = true;
                 }
 
@@ -756,6 +856,9 @@ namespace RePKG.Shared.Export
             finally
             {
                 if (acquired) byteGate!.Release(cost);
+
+                for (var i = acquiredLocks.Count - 1; i >= 0; i--)
+                    acquiredLocks[i].Release();
             }
         }
 
@@ -959,6 +1062,7 @@ namespace RePKG.Shared.Export
                 }
             }
 
+            MarkFinished();
             SettleUnprocessed();
             Control.Dispose();
 
@@ -967,6 +1071,65 @@ namespace RePKG.Shared.Export
             _sharedLogs.Clear();
 
             _log.Dispose();
+        }
+
+        /// <summary>
+        /// 按权重的异步字节闸门：一次获取整个 <paramref name="cost"/> 的额度，释放同一额度。
+        /// 额度不足时等待释放信号并重新检查（可能被其它等待者先取得），取消只影响尚未取得额度的等待者。
+        /// </summary>
+        private sealed class WeightedByteGate
+        {
+            private readonly object _sync = new object();
+            private readonly int _capacity;
+            private long _used;
+            private TaskCompletionSource<bool>? _available;
+
+            public WeightedByteGate(int capacity)
+            {
+                if (capacity <= 0) throw new ArgumentOutOfRangeException(nameof(capacity));
+                _capacity = capacity;
+            }
+
+            public async Task AcquireAsync(int cost, CancellationToken cancellationToken)
+            {
+                var amount = Math.Clamp(cost, 1, _capacity);
+                cancellationToken.ThrowIfCancellationRequested();
+
+                while (true)
+                {
+                    Task wait;
+
+                    lock (_sync)
+                    {
+                        if (_used + amount <= _capacity)
+                        {
+                            _used += amount;
+                            return;
+                        }
+
+                        _available ??= new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+                        wait = _available.Task;
+                    }
+
+                    await wait.WaitAsync(cancellationToken).ConfigureAwait(false);
+                }
+            }
+
+            /// <summary>归还与 Acquire 相同的额度；唤醒所有等待者重新竞争，不改变尚未取得的额度。</summary>
+            public void Release(int cost)
+            {
+                TaskCompletionSource<bool>? signal;
+
+                lock (_sync)
+                {
+                    var amount = Math.Clamp(cost, 1, _capacity);
+                    _used = Math.Max(0, _used - amount);
+                    signal = _available;
+                    _available = null;
+                }
+
+                signal?.TrySetResult(true);
+            }
         }
 
         /// <summary>把 16 MiB 粒度的回调再抽稀到 8 MiB，且同步执行（不上线程池）。</summary>

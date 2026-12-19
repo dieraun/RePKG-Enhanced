@@ -13,6 +13,9 @@ namespace RePKG.Gui.ViewModels
     {
         private bool _suppressSelectionPropagation;
         private readonly ILocalizer? _localizer;
+
+        /// <summary>B4：本包内任意条目/包级/批量勾选导致选中数变化后触发一次（构造期间无订阅者）。</summary>
+        public event EventHandler? SelectionChanged;
         private readonly long _totalBytes;
 
         public PackageViewModel(
@@ -114,6 +117,8 @@ namespace RePKG.Gui.ViewModels
             {
                 _suppressSelectionPropagation = false;
             }
+
+            NotifySelectionChanged();
         }
 
         /// <summary>
@@ -170,7 +175,11 @@ namespace RePKG.Gui.ViewModels
             {
                 _suppressSelectionPropagation = false;
             }
+
+            NotifySelectionChanged();
         }
+
+        private void NotifySelectionChanged() => SelectionChanged?.Invoke(this, EventArgs.Empty);
 
         public IEnumerable<EntryViewModel> SelectedEntries()
         {

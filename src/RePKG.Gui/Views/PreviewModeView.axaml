@@ -12,7 +12,7 @@
       <Grid ColumnDefinitions="*,Auto">
         <StackPanel Spacing="3">
           <TextBlock Text="{DynamicResource gui.tab.preview}" Classes="pageTitle" />
-          <TextBlock Text="在左侧选择条目，这里实时查看图片、视频与文本" Classes="pageSub" />
+          <TextBlock Text="{DynamicResource gui.preview.subtitle}" Classes="pageSub" />
         </StackPanel>
         <Button x:Name="PreviewOptionsButton" Grid.Column="1" Classes="ghost" VerticalAlignment="Center" ToolTip.Tip="{CompiledBinding PreviewOptionsText}">
           <Button.Flyout>

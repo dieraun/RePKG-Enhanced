@@ -36,6 +36,12 @@ namespace RePKG.Shared.Export
         public int EntryConcurrency { get; set; } = 1;
 
         /// <summary>
+        /// 生效的条目并发覆盖值（1–4）。默认 null：仍按 <see cref="EntryConcurrency"/> 与 CPU 核数自动解析
+        /// （少于 4 核自动串行）。测试或宿主可显式注入，以在少核机器上覆盖并验证真正的并发路径。
+        /// </summary>
+        public int? EffectiveEntryConcurrency { get; set; }
+
+        /// <summary>
         /// 条目并发的在途字节预算（按条目原始长度预占）。0 表示不限制；
         /// 默认 512 MiB，防止并发解码多个大 TEX 时内存峰值失控。
         /// </summary>
@@ -116,6 +122,9 @@ namespace RePKG.Shared.Export
 
             if (EntryConcurrency < 1)
                 throw new ArgumentOutOfRangeException(nameof(EntryConcurrency), EntryConcurrency, "条目并发数必须 ≥ 1");
+
+            if (EffectiveEntryConcurrency is < 1)
+                throw new ArgumentOutOfRangeException(nameof(EffectiveEntryConcurrency), EffectiveEntryConcurrency, "生效条目并发数必须 ≥ 1");
 
             if (QueueCapacity < 1)
                 throw new ArgumentOutOfRangeException(nameof(QueueCapacity), QueueCapacity, "队列上限必须 ≥ 1");

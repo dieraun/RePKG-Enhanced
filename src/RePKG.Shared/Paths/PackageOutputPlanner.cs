@@ -69,6 +69,19 @@ namespace RePKG.Shared.Paths
         }
 
         /// <summary>
+        /// 只规划“未加序号的首选目录”，返回经过净化并已通过 <see cref="SafePath"/> 校验的绝对路径。
+        /// 冲突提示、覆盖目标与 <see cref="ResolvePackageDirectory"/> 必须共用这一结果，不能直接拼接不可信的标题。
+        /// </summary>
+        public static string ResolvePackageBaseDirectory(string packagePath, string outputRoot, string? preferredName)
+        {
+            var name = string.IsNullOrWhiteSpace(preferredName)
+                ? Path.GetFileNameWithoutExtension(packagePath)
+                : preferredName!;
+
+            return ResolveName(outputRoot, name);
+        }
+
+        /// <summary>
         /// 解析转换批次目录：同名目录里如果只有本程序自己生成的产物，就直接复用（覆盖），
         /// 否则追加 " (2)"、" (3)"…——避免同一批图每转一次就多一个 "-frames (2)" 目录。
         /// </summary>
@@ -200,7 +213,15 @@ namespace RePKG.Shared.Paths
             if (SafePath.TryResolve(outputRoot, name, out var resolved, out _))
                 return resolved;
 
-            return Path.Combine(outputRoot, FileNameSanitizer.Flatten(name));
+            // 不可信的标题（..\..\、盘符、ADS、保留设备名…）先压平改名，再交给 SafePath 复核。
+            var flattened = FileNameSanitizer.Flatten(name);
+            if (SafePath.TryResolve(outputRoot, flattened, out var sanitized, out _))
+                return sanitized;
+
+            // 极端情况下连净化结果也不合法：退回固定目录名，绝不把未经校验的路径交给文件系统。
+            return SafePath.TryResolve(outputRoot, "package", out var fixedName, out _)
+                ? fixedName
+                : Path.Combine(Path.GetFullPath(outputRoot), "package");
         }
 
         private static string NextFreeDirectory(string outputRoot, string name)
@@ -236,7 +257,8 @@ namespace RePKG.Shared.Paths
                 if (!root.TryGetProperty("schema", out var schema) || schema.ValueKind != JsonValueKind.Number)
                     return false;
 
-                var schemaVersion = schema.GetInt32();
+                if (!schema.TryGetInt32(out var schemaVersion))
+                    return false;
 
                 // schema 1 → 2 加了 path：老目录仍可按「文件名 + 大小 + 时间」复用，
                 // 新写的目录必须路径也一致，否则 Wallpaper 包里两个同名 scene.pkg 会被认成同一个。
@@ -266,15 +288,16 @@ namespace RePKG.Shared.Paths
                 if (!root.TryGetProperty("size", out var size) || size.ValueKind != JsonValueKind.Number)
                     return false;
 
-                if (size.GetInt64() != info.Length)
+                if (!size.TryGetInt64(out var recordedSize) || recordedSize != info.Length)
                     return false;
 
                 if (!root.TryGetProperty("mtimeUtcTicks", out var ticks) || ticks.ValueKind != JsonValueKind.Number)
                     return false;
 
-                return ticks.GetInt64() == info.LastWriteTimeUtc.Ticks;
+                return ticks.TryGetInt64(out var recordedTicks) && recordedTicks == info.LastWriteTimeUtc.Ticks;
             }
-            catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException || ex is JsonException)
+            catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException || ex is JsonException
+                                           || ex is InvalidOperationException || ex is FormatException || ex is OverflowException)
             {
                 // 指纹损坏按「不是同一个包」处理，宁可多建一个目录也不误删用户已有产出。
                 return false;

@@ -28,7 +28,8 @@ public sealed record UpdateCheckResult(
 }
 
 /// <summary>
-/// 手动更新检查：只读 GitHub 的 latest release，不做任何自动联网。
+/// 更新检查：只读 GitHub 的 latest release。GUI 设置页在“启动时自动检查更新”开启且首启标记未写入时调用一次，
+/// 之后由用户手动触发；CLI 仅在显式 <c>--check-update</c> 时调用。本身不启动后台轮询或定时器。
 /// 通过注入 <see cref="HttpMessageHandler"/> 可以在测试里完全离线地验证。
 /// </summary>
 public sealed class UpdateChecker : IDisposable
@@ -39,19 +40,27 @@ public sealed class UpdateChecker : IDisposable
 
     /// <summary>创建实例。</summary>
     /// <param name="apiUrl">release API 地址；为空则用 <see cref="AppInfo.LatestReleaseApiUrl"/>。</param>
-    /// <param name="httpClient">外部提供的 HttpClient；为空则内部新建。</param>
+    /// <param name="httpClient">外部提供的 HttpClient；为空则内部新建并归本实例释放。</param>
     /// <param name="timeout">超时；默认 8 秒。</param>
     public UpdateChecker(string? apiUrl = null, HttpClient? httpClient = null, TimeSpan? timeout = null)
+        : this(apiUrl, httpClient, timeout, ownsClient: httpClient == null)
+    {
+    }
+
+    private UpdateChecker(string? apiUrl, HttpClient? httpClient, TimeSpan? timeout, bool ownsClient)
     {
         _apiUrl = string.IsNullOrWhiteSpace(apiUrl) ? AppInfo.LatestReleaseApiUrl : apiUrl;
-        _ownsClient = httpClient == null;
+        _ownsClient = ownsClient;
         _http = httpClient ?? new HttpClient();
         _http.Timeout = timeout ?? TimeSpan.FromSeconds(8);
     }
 
-    /// <summary>用自定义 handler 创建（测试用，不需要真实网络）。</summary>
+    /// <summary>用自定义 handler 创建（测试用，不需要真实网络；释放检查器时会一并释放 handler）。</summary>
     public static UpdateChecker CreateForTesting(HttpMessageHandler handler, string? apiUrl = null, TimeSpan? timeout = null)
-        => new(apiUrl, new HttpClient(handler, disposeHandler: true), timeout ?? TimeSpan.FromSeconds(8));
+    {
+        if (handler == null) throw new ArgumentNullException(nameof(handler));
+        return new UpdateChecker(apiUrl, new HttpClient(handler, disposeHandler: true), timeout, ownsClient: true);
+    }
 
     /// <summary>检查最新版本。</summary>
     public async Task<UpdateCheckResult> CheckAsync(string currentVersion, CancellationToken cancellationToken = default)

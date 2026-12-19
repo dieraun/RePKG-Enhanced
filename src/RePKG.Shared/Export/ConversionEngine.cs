@@ -123,6 +123,15 @@ namespace RePKG.Shared.Conversion
                     BuildImageBatchName(batch!, "jpg"));
 
                 Directory.CreateDirectory(batchDirectory);
+
+                // B10：清理会删掉上一批同名产物；覆盖提示必须在清理之前记录目标是否已存在。
+                var overwrittenTargets = new bool[batch!.Paths.Count];
+                for (var i = 0; i < overwrittenTargets.Length; i++)
+                {
+                    overwrittenTargets[i] = File.Exists(Path.Combine(
+                        batchDirectory, (i + 1).ToString("D4") + ".jpg"));
+                }
+
                 PackageOutputPlanner.CleanBatchDirectory(batchDirectory);
 
                 var written = new List<string>(batch!.Paths.Count);
@@ -133,11 +142,13 @@ namespace RePKG.Shared.Conversion
                     cancellationToken.ThrowIfCancellationRequested();
 
                     var target = Path.Combine(batchDirectory, (i + 1).ToString("D4") + ".jpg");
-                    var overwritten = File.Exists(target);
+                    var overwritten = overwrittenTargets[i];
                     var frame = LoadFrame(batch.Paths[i], batch, fitMode);
 
-                    // 统一走 AtomicFileWriter：先写临时文件再原子替换，掉电不会留下半截 JPG。
-                    using (var writer = AtomicFileWriter.Create(target))
+                    // 统一走 AtomicFileWriter：先写临时文件再原子替换，中断不会留下半截 JPG。
+                    // O6：逐帧小图用 64 KiB 缓冲并免去每帧 fsync；原子改名语义保留，耐久语义由调用方按批次权衡。
+                    using (var writer = AtomicFileWriter.Create(
+                               target, AtomicFileWriter.SmallBufferSize, flushToDisk: false))
                     {
                         ImageFrameCodec.WriteJpeg(writer.Stream, frame, JpegQuality);
                         writer.Commit();
@@ -192,10 +203,9 @@ namespace RePKG.Shared.Conversion
                     BuildImageBatchName(batch!, "gif"));
 
                 Directory.CreateDirectory(batchDirectory);
-                PackageOutputPlanner.CleanBatchDirectory(batchDirectory);
-
                 var target = Path.Combine(batchDirectory, GifFileName);
                 var overwritten = File.Exists(target);
+                PackageOutputPlanner.CleanBatchDirectory(batchDirectory);
 
                 // 先把 GIF trailer 写完（writer 释放时写 0x3B），再 Commit 原子改名；
                 // 顺序颠倒会在 Commit 关流后继续写入而报「Cannot access a closed Stream」。
@@ -274,10 +284,9 @@ namespace RePKG.Shared.Conversion
                     BuildImageBatchName(batch!, "mp4"));
 
                 Directory.CreateDirectory(batchDirectory);
-                PackageOutputPlanner.CleanBatchDirectory(batchDirectory);
-
                 var target = Path.Combine(batchDirectory, Mp4FileName);
                 var overwritten = File.Exists(target);
+                PackageOutputPlanner.CleanBatchDirectory(batchDirectory);
 
                 if (audio.Count == 0)
                 {

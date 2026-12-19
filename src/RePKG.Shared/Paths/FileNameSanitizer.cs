@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Text;
 
 namespace RePKG.Shared.Paths
@@ -12,6 +13,14 @@ namespace RePKG.Shared.Paths
     public static class FileNameSanitizer
     {
         private static readonly char[] Illegal = { '<', '>', ':', '"', '/', '\\', '|', '?', '*' };
+
+        // Windows 设备名不区分大小写，且 "CON.任意后缀" 仍是设备名；Flatten 的产物必须改名成普通文件。
+        private static readonly HashSet<string> ReservedDeviceNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        {
+            "CON", "PRN", "AUX", "NUL",
+            "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8", "COM9",
+            "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9"
+        };
 
         /// <summary>
         /// 把路径里的目录分隔符替换成 <paramref name="separator"/>，并去掉非法字符。
@@ -48,6 +57,12 @@ namespace RePKG.Shared.Paths
 
             if (result.Length == 0)
                 result = "entry";
+
+            // 保留设备名（含 CON.xxx / NUL.tar.gz 形式）统一加下划线前缀，避免创建目录/写文件失败。
+            var dot = result.IndexOf('.');
+            var stem = (dot >= 0 ? result.Substring(0, dot) : result).TrimEnd(' ');
+            if (ReservedDeviceNames.Contains(stem))
+                result = "_" + result;
 
             // 极长路径保护（与 SafePath 的上限口径一致）
             if (result.Length > 200)

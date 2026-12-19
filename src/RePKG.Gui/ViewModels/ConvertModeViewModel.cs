@@ -29,6 +29,7 @@ namespace RePKG.Gui.ViewModels
         private readonly SettingsStore _settings;
         private readonly Action<Action> _post;
         private bool _suspendPersist;
+        private bool _compatibilityConfirmationPending;
         private CancellationTokenSource? _cancellation;
 
         public ConvertModeViewModel(
@@ -277,12 +278,19 @@ namespace RePKG.Gui.ViewModels
             Items.Move(from, targetIndex);
         }
 
+        /// <summary>把拖放命令边界的失败写进状态栏（随当前语言格式化）。</summary>
+        public void ReportReadFailure(string detail) => StatusText = Localizer.Format("gui.status.readFailed", detail);
+
         public void RefreshLanguage()
         {
             foreach (var item in Items)
                 item.RefreshLanguage();
 
             OnPropertyChanged(nameof(ItemCountText));
+            // 真实桌面验收发现：这些是随语言变化的计算属性，必须在切换语言时显式通知绑定刷新。
+            OnPropertyChanged(nameof(QualityText));
+            OnPropertyChanged(nameof(RunButtonText));
+            OnPropertyChanged(nameof(SelectedFormatHint));
 
             if (!IsBusy)
                 StatusText = Localizer.Get("gui.convert.idle");
@@ -738,14 +746,38 @@ namespace RePKG.Gui.ViewModels
                 return;
             }
 
+            // B16：同一时间只允许一个确认流程。确认期间再次拨开开关直接回退到 false，不叠弹第二个对话框。
+            if (_compatibilityConfirmationPending)
+            {
+                _suspendPersist = true;
+                try
+                {
+                    CompatibilityMode = false;
+                }
+                finally
+                {
+                    _suspendPersist = false;
+                }
+
+                return;
+            }
+
             // 打开是危险动作：先确认，用户选「是」才真正生效并落盘。
             // A2：不能在 ToggleSwitch 自身的点击回调栈里同步回弹——控件收尾时会把 IsChecked
             // 写回 true，表现为「选否后开关仍显示为开」。延后到切换完成之后再跑确认流程。
+            _compatibilityConfirmationPending = true;
             _post(() => _ = ConfirmCompatibilityModeAsync());
         }
 
         private async Task ConfirmCompatibilityModeAsync()
         {
+            // 排队期间用户可能已经把开关拨回 false：取消这次待处理的确认。
+            if (!CompatibilityMode)
+            {
+                _compatibilityConfirmationPending = false;
+                return;
+            }
+
             _suspendPersist = true;
             try
             {
@@ -756,20 +788,42 @@ namespace RePKG.Gui.ViewModels
                 _suspendPersist = false;
             }
 
-            if (!await _dialogs.ConfirmCompatibilityModeAsync().ConfigureAwait(true))
-                return;
-
-            _suspendPersist = true;
             try
             {
-                CompatibilityMode = true;
+                if (!await _dialogs.ConfirmCompatibilityModeAsync().ConfigureAwait(true))
+                    return;
+
+                _suspendPersist = true;
+                try
+                {
+                    CompatibilityMode = true;
+                }
+                finally
+                {
+                    _suspendPersist = false;
+                }
+
+                PersistSettings();
+            }
+            catch (Exception ex)
+            {
+                // 对话框/落盘异常不能让开关停在半开状态，也不能变成未观察的异步异常。
+                _suspendPersist = true;
+                try
+                {
+                    CompatibilityMode = false;
+                }
+                finally
+                {
+                    _suspendPersist = false;
+                }
+
+                StatusText = Localizer.Format("gui.convert.compatConfirmFailed", ex.Message);
             }
             finally
             {
-                _suspendPersist = false;
+                _compatibilityConfirmationPending = false;
             }
-
-            PersistSettings();
         }
 
         private void PersistSettings()

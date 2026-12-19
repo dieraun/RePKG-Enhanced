@@ -252,7 +252,8 @@ namespace RePKG.Gui.ViewModels
 
         protected override void OnPackageSelectionChanged(PackageViewModel? package)
         {
-            BuildTree();
+            // O3：BuildTree 内部不再自行刷新列表，由基类 OnSelectedPackageChanged 统一刷新一次，切包不再重建两遍。
+            BuildTree(refreshVisible: false);
             NotifyCanvasShell();
         }
 
@@ -302,6 +303,12 @@ namespace RePKG.Gui.ViewModels
                 PreviewImage = null;
                 PreviewText = null;
                 PreviewDetails = null;
+                _framePng = null;
+                _previewBytes = null;
+                HasVideoCover = false;
+                CanExportFirstFrame = false;
+                // O8：放大镜监听 PreviewImageBytes；快速模式暂停预览时清空载荷，旧图窗口随之关闭。
+                OnPropertyChanged(nameof(PreviewImageBytes));
                 PreviewNote = Localizer.Get("gui.preview.fastModeSuspended");
             }
             else if (SelectedEntry != null)
@@ -365,10 +372,10 @@ namespace RePKG.Gui.ViewModels
                 // 拿不到文件戳时按 0 处理，只失去缓存复用，不影响预览。
             }
 
-            // 预览 A → B → A：成功载荷按完整参数 + 源文件戳缓存；切档/超限/视口/语言变化不会误命中。
+            // 预览 A → B → A：成功载荷按完整解码参数 + 源文件戳缓存；O7：语言不进键，切语言仍可复用同一份图片字节。
             var cacheKey = new PreviewCacheKey(
                 SelectedPackage, entry, entry.FullPath, standalone, sourceLength, sourceWriteTicks,
-                maxBytes, qualityMode, viewportWidth, viewportHeight, Localizer.Resolved);
+                maxBytes, qualityMode, viewportWidth, viewportHeight);
 
             IsPreviewLoading = true;
 
@@ -407,7 +414,7 @@ namespace RePKG.Gui.ViewModels
 
                 PreviewText = data.Text;
                 PreviewNote = data.Note;
-                PreviewDetails = data.Details;
+                PreviewDetails = data.DescribeDetails(Localizer);
 
                 if (data.ImageBytes is {Length: > 0})
                 {
@@ -571,7 +578,7 @@ namespace RePKG.Gui.ViewModels
                     SelectedEntry.LengthText, SelectedEntry.Offset, SelectedEntry.KindText);
         }
 
-        private void BuildTree(string? selectPath = null)
+        private void BuildTree(string? selectPath = null, string? selectEntryPath = null, bool refreshVisible = true)
         {
             var previousPath = selectPath ?? SelectedNode?.FullPath;
 
@@ -584,6 +591,7 @@ namespace RePKG.Gui.ViewModels
                 if (SelectedPackage == null)
                 {
                     SelectedNode = null;
+                    SelectedEntry = null;
                     return;
                 }
 
@@ -646,7 +654,28 @@ namespace RePKG.Gui.ViewModels
                 }
 
                 SelectedNode = target;
-                SelectedEntry = null;
+
+                // B6：切语言重建树时按条目 FullPath 恢复原选中项；OnEntrySelected 会从语言无关的缓存重载预览
+                // （命中时保留同一份图片字节，只按新语言重新描述 Details）。普通切包/切节点仍清空选中项。
+                if (!string.IsNullOrEmpty(selectEntryPath))
+                {
+                    var restored = SelectedPackage.Entries.FirstOrDefault(entry =>
+                        string.Equals(entry.FullPath, selectEntryPath, StringComparison.Ordinal));
+
+                    if (!ReferenceEquals(SelectedEntry, restored))
+                    {
+                        SelectedEntry = null;
+                        SelectedEntry = restored;
+                    }
+                    else if (restored != null)
+                    {
+                        OnEntrySelected(restored);
+                    }
+                }
+                else
+                {
+                    SelectedEntry = null;
+                }
             }
             finally
             {
@@ -655,7 +684,8 @@ namespace RePKG.Gui.ViewModels
                 OnPropertyChanged(nameof(HasTreeNodes));
             }
 
-            RefreshVisibleEntries();
+            if (refreshVisible)
+                RefreshVisibleEntries();
         }
 
         private static void SortChildren(PreviewTreeNode node, bool isRoot)
@@ -690,15 +720,18 @@ namespace RePKG.Gui.ViewModels
 
         public override void RefreshLanguage()
         {
-            _previewCache.Clear();
+            // O7：图片/首帧/波形载荷与语言无关，不再清空整个 LRU；语言相关的 Details 由缓存数据的工厂按新语言重算。
             OnPropertyChanged(nameof(CanvasTitle));
+            OnPropertyChanged(nameof(CanvasBadge));
             OnPropertyChanged(nameof(CanvasMetaText));
+            OnPropertyChanged(nameof(CanvasPathText));
             OnPropertyChanged(nameof(CanvasEmptyHint));
             OnPropertyChanged(nameof(PreviewOptionsText));
             var selectedPath = SelectedNode?.FullPath;
+            var selectedEntryPath = SelectedEntry?.FullPath;
 
             base.RefreshLanguage();
-            BuildTree(selectedPath);
+            BuildTree(selectedPath, selectedEntryPath);
             UpdateInfo();
             OnPropertyChanged(nameof(PreviewDetails));
         }

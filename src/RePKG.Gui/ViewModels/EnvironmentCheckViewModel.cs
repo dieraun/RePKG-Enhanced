@@ -103,7 +103,8 @@ namespace RePKG.Gui.ViewModels
 
                 try
                 {
-                    results.AddRange(await Task.Run(EnvironmentProbe.ProbeComponents));
+                    var localizer = _localizer;
+                    results.AddRange(await Task.Run(() => EnvironmentProbe.ProbeComponents(localizer)));
                 }
                 catch (Exception)
                 {
@@ -111,7 +112,7 @@ namespace RePKG.Gui.ViewModels
                 }
 
                 // 字体必须在 UI 线程查，所以放在 await 之后。
-                results.AddRange(EnvironmentProbe.ProbeFonts(FontExists));
+                results.AddRange(EnvironmentProbe.ProbeFonts(FontExists, _localizer));
 
                 var ready = _localizer.Get("env.status.ready");
                 var missing = _localizer.Get("env.status.missing");

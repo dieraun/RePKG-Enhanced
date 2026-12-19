@@ -25,29 +25,38 @@ namespace RePKG.Gui.Services
 {
     public sealed class PreviewData
     {
+        private readonly Func<ILocalizer, string?>? _detailsFactory;
+
         public PreviewData(
             byte[]? imageBytes = null,
             string? text = null,
             string? note = null,
             string? details = null,
-            byte[]? framePng = null)
+            byte[]? framePng = null,
+            Func<ILocalizer, string?>? detailsFactory = null)
         {
             ImageBytes = imageBytes;
             Text = text;
             Note = note;
             Details = details;
             FramePng = framePng;
+            _detailsFactory = detailsFactory;
         }
 
         public byte[]? ImageBytes { get; }
         public string? Text { get; }
         public string? Note { get; }
+        public byte[]? FramePng { get; }
 
-        /// <summary>信息栏补充（尺寸/时长/编码/降级级别等），已按当前语言生成。</summary>
+        /// <summary>
+        /// 信息栏补充（尺寸/时长/编码/降级级别等）。缓存中的载荷保留与语言无关的工厂，
+        /// 命中时用 <see cref="DescribeDetails"/> 按当前界面语言重新生成，而不是复用旧语言的字符串。
+        /// </summary>
         public string? Details { get; }
 
-        /// <summary>视频首帧 PNG（视频或视频贴图预览成功时非空），供「导出首帧 PNG」直接复用。</summary>
-        public byte[]? FramePng { get; }
+        /// <summary>按给定语言重新描述详情；没有工厂的纯文本/二进制结果返回构造时的详情。</summary>
+        public string? DescribeDetails(ILocalizer localizer) => _detailsFactory != null ? _detailsFactory(localizer) : Details;
+
     }
 
     public static class PreviewService
@@ -397,14 +406,27 @@ namespace RePKG.Gui.Services
             // 动画 GIF 不缩放（缩放会丢掉后续帧）；TEX 的尺寸已经由所选 mipmap 决定，不再二次下采样。
             var imageBytes = output.ToArray();
 
-            if (choice.Value.Level > 0)
-                details = details + Environment.NewLine + localizer.Format(
-                    "gui.preview.texDowngraded", choice.Value.Level, choice.Value.Width, choice.Value.Height);
+            // O7：Details 是界面语言相关的描述，缓存命中/切语言时要能按当前语言重算；只捕获数值元数据，不持有解码后的 tex。
+            var level = choice.Value.Level;
+            var width = choice.Value.Width;
+            var height = choice.Value.Height;
+            var count = choice.Value.Count;
+            var isGif = tex.IsGif;
 
-            if (tex.IsGif)
-                details = details + Environment.NewLine + localizer.Get("gui.preview.gifInfo");
+            Func<ILocalizer, string> detailsFactory = loc =>
+            {
+                var text = loc.Format("gui.preview.texInfo", width, height, level, count);
 
-            return new PreviewData(imageBytes: imageBytes, details: details);
+                if (level > 0)
+                    text += Environment.NewLine + loc.Format("gui.preview.texDowngraded", level, width, height);
+
+                if (isGif)
+                    text += Environment.NewLine + loc.Get("gui.preview.gifInfo");
+
+                return text;
+            };
+
+            return new PreviewData(imageBytes: imageBytes, details: detailsFactory(localizer), detailsFactory: detailsFactory);
         }
 
         /// <summary>
@@ -447,8 +469,11 @@ namespace RePKG.Gui.Services
 
                 var png = LimitDimension(EncodeBgra(result.FrameBgra, result.FrameWidth, result.FrameHeight),
                     maxDimension);
+                var description = CaptureMediaDescription(result);
+                Func<ILocalizer, string> detailsFactory = loc => DescribeMedia(description, loc);
 
-                return new PreviewData(imageBytes: png, details: DescribeMedia(result, localizer), framePng: png);
+                return new PreviewData(imageBytes: png, details: detailsFactory(localizer), framePng: png,
+                    detailsFactory: detailsFactory);
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
             {
@@ -626,10 +651,20 @@ namespace RePKG.Gui.Services
                 image = EncodeWaveform(result.Waveform!);
             }
 
-            return new PreviewData(imageBytes: image, details: DescribeMedia(result, localizer), framePng: framePng);
+            var mediaDescription = CaptureMediaDescription(result);
+            Func<ILocalizer, string> mediaDetailsFactory = loc => DescribeMedia(mediaDescription, loc);
+
+            return new PreviewData(imageBytes: image, details: mediaDetailsFactory(localizer), framePng: framePng,
+                detailsFactory: mediaDetailsFactory);
         }
 
-        private static string DescribeMedia(MediaPreviewResult result, ILocalizer localizer)
+        /// <summary>语言无关的媒体描述元数据；不捕获/保留 FrameBgra、Waveform 等大数组。</summary>
+        private readonly record struct MediaDescription(int Width, int Height, TimeSpan Duration, string? VideoCodec, string? AudioCodec);
+
+        private static MediaDescription CaptureMediaDescription(MediaPreviewResult result)
+            => new(result.Width, result.Height, result.Duration, result.VideoCodec, result.AudioCodec);
+
+        private static string DescribeMedia(MediaDescription result, ILocalizer localizer)
         {
             var lines = new List<string>();
 

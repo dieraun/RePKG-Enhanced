@@ -162,6 +162,7 @@ public sealed class AppSettings
             CopyBufferMegabytes = CopyBufferMegabytes,
             PngCompressionLevel = PngCompressionLevel,
             ConversionQuality = ConversionQuality,
+            ConversionFrameFitMode = ConversionFrameFitMode,
             ConversionFrameRate = ConversionFrameRate,
             ConversionGifDelayMilliseconds = ConversionGifDelayMilliseconds,
             ConversionImageHoldMilliseconds = ConversionImageHoldMilliseconds,
@@ -375,6 +376,12 @@ public sealed class SettingsStore
 
             using var document = JsonDocument.Parse(json, DocumentOptions);
             var root = document.RootElement;
+
+            // B3：合法 JSON 但不是对象（[]、null、"x"、123）同样按“配置损坏”退回默认值，
+            // 不能让 TryGetProperty 抛 InvalidOperationException 冒到启动路径。
+            if (root.ValueKind != JsonValueKind.Object)
+                return new AppSettings();
+
             var settings = new AppSettings();
 
             if (root.TryGetProperty("language", out var language) && language.ValueKind == JsonValueKind.String)
@@ -445,7 +452,8 @@ public sealed class SettingsStore
 
             return normalized;
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or NotSupportedException)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or NotSupportedException
+                                   or InvalidOperationException or ArgumentException or FormatException or OverflowException)
         {
             return new AppSettings();
         }

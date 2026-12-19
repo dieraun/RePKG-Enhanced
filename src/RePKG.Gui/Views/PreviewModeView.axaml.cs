@@ -16,6 +16,11 @@ namespace RePKG.Gui.Views
     public partial class PreviewModeView : UserControl
     {
         private PreviewModeViewModel? _motionVm;
+        private Window? _zoomWindow;
+        private PreviewModeViewModel? _zoomViewModel;
+
+        /// <summary>O8：当前由本视图打开的放大窗口（同一时刻最多一个，供诊断/测试）。</summary>
+        internal bool HasActiveZoomWindow => _zoomWindow != null;
 
         public PreviewModeView()
         {
@@ -69,6 +74,20 @@ namespace RePKG.Gui.Views
         {
             if (DataContext is not PreviewModeViewModel vm || vm.PreviewImageBytes is not { Length: > 0 } bytes)
                 return;
+
+            // O8：同一 VM 只允许一个放大镜；重复点击只激活已有窗口，不叠加实例。
+            if (_zoomWindow is { } existingZoom)
+            {
+                if (ReferenceEquals(_zoomViewModel, vm))
+                {
+                    existingZoom.Activate();
+                    return;
+                }
+
+                existingZoom.Close();
+                _zoomWindow = null;
+                _zoomViewModel = null;
+            }
 
             var owner = TopLevel.GetTopLevel(this) as Window;
 
@@ -286,19 +305,49 @@ namespace RePKG.Gui.Views
                 nextButton.IsEnabled = vm.FindNeighbourImage(1) != null;
             }
 
+            // PreviewImageBytes 为空的瞬间既可能是切到文本/其它包，也可能是切图加载的开始。
+            // 延后一拍再判断：缓存命中的同步换图此时已有新字节；仍在加载的图片保留窗口并显示遮罩；
+            // 最终没有图片（文本、空选区、解码失败）才关闭放大镜，避免留下旧图。
+            void CloseIfStillWithoutImage()
+            {
+                Dispatcher.UIThread.Post(() =>
+                {
+                    if (!ReferenceEquals(_zoomWindow, window))
+                        return;
+
+                    if (vm.PreviewImageBytes is not { Length: > 0 } && !vm.IsPreviewLoading)
+                        window.Close();
+                }, DispatcherPriority.Background);
+            }
+
             // 切换条目后 PreviewImageBytes 会异步变化，窗口内同步换图并复位缩放。
             void OnViewModelPropertyChanged(object? _, System.ComponentModel.PropertyChangedEventArgs args)
             {
                 if (args.PropertyName == nameof(PreviewModeViewModel.IsPreviewLoading))
                 {
-                    SetLoading(vm.IsPreviewLoading);
+                    SetLoading(vm.IsPreviewLoading && vm.PreviewImageBytes is not { Length: > 0 });
+
+                    if (!vm.IsPreviewLoading && vm.PreviewImageBytes is not { Length: > 0 })
+                        window.Close();
 
                     return;
                 }
 
-                if (args.PropertyName != nameof(PreviewModeViewModel.PreviewImageBytes) ||
-                    vm.PreviewImageBytes is not { Length: > 0 } next)
+                if (args.PropertyName == nameof(PreviewModeViewModel.SelectedEntry))
+                {
+                    SyncNavigation();
                     return;
+                }
+
+                if (args.PropertyName != nameof(PreviewModeViewModel.PreviewImageBytes))
+                    return;
+
+                if (vm.PreviewImageBytes is not { Length: > 0 } next)
+                {
+                    SetLoading(vm.IsPreviewLoading);
+                    CloseIfStillWithoutImage();
+                    return;
+                }
 
                 using var nextStream = new MemoryStream(next);
                 var fresh = new Bitmap(nextStream);
@@ -364,8 +413,16 @@ namespace RePKG.Gui.Views
                 vm.PropertyChanged -= OnViewModelPropertyChanged;
 
                 (image.Source as Bitmap)?.Dispose();
+
+                if (ReferenceEquals(_zoomWindow, window))
+                {
+                    _zoomWindow = null;
+                    _zoomViewModel = null;
+                }
             };
 
+            _zoomWindow = window;
+            _zoomViewModel = vm;
             window.Show(owner);
             window.Focus();
         }

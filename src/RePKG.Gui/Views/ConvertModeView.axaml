@@ -9,7 +9,7 @@
       <Grid ColumnDefinitions="*,Auto">
         <StackPanel Spacing="3">
           <TextBlock Text="{DynamicResource gui.tab.convert}" Classes="pageTitle" />
-          <TextBlock Text="把一组帧图转换成 JPG、GIF 或 MP4，帧顺序就是输出顺序" Classes="pageSub" />
+          <TextBlock Text="{DynamicResource gui.convert.subtitle}" Classes="pageSub" />
         </StackPanel>
         <Border Grid.Column="1" Classes="chip" VerticalAlignment="Center">
           <TextBlock Text="{CompiledBinding ItemCountText}" Classes="mono" FontSize="11.5" Foreground="{DynamicResource GgAccentBrush}" />
@@ -60,8 +60,8 @@
             <Border Grid.Row="0" BorderBrush="{DynamicResource GgBorderSubtleBrush}" BorderThickness="0,0,0,1" Padding="12,8" Background="{DynamicResource GgBgSurfaceAltBrush}">
               <Grid ColumnDefinitions="42,*,Auto" ColumnSpacing="8">
                 <TextBlock Grid.Column="0" Text="#" Classes="eyebrow" />
-                <TextBlock Grid.Column="1" Text="帧队列" Classes="eyebrow" />
-                <TextBlock Grid.Column="2" Text="拖动排序" Classes="eyebrow" />
+                <TextBlock Grid.Column="1" Text="{DynamicResource gui.convert.frameQueue}" Classes="eyebrow" />
+                <TextBlock Grid.Column="2" Text="{DynamicResource gui.convert.dragToReorder}" Classes="eyebrow" />
               </Grid>
             </Border>
             <ListBox Grid.Row="1" x:Name="ItemsList" ItemsSource="{CompiledBinding Items}" SelectedItem="{CompiledBinding SelectedItem, Mode=TwoWay}" SelectionMode="Single" Background="Transparent" BorderThickness="0" Padding="4"

@@ -63,6 +63,20 @@ namespace RePKG.Shared.Export
     /// <summary>
     /// 条目转换器。实现方负责按 <see cref="ExportOptions"/> 决定是否覆盖，并自行原子写入输出。
     /// </summary>
+    /// <summary>
+    /// 可选：转换器声明一条源条目在给定目标路径下可能写出的全部路径。
+    /// 导出队列据此对派生目标（例如 a.tex → a.png / a.json）与同名的直接条目串行，避免并发互相覆盖。
+    /// 未实现的转换器只按其 <c>targetPath</c> 本身加锁。
+    /// </summary>
+    public interface IEntryOutputPlanner
+    {
+        /// <summary>返回本次转换可能写出的绝对/相对路径集合（保守超集即可，扩展名可能在解码后才知道）。</summary>
+        System.Collections.Generic.IReadOnlyCollection<string> GetPlannedOutputPaths(
+            PackageEntry entry,
+            string targetPath,
+            ExportOptions options);
+    }
+
     public interface IEntryConverter
     {
         /// <summary>是否由本转换器处理该条目。</summary>

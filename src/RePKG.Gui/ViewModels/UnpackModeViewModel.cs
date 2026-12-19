@@ -31,7 +31,9 @@ namespace RePKG.Gui.ViewModels
         private ExportQueue? _queue;
         private bool _suspendSettingsSave = true;
         private bool _defaultSelectionTouchedByUser;
-        private readonly List<ExportEntryResult> _failedResults = new();
+        private readonly List<ExportEntryResult> _preflightFailures = new();
+        private int _exportRunSequence;
+        private int _activeProgressRunId;
 
         public UnpackModeViewModel(
             IDialogService dialogs,
@@ -155,11 +157,12 @@ namespace RePKG.Gui.ViewModels
                     selected += package.SelectedCount;
                     total += package.Entries.Count;
                 }
-                return Localizer.IsChinese ? $"已选 {selected} / {total} 项" : $"{selected} / {total} selected";
+                return Localizer.Format("gui.unpack.selectedSummary", selected, total);
             }
         }
 
-        public string OptionsSummaryText => $"PNG {PngCompressionLevel} · 并发 {Concurrency} · 条目 {EntryConcurrency}";
+        public string OptionsSummaryText => Localizer.Format(
+            "gui.unpack.optionsSummary", PngCompressionLevel, Concurrency, EntryConcurrency);
 
         partial void OnIsExportTrayOpenChanged(bool value) => OnPropertyChanged(nameof(TrayChevronText));
 
@@ -361,6 +364,13 @@ namespace RePKG.Gui.ViewModels
             OnPropertyChanged(nameof(OptionsSummaryText));
         }
 
+        // B4：条目逐个勾选 / 包级三态 / 全选反选都会冒泡到这里，摘要胶囊与导出按钮随之即时刷新。
+        protected override void OnSelectionChanged(PackageViewModel package)
+        {
+            ExportCommand.NotifyCanExecuteChanged();
+            OnPropertyChanged(nameof(SelectedSummaryText));
+        }
+
         /// <summary>
         /// 「随贴图导出材质 JSON」开关的联动：勾选时把 materials/**/*.json 一并选上，
         /// 取消勾选时把这类条目一并取消，避免开关关掉了、条目却还选着。
@@ -405,6 +415,8 @@ namespace RePKG.Gui.ViewModels
             BuildDefaultSelectionOptions(SelectedDefaultSelection?.Mode ?? DefaultSelectionMode.All);
             RefreshTexMaxWarning();
 
+            OnPropertyChanged(nameof(SelectedSummaryText));
+            OnPropertyChanged(nameof(OptionsSummaryText));
             OnPropertyChanged(nameof(SkippedTexLimitText));
         }
 
@@ -431,12 +443,14 @@ namespace RePKG.Gui.ViewModels
             ProgressValue = 0;
             ProgressText = string.Empty;
             SkippedTexLimit = 0;
-            _failedResults.Clear();
+            _preflightFailures.Clear();
             FailedEntries.Clear();
             HasFailedEntries = false;
             SetStatus("gui.status.exporting", targets.Count);
 
             _exportCancellation = new CancellationTokenSource();
+            var runId = ++_exportRunSequence;
+            _activeProgressRunId = runId;
 
             var options = new ExportOptions
             {
@@ -464,8 +478,18 @@ namespace RePKG.Gui.ViewModels
                 var queue = new ExportQueue(options, NullExportLog.Instance, converter);
                 _queue = queue;
 
-                queue.ProgressChanged += progress => Post(() => ApplyProgress(progress));
-                queue.JobCompleted += result => Post(() => ApplyJobResult(result));
+                // B7：实时回调只负责“进行中”的展示；最终失败明细/进度/文案由 CompleteAsync 后在 UI 线程同步结算。
+                // 每次导出带 runId，结算后清空 _activeProgressRunId，迟到的 Post 回调自动失效，不会覆盖完成态。
+                queue.ProgressChanged += progress => Post(() =>
+                {
+                    if (_activeProgressRunId == runId && IsExporting)
+                        ApplyProgress(progress);
+                });
+                queue.JobCompleted += result => Post(() =>
+                {
+                    if (_activeProgressRunId == runId && IsExporting)
+                        ApplyJobResult(result);
+                });
 
                 ExportCommand.NotifyCanExecuteChanged();
 
@@ -483,7 +507,11 @@ namespace RePKG.Gui.ViewModels
                         StringComparer.Ordinal);
 
                     var preferredName = package.Title ?? package.Name;
-                    var proposedDirectory = Path.Combine(OutputDirectory, preferredName);
+
+                    // B5：标题来自不可信 pkg。冲突判断、弹窗与覆盖赋值统一使用经 SafePath 净化的规划路径，
+                    // 不再直接 Path.Combine(OutputDirectory, preferredName)，否则 ..\..\ 或保留设备名会逃逸/中断。
+                    var resolvedBase = PackageOutputPlanner.ResolvePackageBaseDirectory(
+                        package.Path, OutputDirectory, preferredName);
                     var packageOutput = PackageOutputPlanner.ResolvePackageDirectory(
                         package.Path,
                         OutputDirectory,
@@ -505,18 +533,19 @@ namespace RePKG.Gui.ViewModels
 
                     // 验收矩阵第 6 行要求导出前有预检提示：同名目录已存在且不是同一个包时先问用户。
                     // 但「本次运行刚占下的目录」不算冲突，那是我们自己的占位。
-                    if (!reusedExisting && Directory.Exists(proposedDirectory) && !reserved.Contains(proposedDirectory))
+                    if (!reusedExisting && Directory.Exists(resolvedBase) && !reserved.Contains(resolvedBase))
                     {
-                        var choice = await Dialogs.ResolvePackageConflictAsync(preferredName, proposedDirectory);
+                        var displayName = Path.GetFileName(Path.TrimEndingDirectorySeparator(resolvedBase));
+                        var choice = await Dialogs.ResolvePackageConflictAsync(displayName, resolvedBase);
 
                         if (choice == PackageConflictChoice.Cancel)
                         {
-                            _failedResults.Add(new ExportEntryResult(
+                            _preflightFailures.Add(new ExportEntryResult(
                                 package.Path,
                                 null,
                                 0,
                                 ExportStatus.Skipped,
-                                Localizer.Format("gui.unpack.conflict.title", preferredName)));
+                                Localizer.Format("gui.unpack.conflict.title", displayName)));
 
                             continue;
                         }
@@ -524,14 +553,14 @@ namespace RePKG.Gui.ViewModels
                         if (choice == PackageConflictChoice.Overwrite)
                         {
                             // 覆盖也只能覆盖「本来就在盘上的」目录，不能顶掉同批次另一个包刚占的目录。
-                            packageOutput = reserved.Contains(proposedDirectory)
+                            packageOutput = reserved.Contains(resolvedBase)
                                 ? PackageOutputPlanner.ResolvePackageDirectory(
                                     package.Path,
                                     OutputDirectory,
                                     preferredName,
                                     PackageDirectoryMode.Suffix,
                                     out _)
-                                : proposedDirectory;
+                                : resolvedBase;
                         }
                     }
 
@@ -550,9 +579,10 @@ namespace RePKG.Gui.ViewModels
                         cancellationToken: _exportCancellation.Token));
                 }
 
-                await Task.WhenAll(jobs);
+                var jobResults = await Task.WhenAll(jobs);
 
                 var summary = await queue.CompleteAsync();
+                _activeProgressRunId = 0;
 
                 if (summary.Canceled > 0)
                     SetStatus("gui.status.canceled", summary.Succeeded, summary.Skipped, summary.Failed, summary.Canceled);
@@ -562,7 +592,14 @@ namespace RePKG.Gui.ViewModels
                     SetStatus("gui.status.exportDoneWithFailures", summary.Succeeded, summary.Skipped, summary.Failed, ByteSize.Format(summary.BytesWritten), summary.Duration.TotalSeconds);
 
                 SkippedTexLimit = summary.SkippedTexLimit;
-                ApplyFailedEntries(_failedResults);
+
+                // 直接从每个 job 的最终返回值汇总失败明细（另有预检阶段被用户取消的包），
+                // 不依赖可能尚未入队的 JobCompleted Post 回调；多包并发/取消时明细也完整。
+                var finalFailures = new List<ExportEntryResult>(_preflightFailures);
+                foreach (var jobResult in jobResults)
+                    finalFailures.AddRange(jobResult.FailedEntries);
+
+                ApplyFailedEntries(finalFailures);
 
                 // 有失败条目就统一弹一次错误窗口；状态栏仍保留「查看错误」可重开。
                 if (HasFailedEntries)
@@ -570,6 +607,8 @@ namespace RePKG.Gui.ViewModels
 
                 if (summary.Failed > 0)
                     ProgressText = Localizer.Format("gui.status.exportFailedHint", summary.Failed);
+                else
+                    ProgressText = StatusText;
 
                 ProgressValue = 100;
             }
@@ -591,6 +630,9 @@ namespace RePKG.Gui.ViewModels
             }
             finally
             {
+                if (_activeProgressRunId == runId)
+                    _activeProgressRunId = 0;
+
                 if (_queue != null)
                 {
                     await _queue.DisposeAsync();
@@ -653,8 +695,6 @@ namespace RePKG.Gui.ViewModels
 
         private void ApplyJobResult(ExportJobResult result)
         {
-            _failedResults.AddRange(result.FailedEntries);
-
             var name = Path.GetFileName(result.PackagePath);
 
             ProgressText = Localizer.Format("gui.progress.job", name, result.Succeeded, result.Skipped, result.Failed);

@@ -8,6 +8,7 @@ using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.IO;
 using System.Linq;
+using System.Threading;
 using System.Threading.Tasks;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -26,6 +27,11 @@ namespace RePKG.Gui.ViewModels
         private readonly Action<Action> _post;
         private string _statusKey = "gui.status.ready";
         private object?[] _statusArgs = Array.Empty<object?>();
+        private CancellationTokenSource? _searchDebounceCts;
+        private int _searchDebounceVersion;
+
+        /// <summary>O3：搜索框防抖窗口（毫秒）；连续击键只在停顿后全量过滤一次。</summary>
+        internal const int SearchDebounceMilliseconds = 140;
 
         protected PackageModeViewModel(IDialogService dialogs, ILocalizer localizer, Action<Action> post)
         {
@@ -67,7 +73,47 @@ namespace RePKG.Gui.ViewModels
         [ObservableProperty]
         private string _searchText = string.Empty;
 
-        partial void OnSearchTextChanged(string value) => RefreshVisibleEntries();
+        partial void OnSearchTextChanged(string value) => ScheduleSearchRefresh();
+
+        private void ScheduleSearchRefresh()
+        {
+            var version = Interlocked.Increment(ref _searchDebounceVersion);
+            _searchDebounceCts?.Cancel();
+            _searchDebounceCts?.Dispose();
+
+            var cts = new CancellationTokenSource();
+            _searchDebounceCts = cts;
+            _ = DebounceSearchRefreshAsync(version, cts.Token);
+        }
+
+        private async Task DebounceSearchRefreshAsync(int version, CancellationToken token)
+        {
+            try
+            {
+                await Task.Delay(SearchDebounceMilliseconds, token).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException)
+            {
+                return;
+            }
+
+            _post(() =>
+            {
+                if (token.IsCancellationRequested || version != Volatile.Read(ref _searchDebounceVersion))
+                    return;
+
+                RefreshVisibleEntries();
+            });
+        }
+
+        private void CancelPendingSearchRefresh()
+        {
+            Interlocked.Increment(ref _searchDebounceVersion);
+            var pending = _searchDebounceCts;
+            _searchDebounceCts = null;
+            pending?.Cancel();
+            pending?.Dispose();
+        }
 
         protected IDialogService Dialogs => _dialogs;
 
@@ -90,6 +136,28 @@ namespace RePKG.Gui.ViewModels
         /// <summary>包集合变化后的扩展点（解包模式用它刷新导出按钮可用性）。</summary>
         protected virtual void OnPackagesChanged()
         {
+        }
+
+        /// <summary>B4：某个包内部的选中数变化后的扩展点（解包模式用它刷新摘要与导出按钮）。</summary>
+        protected virtual void OnSelectionChanged(PackageViewModel package)
+        {
+        }
+
+        private void AttachPackage(PackageViewModel package)
+        {
+            package.SelectionChanged += OnContainedPackageSelectionChanged;
+        }
+
+        private void DetachPackage(PackageViewModel package)
+        {
+            package.SelectionChanged -= OnContainedPackageSelectionChanged;
+            package.Detach();
+        }
+
+        private void OnContainedPackageSelectionChanged(object? sender, EventArgs e)
+        {
+            if (sender is PackageViewModel package)
+                OnSelectionChanged(package);
         }
 
         public async Task HandleDroppedAsync(IReadOnlyList<string> paths)
@@ -133,9 +201,17 @@ namespace RePKG.Gui.ViewModels
 
         public static IEnumerable<string> CollectPackages(string directory, bool recursive)
         {
-            var option = recursive ? SearchOption.AllDirectories : SearchOption.TopDirectoryOnly;
+            // B13：单个不可访问子目录不能拖垮整批；跳过重解析点（junction/符号链接）避免成环反复枚举。
+            var options = new EnumerationOptions
+            {
+                RecurseSubdirectories = recursive,
+                IgnoreInaccessible = true,
+                AttributesToSkip = FileAttributes.ReparsePoint,
+                MatchCasing = MatchCasing.CaseInsensitive,
+                ReturnSpecialDirectories = false
+            };
 
-            return Directory.EnumerateFiles(directory, "*.pkg", option)
+            return Directory.EnumerateFiles(directory, "*.pkg", options)
                 .OrderBy(path => path, StringComparer.OrdinalIgnoreCase);
         }
 
@@ -161,21 +237,41 @@ namespace RePKG.Gui.ViewModels
             {
                 var loaded = 0;
                 var failed = 0;
+                SetStatus("gui.status.readingManifests", $"{pending.Count}");
 
-                foreach (var path in pending)
+                // O5：清单/条目表解析是磁盘与 TEX 头探测开销，按输入顺序保存结果槽，后台最多 4 路并行读取。
+                // UI 集合仍只在当前（UI）线程按输入顺序回填，保持列表顺序、SelectedPackage 与失败隔离语义。
+                var results = new PackageViewModel?[pending.Count];
+                var degree = Math.Min(4, Math.Max(1, Environment.ProcessorCount));
+
+                await Parallel.ForEachAsync(
+                    Enumerable.Range(0, pending.Count),
+                    new ParallelOptions { MaxDegreeOfParallelism = degree },
+                    (index, _) =>
+                    {
+                        results[index] = LoadPackage(pending[index]);
+                        return ValueTask.CompletedTask;
+                    }).ConfigureAwait(true);
+
+                foreach (var package in results)
                 {
-                    SetStatus("gui.status.readingManifests", Path.GetFileName(path));
-
-                    var package = await Task.Run(() => LoadPackage(path)).ConfigureAwait(true);
-
                     if (package == null)
                     {
                         failed++;
                         continue;
                     }
 
+                    // 加载期间用户可能已手动加入/移除了同名路径：按绝对路径去重，不覆盖用户操作。
+                    if (Packages.Any(existing => string.Equals(existing.Path, package.Path, StringComparison.OrdinalIgnoreCase)))
+                        continue;
+
+                    AttachPackage(package);
                     Packages.Add(package);
                     loaded++;
+
+                    OnPropertyChanged(nameof(PackageCountText));
+                    OnPropertyChanged(nameof(HasPackages));
+                    SetStatus("gui.status.loadingProgress", loaded, pending.Count);
                 }
 
                 OnPropertyChanged(nameof(PackageCountText));
@@ -304,7 +400,14 @@ namespace RePKG.Gui.ViewModels
             if (folder == null)
                 return;
 
-            await LoadAsync(CollectPackages(folder, Recursive));
+            try
+            {
+                await LoadAsync(CollectPackages(folder, Recursive));
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException)
+            {
+                ReportReadFailure($"{Path.GetFileName(folder)} — {ex.Message}");
+            }
         }
 
         [RelayCommand]
@@ -317,7 +420,7 @@ namespace RePKG.Gui.ViewModels
             var index = Packages.IndexOf(removed);
 
             Packages.Remove(removed);
-            removed.Detach();
+            DetachPackage(removed);
 
             SelectedPackage = Packages.Count == 0
                 ? null
@@ -331,6 +434,9 @@ namespace RePKG.Gui.ViewModels
         [RelayCommand]
         private void ClearPackages()
         {
+            foreach (var package in Packages)
+                DetachPackage(package);
+
             Packages.Clear();
             VisibleEntries.Clear();
             SelectedPackage = null;
@@ -418,6 +524,9 @@ namespace RePKG.Gui.ViewModels
             RenderStatus();
         }
 
+        /// <summary>把拖放/目录枚举等命令边界的失败显示到当前页状态栏（可随语言刷新）。</summary>
+        public void ReportReadFailure(string detail) => SetStatus("gui.status.readFailed", detail);
+
         protected void RenderStatus() => StatusText = Localizer.Format(_statusKey, _statusArgs);
 
         /// <summary>换语言后刷新筛选档、包与状态文案；扩展文案由派生类补充。</summary>
@@ -451,6 +560,11 @@ namespace RePKG.Gui.ViewModels
 
         public virtual void Dispose()
         {
+            CancelPendingSearchRefresh();
+
+            foreach (var package in Packages)
+                DetachPackage(package);
+
             Packages.Clear();
             VisibleEntries.Clear();
         }

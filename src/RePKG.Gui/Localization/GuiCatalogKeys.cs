@@ -431,7 +431,35 @@ namespace RePKG.Gui.Localization
             ("gui.convert.fit.short.pad", "补边", "Pad"),
             ("gui.convert.fit.short.crop", "裁剪", "Crop"),
             ("gui.convert.fit.short.reject", "报错", "Error"),
-            ("settings.theme.hint", "选择后立即生效并写入本地配置", "Applies immediately and is saved locally")
+            ("settings.theme.hint", "选择后立即生效并写入本地配置", "Applies immediately and is saved locally"),
+
+            // v5.0.0 审查修复：B8 英文界面裸露的页副标/列头/分组名全部回收，以及状态栏摘要与兼容模式失败提示。
+            ("gui.shell.summary", "{0} 个包 · {1} 项 · {2} · {3}", "{0} package(s) · {1} item(s) · {2} · {3}"),
+            ("gui.status.loadingProgress", "已加载 {0}/{1} 个包…", "Loaded {0}/{1} packages…"),
+            ("about.subtitle", "产品信息、第三方组件与环境检测", "Product information, third-party components and environment check"),
+            ("gui.convert.subtitle", "把一组帧图转换成 JPG、GIF 或 MP4，帧顺序就是输出顺序", "Convert an ordered frame set to JPG, GIF or MP4; frame order is output order"),
+            ("gui.convert.frameQueue", "帧队列", "Frame queue"),
+            ("gui.convert.dragToReorder", "拖动排序", "Drag to reorder"),
+            ("gui.preview.subtitle", "在左侧选择条目，这里实时查看图片、视频与文本", "Select an item on the left to preview images, video and text here"),
+            ("settings.subtitle", "外观、便携配置与更新：改动即时生效并写入本地设置", "Appearance, portable settings and updates: changes apply immediately and are saved locally"),
+            ("settings.appearance", "外观", "Appearance"),
+            ("settings.languageHint", "界面文案与控件语言，立即切换", "Interface and control language; switches immediately"),
+            ("settings.errorReports", "错误报告", "Error reports"),
+            ("gui.unpack.subtitle", "从 .pkg 中勾选需要的条目并导出到本地", "Pick the entries you need from a .pkg and export them locally"),
+            ("gui.unpack.searchPlaceholder", "搜索条目…", "Search items…"),
+            ("gui.unpack.col.entry", "条目", "Item"),
+            ("gui.unpack.col.type", "类型", "Type"),
+            ("gui.unpack.col.size", "大小", "Size"),
+            ("gui.unpack.exportSettings", "导出设置", "Export settings"),
+            ("gui.unpack.content", "内容", "Content"),
+            ("gui.unpack.selectedSummary", "已选 {0} / {1} 项", "{0} / {1} selected"),
+            ("gui.unpack.optionsSummary", "PNG {0} · 并发 {1} · 条目 {2}", "PNG {0} · concurrency {1} · entries {2}"),
+            ("gui.convert.compatConfirmFailed", "无法确认兼容模式：{0}", "Could not confirm compatibility mode: {0}"),
+            ("env.component.ffmpegNative", "FFmpeg 共享库（av*.dll）", "FFmpeg shared libraries (av*.dll)"),
+            ("env.detail.skiaMissing", "缺少 libSkiaSharp", "libSkiaSharp is missing"),
+            ("env.detail.fontRegistered", "字体已注册", "Font registered"),
+            ("env.detail.fontNotRegistered", "未注册", "Not registered"),
+            ("env.detail.ffmpegNotFound", "未找到 av*.dll", "av*.dll not found")
         };
 
         /// <summary>把缺失的 GUI 键补进文案表（幂等；已存在的不覆盖，所以重复 Apply 安全）。</summary>

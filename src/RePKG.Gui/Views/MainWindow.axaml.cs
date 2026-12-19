@@ -162,9 +162,10 @@ namespace RePKG.Gui.Views
             {
                 await viewModel.HandleDroppedAsync(paths);
             }
-            catch (Exception)
+            catch (Exception ex)
             {
-                // 拖放是命令边界；各模式的 LoadAsync 已把可读错误写进状态栏。
+                // B13：拖放是命令边界，路径枚举/权限等异常必须给用户可见反馈，不能静默吞掉。
+                viewModel.ReportDropFailure(ex);
             }
         }
     }

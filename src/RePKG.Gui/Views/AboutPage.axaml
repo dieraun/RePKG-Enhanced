@@ -2,7 +2,7 @@
              x:Class="RePKG.Gui.Views.AboutPage" x:DataType="vm:AboutPageViewModel" x:CompileBindings="True">
   <Grid RowDefinitions="Auto,*">
     <Border BorderBrush="{DynamicResource GgBorderSubtleBrush}" BorderThickness="0,0,0,1" Padding="20,15,20,13">
-      <StackPanel Spacing="3"><TextBlock Text="{DynamicResource gui.tab.about}" Classes="pageTitle" /><TextBlock Text="产品信息、第三方组件与环境检测" Classes="pageSub" /></StackPanel>
+      <StackPanel Spacing="3"><TextBlock Text="{DynamicResource gui.tab.about}" Classes="pageTitle" /><TextBlock Text="{DynamicResource about.subtitle}" Classes="pageSub" /></StackPanel>
     </Border>
     <ScrollViewer Grid.Row="1" HorizontalScrollBarVisibility="Disabled">
       <StackPanel Margin="20,16,20,24" Spacing="18" MaxWidth="980" HorizontalAlignment="Stretch">

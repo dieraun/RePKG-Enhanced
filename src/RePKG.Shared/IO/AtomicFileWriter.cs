@@ -16,6 +16,15 @@ namespace RePKG.Shared.IO
     /// </summary>
     public sealed class AtomicFileWriter : IDisposable
     {
+        /// <summary>新建或已知小于 256 KiB 的目标默认使用的小缓冲（64 KiB）：批量小文件不再每次分配 1 MiB。</summary>
+        public const int SmallBufferSize = 64 * 1024;
+
+        /// <summary>已知较大的目标或流式大文件显式使用的缓冲（1 MiB）。</summary>
+        public const int LargeBufferSize = 1 << 20;
+
+        /// <summary>目标已有内容达到此大小时按大文件选 1 MiB 缓冲；新文件与更小的文件用 64 KiB。</summary>
+        public const long SmallFileThresholdBytes = 256 * 1024;
+
         private readonly string _targetPath;
         private readonly string _tempPath;
         private readonly bool _flushToDisk;
@@ -24,13 +33,32 @@ namespace RePKG.Shared.IO
         private bool _committed;
         private bool _disposed;
 
-        private AtomicFileWriter(string targetPath, string tempPath, FileStream stream, bool flushToDisk)
+        private AtomicFileWriter(string targetPath, string tempPath, FileStream stream, bool flushToDisk, int bufferSize)
         {
             _targetPath = targetPath;
             _tempPath = tempPath;
             _stream = stream;
             _flushToDisk = flushToDisk;
+            BufferSize = bufferSize;
         }
+
+        /// <summary>
+        /// 按目标已知大小挑缓冲：已存在且 ≥ 256 KiB 用 1 MiB；新建目标或更小的目标用 64 KiB。
+        /// 对即将覆盖的大文件保留大缓冲；小文件/逐帧输出显著降低 LOH/GC 压力。
+        /// </summary>
+        public static int SelectBufferSize(string targetPath)
+        {
+            try
+            {
+                var info = new FileInfo(Path.GetFullPath(targetPath));
+                return info.Exists && info.Length >= SmallFileThresholdBytes ? LargeBufferSize : SmallBufferSize;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+            {
+                return SmallBufferSize;
+            }
+        }
+
 
         /// <summary>写入目标数据的流。只写不读，顺序写。</summary>
         public Stream Stream => _stream ?? throw new ObjectDisposedException(nameof(AtomicFileWriter));
@@ -44,14 +72,18 @@ namespace RePKG.Shared.IO
         /// <summary>目标文件绝对路径。</summary>
         public string TargetPath => _targetPath;
 
+        /// <summary>本次实际使用的 FileStream 缓冲字节数（诊断/测试用）。</summary>
+        public int BufferSize { get; }
+
         /// <summary>
         /// 在 <paramref name="targetPath"/> 旁创建临时文件并返回写入器。
         /// 目标目录不存在时会创建。
-        /// bufferSize 默认 1 MiB，与大块复制缓冲对齐，减少系统调用次数。
-        /// flushToDisk 默认 true，保持设置/单文件等路径的强耐久保证；批量导出可显式传 false，
+        /// bufferSize 传 0（默认）时自动选择：已存在的大文件 1 MiB，新文件/小文件 64 KiB；
+        /// 调用方也可显式传 <see cref="LargeBufferSize"/> 或 <see cref="SmallBufferSize"/>。
+        /// flushToDisk 默认 true，保持设置/单文件等路径的强耐久保证；批量导出/逐帧输出可显式传 false，
         /// 只做 Flush 到操作系统缓存（原子写入仍然成立），由调用方按场景权衡掉电耐久。
         /// </summary>
-        public static AtomicFileWriter Create(string targetPath, int bufferSize = 1 << 20, bool flushToDisk = true)
+        public static AtomicFileWriter Create(string targetPath, int bufferSize = 0, bool flushToDisk = true)
         {
             if (string.IsNullOrWhiteSpace(targetPath))
                 throw new ArgumentException("目标路径为空", nameof(targetPath));
@@ -61,6 +93,11 @@ namespace RePKG.Shared.IO
 
             if (string.IsNullOrEmpty(directory))
                 throw new ArgumentException($"目标路径没有父目录：'{targetPath}'", nameof(targetPath));
+
+            if (bufferSize < 0)
+                throw new ArgumentOutOfRangeException(nameof(bufferSize), bufferSize, "缓冲区不能为负");
+            if (bufferSize == 0)
+                bufferSize = SelectBufferSize(target);
 
             Directory.CreateDirectory(directory);
 
@@ -77,7 +114,7 @@ namespace RePKG.Shared.IO
                 bufferSize,
                 FileOptions.SequentialScan);
 
-            return new AtomicFileWriter(target, temp, stream, flushToDisk);
+            return new AtomicFileWriter(target, temp, stream, flushToDisk, bufferSize);
         }
 
         /// <summary>

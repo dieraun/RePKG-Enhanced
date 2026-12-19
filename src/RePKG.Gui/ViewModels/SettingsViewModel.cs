@@ -411,6 +411,13 @@ namespace RePKG.Gui.ViewModels
             OnPropertyChanged(nameof(OpenErrorsText));
         }
 
-        public void Dispose() => _localizer.LanguageChanged -= OnLanguageChanged;
+        public void Dispose()
+        {
+            _localizer.LanguageChanged -= OnLanguageChanged;
+
+            // B14：UpdateChecker 持有 HttpClient（以及可选的 handler）；设置页销毁时一并释放，不能泄漏到进程结束。
+            _checker?.Dispose();
+            _checker = null;
+        }
     }
 }
