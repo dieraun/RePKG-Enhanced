@@ -1,94 +1,75 @@
-<UserControl xmlns="https://github.com/avaloniaui"
-             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-             xmlns:vm="using:RePKG.Gui.ViewModels"
-             xmlns:views="using:RePKG.Gui.Views"
-             x:Class="RePKG.Gui.Views.AboutPage"
-             x:DataType="vm:AboutPageViewModel"
-             x:CompileBindings="True">
-  <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-    <StackPanel Margin="0,6,0,0" Spacing="14">
-
-      <!-- 品牌头图：沿用启动封面的 Rider 蓝红网格，只做静态压暗与文字精排；深浅主题都保留这张深色“暗房底片”。 -->
-      <Border CornerRadius="12" ClipToBounds="True" Background="{DynamicResource WbBrandInkBrush}" BorderBrush="{DynamicResource WbCanvasBorderBrush}" BorderThickness="1" MinHeight="176">
-        <Grid>
-          <Image Source="avares://RePKG-Enhanced/Assets/Images/splash-rider.jpg" Stretch="UniformToFill" HorizontalAlignment="Right" Width="560" Opacity="0.9" />
-          <Border Background="{DynamicResource WbHeroShadeBrush}" />
-          <Grid ColumnDefinitions="*,Auto" Margin="26,22,26,22">
-            <StackPanel Grid.Column="0" VerticalAlignment="Center" Spacing="5" MaxWidth="590" HorizontalAlignment="Left">
-              <TextBlock Classes="eyebrow" Text="REPKG-ENHANCED  /  ATELIER NOTES" Foreground="{DynamicResource WbBrandEmberBrush}" />
-              <TextBlock Text="{CompiledBinding ProductName}" FontSize="28" FontWeight="SemiBold" LetterSpacing="-0.2" Foreground="{DynamicResource WbHeroInkBrush}" />
-              <TextBlock Text="{CompiledBinding Tagline}" Opacity="0.94" Foreground="{DynamicResource WbHeroInkBrush}" />
-              <TextBlock Text="{CompiledBinding Description}" TextWrapping="Wrap" Opacity="0.82" Foreground="{DynamicResource WbHeroMutedBrush}" Margin="0,3,0,0" />
-            </StackPanel>
-            <Border Grid.Column="1" VerticalAlignment="Top" Background="{DynamicResource WbHeroGlassBrush}" BorderBrush="{DynamicResource WbHeroGlassBorderBrush}" BorderThickness="1" CornerRadius="999" Padding="10,5">
-              <StackPanel Orientation="Horizontal" Spacing="6">
-                <Border Width="6" Height="6" CornerRadius="3" Background="{DynamicResource WbBrandEmberBrush}" VerticalAlignment="Center" />
-                <TextBlock Classes="eyebrow" Text="LOCAL · PRIVATE" Foreground="{DynamicResource WbHeroInkBrush}" />
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:vm="using:RePKG.Gui.ViewModels" xmlns:views="using:RePKG.Gui.Views"
+             x:Class="RePKG.Gui.Views.AboutPage" x:DataType="vm:AboutPageViewModel" x:CompileBindings="True">
+  <Grid RowDefinitions="Auto,*">
+    <Border BorderBrush="{DynamicResource GgBorderSubtleBrush}" BorderThickness="0,0,0,1" Padding="20,15,20,13">
+      <StackPanel Spacing="3"><TextBlock Text="{DynamicResource gui.tab.about}" Classes="pageTitle" /><TextBlock Text="产品信息、第三方组件与环境检测" Classes="pageSub" /></StackPanel>
+    </Border>
+    <ScrollViewer Grid.Row="1" HorizontalScrollBarVisibility="Disabled">
+      <StackPanel Margin="20,16,20,24" Spacing="18" MaxWidth="980" HorizontalAlignment="Stretch">
+        <!-- 灯箱式品牌头：深色底在深浅主题中均保持为暗房展台 -->
+        <Border CornerRadius="12" ClipToBounds="True" Background="{DynamicResource GgCanvasBrush}" BorderBrush="{DynamicResource GgCanvasBorderBrush}" BorderThickness="1" MinHeight="172">
+          <Grid>
+            <Image Source="avares://RePKG-Enhanced/Assets/Images/splash-rider.jpg" Stretch="UniformToFill" HorizontalAlignment="Right" Width="560" Opacity="0.78" />
+            <Border Background="{DynamicResource GgCanvasBrush}" Opacity="0.42" />
+            <Grid ColumnDefinitions="*,Auto" Margin="28,24">
+              <StackPanel VerticalAlignment="Center" Spacing="5" MaxWidth="580" HorizontalAlignment="Left">
+                <TextBlock Text="GRAPHITE GALLERY  /  ABOUT" Classes="eyebrow" Foreground="{DynamicResource GgAccentBrush}" />
+                <TextBlock Text="{CompiledBinding ProductName}" Classes="display" Foreground="{DynamicResource GgOnCanvasBrush}" />
+                <TextBlock Text="{CompiledBinding Tagline}" Foreground="{DynamicResource GgOnCanvasBrush}" Opacity="0.94" />
+                <TextBlock Text="{CompiledBinding Description}" TextWrapping="Wrap" Foreground="{DynamicResource GgOnCanvasBrush}" Opacity="0.76" Margin="0,3,0,0" />
               </StackPanel>
-            </Border>
+              <Border Grid.Column="1" VerticalAlignment="Top" Background="{DynamicResource GgCanvasBorderBrush}" BorderBrush="{DynamicResource GgBorderStrongBrush}" BorderThickness="1" CornerRadius="999" Padding="11,5">
+                <TextBlock Text="LOCAL · PRIVATE" Classes="eyebrow" Foreground="{DynamicResource GgOnCanvasBrush}" />
+              </Border>
+            </Grid>
           </Grid>
-        </Grid>
-      </Border>
+        </Border>
 
-      <Border Classes="card">
-        <Grid ColumnDefinitions="150,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto">
-          <TextBlock Grid.Row="0" Grid.Column="0" Text="{CompiledBinding VersionLabel}" Opacity="0.7" Margin="0,3" />
-          <SelectableTextBlock Grid.Row="0" Grid.Column="1" Text="{CompiledBinding VersionValue}" Margin="0,3" />
+        <Border Background="{DynamicResource GgBgSurfaceBrush}" BorderBrush="{DynamicResource GgBorderSubtleBrush}" BorderThickness="1" CornerRadius="10" Padding="18,6">
+          <StackPanel>
+            
+            <Grid ColumnDefinitions="190,*" Margin="0,9"><TextBlock Text="{CompiledBinding VersionLabel}" Classes="muted" VerticalAlignment="Center" /><SelectableTextBlock Grid.Column="1" Text="{CompiledBinding VersionValue}" FontSize="13" Foreground="{DynamicResource GgTextPrimaryBrush}" TextWrapping="Wrap" VerticalAlignment="Center" /></Grid>
+            <Border Classes="hairline" />
+            <Grid ColumnDefinitions="190,*" Margin="0,9"><TextBlock Text="{CompiledBinding InformationalLabel}" Classes="muted" VerticalAlignment="Center" /><SelectableTextBlock Grid.Column="1" Text="{CompiledBinding InformationalValue}" FontSize="13" Foreground="{DynamicResource GgTextPrimaryBrush}" TextWrapping="Wrap" VerticalAlignment="Center" /></Grid>
+            <Border Classes="hairline" />
+            <Grid ColumnDefinitions="190,*" Margin="0,9"><TextBlock Text="{CompiledBinding AuthorLabel}" Classes="muted" VerticalAlignment="Center" /><SelectableTextBlock Grid.Column="1" Text="{CompiledBinding AuthorValue}" FontSize="13" Foreground="{DynamicResource GgTextPrimaryBrush}" TextWrapping="Wrap" VerticalAlignment="Center" /></Grid>
+            <Border Classes="hairline" />
+            <Grid ColumnDefinitions="190,*" Margin="0,9"><TextBlock Text="{CompiledBinding RepositoryLabel}" Classes="muted" VerticalAlignment="Center" /><SelectableTextBlock Grid.Column="1" Text="{CompiledBinding RepositoryValue}" FontSize="13" Foreground="{DynamicResource GgTextPrimaryBrush}" TextWrapping="Wrap" VerticalAlignment="Center" /></Grid>
+            <Border Classes="hairline" />
+            <Grid ColumnDefinitions="190,*" Margin="0,9"><TextBlock Text="{CompiledBinding LicenseLabel}" Classes="muted" VerticalAlignment="Center" /><SelectableTextBlock Grid.Column="1" Text="{CompiledBinding LicenseValue}" FontSize="13" Foreground="{DynamicResource GgTextPrimaryBrush}" TextWrapping="Wrap" VerticalAlignment="Center" /></Grid>
+            <Border Classes="hairline" />
+            <Grid ColumnDefinitions="190,*" Margin="0,9"><TextBlock Text="{CompiledBinding BuildLabel}" Classes="muted" VerticalAlignment="Center" /><SelectableTextBlock Grid.Column="1" Text="{CompiledBinding BuildValue}" FontSize="13" Foreground="{DynamicResource GgTextPrimaryBrush}" TextWrapping="Wrap" VerticalAlignment="Center" /></Grid>
+            <Border Classes="hairline" />
+            <Grid ColumnDefinitions="190,*" Margin="0,9"><TextBlock Text="{CompiledBinding RuntimeLabel}" Classes="muted" VerticalAlignment="Center" /><SelectableTextBlock Grid.Column="1" Text="{CompiledBinding RuntimeValue}" FontSize="13" Foreground="{DynamicResource GgTextPrimaryBrush}" TextWrapping="Wrap" VerticalAlignment="Center" /></Grid>
+            <Border Classes="hairline" />
+            <Grid ColumnDefinitions="190,*" Margin="0,9"><TextBlock Text="{CompiledBinding NetworkLabel}" Classes="muted" VerticalAlignment="Center" /><SelectableTextBlock Grid.Column="1" Text="{CompiledBinding NetworkValue}" FontSize="13" Foreground="{DynamicResource GgTextPrimaryBrush}" TextWrapping="Wrap" VerticalAlignment="Center" /></Grid>
+          </StackPanel>
+        </Border>
 
-          <TextBlock Grid.Row="1" Grid.Column="0" Text="{CompiledBinding InformationalLabel}" Opacity="0.7" Margin="0,3" />
-          <SelectableTextBlock Grid.Row="1" Grid.Column="1" Text="{CompiledBinding InformationalValue}" Margin="0,3" TextWrapping="Wrap" />
-
-          <TextBlock Grid.Row="2" Grid.Column="0" Text="{CompiledBinding AuthorLabel}" Opacity="0.7" Margin="0,3" />
-          <SelectableTextBlock Grid.Row="2" Grid.Column="1" Text="{CompiledBinding AuthorValue}" Margin="0,3" />
-
-          <TextBlock Grid.Row="3" Grid.Column="0" Text="{CompiledBinding RepositoryLabel}" Opacity="0.7" Margin="0,3" />
-          <SelectableTextBlock Grid.Row="3" Grid.Column="1" Text="{CompiledBinding RepositoryValue}" Margin="0,3" TextWrapping="Wrap" />
-
-          <TextBlock Grid.Row="4" Grid.Column="0" Text="{CompiledBinding LicenseLabel}" Opacity="0.7" Margin="0,3" />
-          <SelectableTextBlock Grid.Row="4" Grid.Column="1" Text="{CompiledBinding LicenseValue}" Margin="0,3" TextWrapping="Wrap" />
-
-          <TextBlock Grid.Row="5" Grid.Column="0" Text="{CompiledBinding BuildLabel}" Opacity="0.7" Margin="0,3" />
-          <SelectableTextBlock Grid.Row="5" Grid.Column="1" Text="{CompiledBinding BuildValue}" Margin="0,3" TextWrapping="Wrap" />
-
-          <TextBlock Grid.Row="6" Grid.Column="0" Text="{CompiledBinding RuntimeLabel}" Opacity="0.7" Margin="0,3" />
-          <SelectableTextBlock Grid.Row="6" Grid.Column="1" Text="{CompiledBinding RuntimeValue}" Margin="0,3" TextWrapping="Wrap" />
-
-          <TextBlock Grid.Row="7" Grid.Column="0" Text="{CompiledBinding NetworkLabel}" Opacity="0.7" Margin="0,3" />
-          <SelectableTextBlock Grid.Row="7" Grid.Column="1" Text="{CompiledBinding NetworkValue}" Margin="0,3" TextWrapping="Wrap" />
-        </Grid>
-      </Border>
-
-      <Border Classes="card">
         <StackPanel Spacing="8">
-          <TextBlock Classes="sectionTitle" Text="{CompiledBinding ThirdPartyLabel}" />
-          <TextBlock Text="{CompiledBinding ThirdPartyNote}" TextWrapping="Wrap" Opacity="0.75" />
-
-          <ItemsControl ItemsSource="{CompiledBinding ThirdPartyComponents}">
-            <ItemsControl.ItemTemplate>
-              <DataTemplate x:DataType="vm:ThirdPartyComponentViewModel">
-                <Grid ColumnDefinitions="175,125,*" ColumnSpacing="10" Margin="0,3">
-                  <TextBlock Text="{CompiledBinding Name}" FontWeight="SemiBold" />
-                  <TextBlock Grid.Column="1" Text="{CompiledBinding License}" Opacity="0.8" />
-                  <SelectableTextBlock Grid.Column="2"
-                                       Text="{CompiledBinding Url}"
-                                       FontSize="12"
-                                       Foreground="{DynamicResource WbLinkBrush}"
-                                       Opacity="0.9"
-                                       TextWrapping="Wrap" />
-                </Grid>
-              </DataTemplate>
-            </ItemsControl.ItemTemplate>
-          </ItemsControl>
-
+          <TextBlock Text="{CompiledBinding ThirdPartyLabel}" Classes="sectionTitle" />
+          <TextBlock Text="{CompiledBinding ThirdPartyNote}" Classes="muted" TextWrapping="Wrap" />
+          <Border Background="{DynamicResource GgBgSurfaceBrush}" BorderBrush="{DynamicResource GgBorderSubtleBrush}" BorderThickness="1" CornerRadius="10" Padding="18,8">
+            <ItemsControl ItemsSource="{CompiledBinding ThirdPartyComponents}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:ThirdPartyComponentViewModel">
+                  <Grid ColumnDefinitions="180,130,*" ColumnSpacing="12" Margin="0,6">
+                    <TextBlock Text="{CompiledBinding Name}" FontWeight="Medium" />
+                    <TextBlock Grid.Column="1" Text="{CompiledBinding License}" Classes="mono" FontSize="11.5" Foreground="{DynamicResource GgTextMutedBrush}" />
+                    <SelectableTextBlock Grid.Column="2" Text="{CompiledBinding Url}" Classes="mono" FontSize="11.5" Foreground="{DynamicResource GgAccentBrush}" TextWrapping="Wrap" />
+                  </Grid>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </Border>
           <StackPanel Orientation="Horizontal" Spacing="8">
             <Button Content="{CompiledBinding FfmpegSourceText}" Command="{CompiledBinding OpenFfmpegSourceCommand}" />
             <Button Classes="primary" Content="{CompiledBinding OpenRepositoryText}" Command="{CompiledBinding OpenRepositoryCommand}" />
           </StackPanel>
         </StackPanel>
-      </Border>
 
-      <!-- 原来独立标签页的「环境检测」：组件是否就绪 + 官方仓库链接 -->
-      <views:EnvironmentCheckView DataContext="{CompiledBinding Environment}" />
-    </StackPanel>
-  </ScrollViewer>
+        <views:EnvironmentCheckView DataContext="{CompiledBinding Environment}" />
+      </StackPanel>
+    </ScrollViewer>
+  </Grid>
 </UserControl>

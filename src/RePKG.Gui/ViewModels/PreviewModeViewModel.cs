@@ -173,6 +173,33 @@ namespace RePKG.Gui.ViewModels
         [ObservableProperty]
         private PreviewTreeNode? _selectedNode;
 
+        // —— 石墨画廊画布壳属性（只读展示，不改预览解码逻辑） ——
+        public bool HasSelectedEntry => SelectedEntry != null;
+
+        public string CanvasTitle => SelectedEntry != null
+            ? (SelectedPackage?.DisplayName ?? string.Empty) + "  ›  " + SelectedEntry.FullPath
+            : Localizer.IsChinese ? "预览 · 尚未选择条目" : "Preview · No item selected";
+
+        public string CanvasBadge
+        {
+            get
+            {
+                if (SelectedEntry == null) return string.Empty;
+                var ext = Path.GetExtension(SelectedEntry.FullPath).TrimStart('.').ToUpperInvariant();
+                return string.IsNullOrEmpty(ext) ? "FILE" : ext;
+            }
+        }
+
+        public string CanvasMetaText => SelectedEntry == null ? string.Empty : SelectedEntry.LengthText + " · " + SelectedEntry.KindText;
+
+        public string CanvasPathText => SelectedEntry?.FullPath ?? string.Empty;
+
+        public string CanvasEmptyHint => Localizer.IsChinese
+            ? "将 .pkg 拖到这里，或在左侧添加并选择条目"
+            : "Drop a .pkg here, or add one and choose an item on the left";
+
+        public string PreviewOptionsText => Localizer.IsChinese ? "预览选项" : "Preview options";
+
         public Bitmap? PreviewImage
         {
             get => _previewImage;
@@ -222,10 +249,26 @@ namespace RePKG.Gui.ViewModels
             return true;
         }
 
-        protected override void OnPackageSelectionChanged(PackageViewModel? package) => BuildTree();
+        protected override void OnPackageSelectionChanged(PackageViewModel? package)
+        {
+            BuildTree();
+            NotifyCanvasShell();
+        }
+
+        private void NotifyCanvasShell()
+        {
+            OnPropertyChanged(nameof(HasSelectedEntry));
+            OnPropertyChanged(nameof(CanvasTitle));
+            OnPropertyChanged(nameof(CanvasBadge));
+            OnPropertyChanged(nameof(CanvasMetaText));
+            OnPropertyChanged(nameof(CanvasPathText));
+        }
 
         protected override bool IsEntryVisible(EntryViewModel entry)
         {
+            if (!base.IsEntryVisible(entry))
+                return false;
+
             if (SelectedNode == null || string.IsNullOrEmpty(SelectedNode.FullPath))
                 return true;
 
@@ -246,6 +289,7 @@ namespace RePKG.Gui.ViewModels
         protected override void OnEntrySelected(EntryViewModel? entry)
         {
             UpdateInfo();
+            NotifyCanvasShell();
             _ = LoadPreviewAsync(entry);
         }
 
@@ -644,6 +688,10 @@ namespace RePKG.Gui.ViewModels
         public override void RefreshLanguage()
         {
             _previewCache.Clear();
+            OnPropertyChanged(nameof(CanvasTitle));
+            OnPropertyChanged(nameof(CanvasMetaText));
+            OnPropertyChanged(nameof(CanvasEmptyHint));
+            OnPropertyChanged(nameof(PreviewOptionsText));
             var selectedPath = SelectedNode?.FullPath;
 
             base.RefreshLanguage();

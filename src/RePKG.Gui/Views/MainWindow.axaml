@@ -6,47 +6,101 @@
         x:DataType="vm:MainWindowViewModel"
         x:CompileBindings="True"
         Title="{DynamicResource app.window.title}"
-        Width="1200" Height="800"
-        MinWidth="900" MinHeight="600"
+        Width="1200" Height="800" MinWidth="960" MinHeight="640"
+        Background="{DynamicResource GgBgAppBrush}"
         DragDrop.AllowDrop="True">
+  <Grid ColumnDefinitions="68,*" RowDefinitions="*,26">
+    <!-- 左侧指挥栏：只保留 28px // 印记，让内容成为主角 -->
+    <Border Grid.Column="0" Grid.Row="0" Background="{DynamicResource GgBgSurfaceBrush}" BorderBrush="{DynamicResource GgBorderSubtleBrush}" BorderThickness="0,0,1,0">
+      <Grid RowDefinitions="Auto,*,Auto" Margin="6,14,6,10">
+        <Border Width="28" Height="28" CornerRadius="8" Background="{DynamicResource GgCanvasBrush}" BorderBrush="{DynamicResource GgCanvasBorderBrush}" BorderThickness="1" HorizontalAlignment="Center">
+          <Canvas Width="18" Height="18" HorizontalAlignment="Center" VerticalAlignment="Center">
+            <Path Data="M 2.5,14.5 L 7.5,3.5" Stroke="{DynamicResource GgAccentBrush}" StrokeThickness="2.6" StrokeLineCap="Round" />
+            <Path Data="M 10,14.5 L 15,3.5" Stroke="{DynamicResource GgOnCanvasBrush}" StrokeThickness="2.6" StrokeLineCap="Round" />
+          </Canvas>
+        </Border>
 
-  <!-- TIDAL ATELIER · 冷潮工作台：// 双斜线品牌印记 + 编辑式报头 + 连接式标签。保留五个顶部标签，不改导航业务。 -->
-  <Grid RowDefinitions="Auto,*" Margin="22,14,22,18">
-    <Grid Grid.Row="0" ColumnDefinitions="Auto,*,Auto" Margin="2,0,2,10">
-      <Border Grid.Column="0" Width="34" Height="34" CornerRadius="9"
-              Background="{DynamicResource WbBrandInkBrush}"
-              BorderBrush="{DynamicResource WbCanvasBorderBrush}" BorderThickness="1">
-        <Canvas Width="20" Height="20" HorizontalAlignment="Center" VerticalAlignment="Center">
-          <Path Data="M 3,16 L 9,4" Stroke="{DynamicResource WbBrandEmberBrush}" StrokeThickness="2.6" StrokeLineCap="Round" />
-          <Path Data="M 11,16 L 17,4" Stroke="{DynamicResource WbBrandTideBrush}" StrokeThickness="2.6" StrokeLineCap="Round" />
-        </Canvas>
-      </Border>
-      <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Margin="12,0,0,0">
-        <TextBlock Text="RePKG-Enhanced" FontSize="17" FontWeight="SemiBold" LetterSpacing="0.2" VerticalAlignment="Center" />
-        <Border Width="1" Height="14" Background="{DynamicResource WbBorderStrongBrush}" Margin="14,0" VerticalAlignment="Center" />
-        <TextBlock Classes="eyebrow" Text="WALLPAPER WORKBENCH" VerticalAlignment="Center" />
-      </StackPanel>
-      <Border Grid.Column="2" Classes="wb-chip" VerticalAlignment="Center">
-        <TextBlock Text="v4.1.1" Classes="data" Foreground="{DynamicResource WbAccentBrush}" FontWeight="SemiBold" />
-      </Border>
+        <StackPanel Grid.Row="1" Spacing="6" Margin="0,24,0,0">
+          <Button Classes="rail" Classes.active="{CompiledBinding IsPreviewActive}" Command="{CompiledBinding SelectPreviewCommand}" ToolTip.Tip="{DynamicResource gui.tab.preview}">
+            <Grid>
+              <Border Width="2" Height="26" CornerRadius="1" HorizontalAlignment="Left" Background="{DynamicResource GgAccentBrush}" IsVisible="{ReflectionBinding $parent[Window].DataContext.IsPreviewActive}" />
+              <StackPanel HorizontalAlignment="Center" Spacing="4">
+                <Path Data="M2,10 C5,4.5 8,3 10,3 C12,3 15,4.5 18,10 C15,15.5 12,17 10,17 C8,17 5,15.5 2,10 Z M12.5,10 A2.5,2.5 0 1 1 7.5,10 A2.5,2.5 0 1 1 12.5,10 Z" Width="20" Height="20" Stretch="Uniform" Stroke="{DynamicResource GgAccentBrush}" StrokeThickness="1.65" StrokeLineCap="Round" StrokeJoin="Round" IsVisible="{Binding $parent[Window].DataContext.IsPreviewActive}" />
+                <Path Data="M2,10 C5,4.5 8,3 10,3 C12,3 15,4.5 18,10 C15,15.5 12,17 10,17 C8,17 5,15.5 2,10 Z M12.5,10 A2.5,2.5 0 1 1 7.5,10 A2.5,2.5 0 1 1 12.5,10 Z" Width="20" Height="20" Stretch="Uniform" Stroke="{DynamicResource GgTextMutedBrush}" StrokeThickness="1.65" StrokeLineCap="Round" StrokeJoin="Round" IsVisible="{CompiledBinding !IsPreviewActive}" />
+                <TextBlock Text="{DynamicResource gui.tab.preview}" FontSize="10.5" HorizontalAlignment="Center" Foreground="{DynamicResource GgTextMutedBrush}" IsVisible="{CompiledBinding !IsPreviewActive}" />
+                <TextBlock Text="{DynamicResource gui.tab.preview}" FontSize="10.5" HorizontalAlignment="Center" Foreground="{DynamicResource GgAccentBrush}" IsVisible="{Binding $parent[Window].DataContext.IsPreviewActive}" />
+              </StackPanel>
+            </Grid>
+          </Button>
+          <Button Classes="rail" Classes.active="{CompiledBinding IsUnpackActive}" Command="{CompiledBinding SelectUnpackCommand}" ToolTip.Tip="{DynamicResource gui.tab.unpack}">
+            <Grid>
+              <Border Width="2" Height="26" CornerRadius="1" HorizontalAlignment="Left" Background="{DynamicResource GgAccentBrush}" IsVisible="{ReflectionBinding $parent[Window].DataContext.IsUnpackActive}" />
+              <StackPanel HorizontalAlignment="Center" Spacing="4">
+                <Path Data="M2.5,6.5 L10,2.5 L17.5,6.5 L17.5,14 L10,18 L2.5,14 Z M2.5,6.5 L10,10.5 L17.5,6.5 M10,10.5 L10,18 M10,2.5 L10,7 M7.5,5 L12.5,5" Width="20" Height="20" Stretch="Uniform" Stroke="{DynamicResource GgTextMutedBrush}" StrokeThickness="1.65" StrokeLineCap="Round" StrokeJoin="Round" IsVisible="{CompiledBinding !IsUnpackActive}" />
+                <Path Data="M2.5,6.5 L10,2.5 L17.5,6.5 L17.5,14 L10,18 L2.5,14 Z M2.5,6.5 L10,10.5 L17.5,6.5 M10,10.5 L10,18 M10,2.5 L10,7 M7.5,5 L12.5,5" Width="20" Height="20" Stretch="Uniform" Stroke="{DynamicResource GgAccentBrush}" StrokeThickness="1.65" StrokeLineCap="Round" StrokeJoin="Round" IsVisible="{Binding $parent[Window].DataContext.IsUnpackActive}" />
+                <TextBlock Text="{DynamicResource gui.tab.unpack}" FontSize="10.5" HorizontalAlignment="Center" Foreground="{DynamicResource GgTextMutedBrush}" IsVisible="{CompiledBinding !IsUnpackActive}" />
+                <TextBlock Text="{DynamicResource gui.tab.unpack}" FontSize="10.5" HorizontalAlignment="Center" Foreground="{DynamicResource GgAccentBrush}" IsVisible="{Binding $parent[Window].DataContext.IsUnpackActive}" />
+              </StackPanel>
+            </Grid>
+          </Button>
+          <Button Classes="rail" Classes.active="{CompiledBinding IsConvertActive}" Command="{CompiledBinding SelectConvertCommand}" ToolTip.Tip="{DynamicResource gui.tab.convert}">
+            <Grid>
+              <Border Width="2" Height="26" CornerRadius="1" HorizontalAlignment="Left" Background="{DynamicResource GgAccentBrush}" IsVisible="{ReflectionBinding $parent[Window].DataContext.IsConvertActive}" />
+              <StackPanel HorizontalAlignment="Center" Spacing="4">
+                <Path Data="M3,7 A7,7 0 0 1 15.5,4.5 M15.5,2 L15.5,5 L12.5,5 M17,13 A7,7 0 0 1 4.5,15.5 M4.5,18 L4.5,15 L7.5,15" Width="20" Height="20" Stretch="Uniform" Stroke="{DynamicResource GgTextMutedBrush}" StrokeThickness="1.75" StrokeLineCap="Round" StrokeJoin="Round" IsVisible="{CompiledBinding !IsConvertActive}" />
+                <Path Data="M3,7 A7,7 0 0 1 15.5,4.5 M15.5,2 L15.5,5 L12.5,5 M17,13 A7,7 0 0 1 4.5,15.5 M4.5,18 L4.5,15 L7.5,15" Width="20" Height="20" Stretch="Uniform" Stroke="{DynamicResource GgAccentBrush}" StrokeThickness="1.75" StrokeLineCap="Round" StrokeJoin="Round" IsVisible="{Binding $parent[Window].DataContext.IsConvertActive}" />
+                <TextBlock Text="{DynamicResource gui.tab.convert}" FontSize="10.5" HorizontalAlignment="Center" Foreground="{DynamicResource GgTextMutedBrush}" IsVisible="{CompiledBinding !IsConvertActive}" />
+                <TextBlock Text="{DynamicResource gui.tab.convert}" FontSize="10.5" HorizontalAlignment="Center" Foreground="{DynamicResource GgAccentBrush}" IsVisible="{Binding $parent[Window].DataContext.IsConvertActive}" />
+              </StackPanel>
+            </Grid>
+          </Button>
+        </StackPanel>
+
+        <StackPanel Grid.Row="2" Spacing="6">
+          <Button Classes="rail" Classes.active="{CompiledBinding IsSettingsActive}" Command="{CompiledBinding SelectSettingsCommand}" ToolTip.Tip="{DynamicResource gui.tab.settings}">
+            <Grid>
+              <Border Width="2" Height="26" CornerRadius="1" HorizontalAlignment="Left" Background="{DynamicResource GgAccentBrush}" IsVisible="{ReflectionBinding $parent[Window].DataContext.IsSettingsActive}" />
+              <StackPanel HorizontalAlignment="Center" Spacing="4">
+                <Path Data="M2,5.5 L18,5.5 M2,10 L18,10 M2,14.5 L18,14.5 M6.5,3.5 L6.5,7.5 M13.5,8 L13.5,12 M8.5,12.5 L8.5,16.5" Width="20" Height="20" Stretch="Uniform" Stroke="{DynamicResource GgTextMutedBrush}" StrokeThickness="1.65" StrokeLineCap="Round" IsVisible="{CompiledBinding !IsSettingsActive}" />
+                <Path Data="M2,5.5 L18,5.5 M2,10 L18,10 M2,14.5 L18,14.5 M6.5,3.5 L6.5,7.5 M13.5,8 L13.5,12 M8.5,12.5 L8.5,16.5" Width="20" Height="20" Stretch="Uniform" Stroke="{DynamicResource GgAccentBrush}" StrokeThickness="1.65" StrokeLineCap="Round" IsVisible="{Binding $parent[Window].DataContext.IsSettingsActive}" />
+                <TextBlock Text="{DynamicResource gui.tab.settings}" FontSize="10.5" HorizontalAlignment="Center" Foreground="{DynamicResource GgTextMutedBrush}" IsVisible="{CompiledBinding !IsSettingsActive}" />
+                <TextBlock Text="{DynamicResource gui.tab.settings}" FontSize="10.5" HorizontalAlignment="Center" Foreground="{DynamicResource GgAccentBrush}" IsVisible="{Binding $parent[Window].DataContext.IsSettingsActive}" />
+              </StackPanel>
+            </Grid>
+          </Button>
+          <Button Classes="rail" Classes.active="{CompiledBinding IsAboutActive}" Command="{CompiledBinding SelectAboutCommand}" ToolTip.Tip="{DynamicResource gui.tab.about}">
+            <Grid>
+              <Border Width="2" Height="26" CornerRadius="1" HorizontalAlignment="Left" Background="{DynamicResource GgAccentBrush}" IsVisible="{ReflectionBinding $parent[Window].DataContext.IsAboutActive}" />
+              <StackPanel HorizontalAlignment="Center" Spacing="4">
+                <Path Data="M10,2 A8,8 0 1 1 9.9,2 Z M10,9 L10,14 M10,6 L10,6.2" Width="20" Height="20" Stretch="Uniform" Stroke="{DynamicResource GgTextMutedBrush}" StrokeThickness="1.65" StrokeLineCap="Round" IsVisible="{CompiledBinding !IsAboutActive}" />
+                <Path Data="M10,2 A8,8 0 1 1 9.9,2 Z M10,9 L10,14 M10,6 L10,6.2" Width="20" Height="20" Stretch="Uniform" Stroke="{DynamicResource GgAccentBrush}" StrokeThickness="1.65" StrokeLineCap="Round" IsVisible="{Binding $parent[Window].DataContext.IsAboutActive}" />
+                <TextBlock Text="{DynamicResource gui.tab.about}" FontSize="10.5" HorizontalAlignment="Center" Foreground="{DynamicResource GgTextMutedBrush}" IsVisible="{CompiledBinding !IsAboutActive}" />
+                <TextBlock Text="{DynamicResource gui.tab.about}" FontSize="10.5" HorizontalAlignment="Center" Foreground="{DynamicResource GgAccentBrush}" IsVisible="{Binding $parent[Window].DataContext.IsAboutActive}" />
+              </StackPanel>
+            </Grid>
+          </Button>
+        </StackPanel>
+      </Grid>
+    </Border>
+
+    <!-- 五页常驻，视图状态由 SelectedTabIndex 驱动；每页自带页眉 -->
+    <Grid Grid.Column="1" Grid.Row="0">
+      <views:PreviewModeView DataContext="{CompiledBinding PreviewMode}" IsVisible="{Binding $parent[Window].DataContext.IsPreviewActive}" />
+      <views:UnpackModeView DataContext="{CompiledBinding UnpackMode}" IsVisible="{Binding $parent[Window].DataContext.IsUnpackActive}" />
+      <views:ConvertModeView DataContext="{CompiledBinding ConvertMode}" IsVisible="{Binding $parent[Window].DataContext.IsConvertActive}" />
+      <views:SettingsView DataContext="{CompiledBinding Settings}" IsVisible="{Binding $parent[Window].DataContext.IsSettingsActive}" />
+      <views:AboutPage DataContext="{CompiledBinding AboutPage}" IsVisible="{Binding $parent[Window].DataContext.IsAboutActive}" />
     </Grid>
 
-    <TabControl Grid.Row="1" SelectedIndex="{CompiledBinding SelectedTabIndex}" Background="Transparent" Padding="0">
-      <TabItem Header="{DynamicResource gui.tab.preview}">
-        <views:PreviewModeView DataContext="{CompiledBinding PreviewMode}" Margin="0,10,0,0" />
-      </TabItem>
-      <TabItem Header="{DynamicResource gui.tab.unpack}">
-        <views:UnpackModeView DataContext="{CompiledBinding UnpackMode}" Margin="0,10,0,0" />
-      </TabItem>
-      <TabItem Header="{DynamicResource gui.tab.convert}">
-        <views:ConvertModeView DataContext="{CompiledBinding ConvertMode}" Margin="0,10,0,0" />
-      </TabItem>
-      <TabItem Header="{DynamicResource gui.tab.settings}">
-        <views:SettingsView DataContext="{CompiledBinding Settings}" Margin="0,10,0,0" />
-      </TabItem>
-      <TabItem Header="{DynamicResource gui.tab.about}">
-        <views:AboutPage DataContext="{CompiledBinding AboutPage}" Margin="0,10,0,0" />
-      </TabItem>
-    </TabControl>
+    <!-- 26px 全局状态栏 -->
+    <Border Grid.Row="1" Grid.ColumnSpan="2" Background="{DynamicResource GgBgSurfaceBrush}" BorderBrush="{DynamicResource GgBorderSubtleBrush}" BorderThickness="0,1,0,0" Padding="14,0">
+      <Grid ColumnDefinitions="Auto,*,Auto">
+        <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+          <Border Width="6" Height="6" CornerRadius="3" Background="{DynamicResource GgAccentBrush}" VerticalAlignment="Center" />
+          <TextBlock Text="{CompiledBinding ActiveStatusText}" FontSize="12" Foreground="{DynamicResource GgTextSecondaryBrush}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" MaxWidth="520" />
+        </StackPanel>
+        <TextBlock Grid.Column="2" Text="{CompiledBinding SummaryText}" Classes="mono" FontSize="11.5" Foreground="{DynamicResource GgTextMutedBrush}" VerticalAlignment="Center" />
+      </Grid>
+    </Border>
   </Grid>
 </Window>

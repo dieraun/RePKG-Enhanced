@@ -17,32 +17,24 @@ using RePKG.Shared.Updates;
 
 namespace RePKG.Gui.ViewModels
 {
-    /// <summary>语言下拉项（语义值 system / zh / en，显示名随语言重建）。</summary>
-    public sealed class LanguageOption
+    /// <summary>语言选项：对象引用从创建到销毁保持不变，切语言只刷新显示名，避免 ComboBox 丢失选中项。</summary>
+    public sealed class LanguageOption : ObservableObject
     {
-        public LanguageOption(string name, string value)
-        {
-            Name = name;
-            Value = value;
-        }
-
-        public string Name { get; }
-
+        private string _name;
+        public LanguageOption(string name, string value) { _name = name; Value = value; }
+        public string Name { get => _name; private set => SetProperty(ref _name, value); }
         public string Value { get; }
+        public void RefreshName(string name) => Name = name;
     }
 
-    /// <summary>主题下拉项（语义值 system / dark / light）。</summary>
-    public sealed class ThemeOption
+    /// <summary>主题选项：仅石墨深廊(dark)与纸素画廊(light)两项，显示名同样原位刷新。</summary>
+    public sealed class ThemeOption : ObservableObject
     {
-        public ThemeOption(string name, string value)
-        {
-            Name = name;
-            Value = value;
-        }
-
-        public string Name { get; }
-
+        private string _name;
+        public ThemeOption(string name, string value) { _name = name; Value = value; }
+        public string Name { get => _name; private set => SetProperty(ref _name, value); }
         public string Value { get; }
+        public void RefreshName(string name) => Name = name;
     }
 
     public sealed partial class SettingsViewModel : ObservableObject, IDisposable
@@ -342,15 +334,28 @@ namespace RePKG.Gui.ViewModels
 
         private void BuildOptions()
         {
-            LanguageOptions.Clear();
+            // 只在构造时建一次；切语言仅刷新 Name，SelectedItem 引用保持不变（修复下拉空白）。
             LanguageOptions.Add(new LanguageOption(_localizer.Get("lang.system"), "system"));
             LanguageOptions.Add(new LanguageOption(_localizer.Get("lang.zh"), "zh"));
             LanguageOptions.Add(new LanguageOption(_localizer.Get("lang.en"), "en"));
 
-            ThemeOptions.Clear();
-            ThemeOptions.Add(new ThemeOption(_localizer.Get("settings.theme.system"), "system"));
             ThemeOptions.Add(new ThemeOption(_localizer.Get("settings.theme.dark"), "dark"));
             ThemeOptions.Add(new ThemeOption(_localizer.Get("settings.theme.light"), "light"));
+        }
+
+        private void RefreshOptionNames()
+        {
+            if (LanguageOptions.Count >= 3)
+            {
+                LanguageOptions[0].RefreshName(_localizer.Get("lang.system"));
+                LanguageOptions[1].RefreshName(_localizer.Get("lang.zh"));
+                LanguageOptions[2].RefreshName(_localizer.Get("lang.en"));
+            }
+            if (ThemeOptions.Count >= 2)
+            {
+                ThemeOptions[0].RefreshName(_localizer.Get("settings.theme.dark"));
+                ThemeOptions[1].RefreshName(_localizer.Get("settings.theme.light"));
+            }
         }
 
         private void Persist(Action<AppSettings> mutate)
@@ -369,15 +374,8 @@ namespace RePKG.Gui.ViewModels
 
         private void OnLanguageChanged(object? sender, EventArgs e)
         {
-            // 选项显示名是本地化的，换语言后重建并保持当前选中值。
-            var language = SelectedLanguage?.Value ?? "system";
-            var theme = SelectedTheme?.Value ?? "system";
-
-            _suspendSave = true;
-            BuildOptions();
-            SelectedLanguage = LanguageOptions.FirstOrDefault(option => option.Value == language) ?? LanguageOptions[0];
-            SelectedTheme = ThemeOptions.FirstOrDefault(option => option.Value == theme) ?? ThemeOptions[0];
-            _suspendSave = false;
+            // 不重建集合、不替换选中对象：只原位刷新显示名，ComboBox 的 SelectedItem/SelectedIndex 始终有效。
+            RefreshOptionNames();
 
             OnPropertyChanged(nameof(Title));
             OnPropertyChanged(nameof(LanguageLabel));

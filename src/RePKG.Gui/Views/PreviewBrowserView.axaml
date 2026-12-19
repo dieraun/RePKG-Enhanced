@@ -4,90 +4,67 @@
              x:Class="RePKG.Gui.Views.PreviewBrowserView"
              x:DataType="vm:PreviewModeViewModel"
              x:CompileBindings="True">
-
-  <Grid RowDefinitions="Auto,*" RowSpacing="6">
-
-    <WrapPanel Grid.Row="0" Orientation="Horizontal">
-      <Button Classes="primary" Content="{DynamicResource gui.addPackage}" Command="{CompiledBinding AddPackagesCommand}" Margin="0,0,6,4" />
-      <Button Content="{DynamicResource gui.addFolder}" Command="{CompiledBinding AddFolderCommand}" Margin="0,0,6,4" />
-      <Button Content="{DynamicResource gui.removeSelected}" Command="{CompiledBinding RemovePackageCommand}" Margin="0,0,6,4" />
-      <Button Content="{DynamicResource gui.clear}" Command="{CompiledBinding ClearPackagesCommand}" Margin="0,0,16,4" />
-
-      <TextBlock Text="{DynamicResource gui.filter}" VerticalAlignment="Center" Margin="0,0,4,4" />
-      <ComboBox ItemsSource="{CompiledBinding FilterOptions}"
-                SelectedItem="{CompiledBinding SelectedFilter}"
-                Width="130" Margin="0,0,0,4">
-        <ComboBox.ItemTemplate>
-          <DataTemplate x:DataType="vm:EntryKindFilter">
-            <TextBlock Text="{CompiledBinding Name}" />
-          </DataTemplate>
-        </ComboBox.ItemTemplate>
-      </ComboBox>
-    </WrapPanel>
-
-    <Grid Grid.Row="1" ColumnDefinitions="190,4,220,4,*">
-      <Border Grid.Column="0" Classes="wb-panel">
-        <DockPanel>
-          <TextBlock DockPanel.Dock="Top" Text="{CompiledBinding PackageCountText}"
-                     Margin="10,8" FontWeight="SemiBold" />
-          <ListBox ItemsSource="{CompiledBinding Packages}"
-                   SelectedItem="{CompiledBinding SelectedPackage}"
-                   Background="Transparent">
-            <ListBox.ItemTemplate>
-              <DataTemplate x:DataType="vm:PackageViewModel">
-                <StackPanel Margin="0,2">
-                  <TextBlock Text="{CompiledBinding DisplayName}" FontWeight="SemiBold"
-                             TextTrimming="CharacterEllipsis" />
-                  <TextBlock Text="{CompiledBinding FileName}" Opacity="0.7"
-                             FontSize="12" TextTrimming="CharacterEllipsis" />
-                  <TextBlock Text="{CompiledBinding Summary}" Opacity="0.7" FontSize="12" />
+  <Border Background="{DynamicResource GgBgSurfaceBrush}" BorderBrush="{DynamicResource GgBorderSubtleBrush}" BorderThickness="0,0,1,0">
+    <Grid RowDefinitions="Auto,Auto,Auto,Auto,Auto,*" Margin="12,12,12,10">
+      <!-- 包架 -->
+      <StackPanel Grid.Row="0" Spacing="6">
+        <Grid ColumnDefinitions="*,Auto,Auto" Margin="2,0,2,0">
+          <TextBlock Text="{CompiledBinding PackageCountText}" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center" />
+          <Button Grid.Column="1" Classes="icon" Content="+" Command="{CompiledBinding AddPackagesCommand}" ToolTip.Tip="{DynamicResource gui.addPackage}" FontSize="17" FontWeight="SemiBold" />
+          <Button Grid.Column="2" Classes="icon" Content="＋" Command="{CompiledBinding AddFolderCommand}" ToolTip.Tip="{DynamicResource gui.addFolder}" FontSize="12" />
+        </Grid>
+        <ListBox ItemsSource="{CompiledBinding Packages}" SelectedItem="{CompiledBinding SelectedPackage}" MaxHeight="126" Background="Transparent" BorderThickness="0" Padding="0">
+          <ListBox.ItemTemplate>
+            <DataTemplate x:DataType="vm:PackageViewModel">
+              <Border Padding="10,6" CornerRadius="6" Background="{DynamicResource GgBgSelectedBrush}" BorderBrush="{DynamicResource GgAccentBrush}" BorderThickness="2,0,0,0">
+                <StackPanel Spacing="1">
+                  <TextBlock Text="{CompiledBinding DisplayName}" FontWeight="Medium" TextTrimming="CharacterEllipsis" />
+                  <TextBlock Text="{CompiledBinding Summary}" Classes="mono" FontSize="11" Foreground="{DynamicResource GgTextMutedBrush}" TextTrimming="CharacterEllipsis" />
                 </StackPanel>
-              </DataTemplate>
-            </ListBox.ItemTemplate>
-          </ListBox>
-        </DockPanel>
-      </Border>
+              </Border>
+            </DataTemplate>
+          </ListBox.ItemTemplate>
+        </ListBox>
+      </StackPanel>
 
-      <GridSplitter Grid.Column="1" ResizeDirection="Columns" Background="Transparent" />
+      <Border Grid.Row="1" Classes="hairline" Margin="0,10,0,10" />
 
-      <Border Grid.Column="2" Classes="wb-panel">
-        <DockPanel>
-          <TextBlock DockPanel.Dock="Top" Text="{DynamicResource gui.preview.tree}"
-                     Margin="10,8" FontWeight="SemiBold" />
-          <TreeView x:Name="Tree" ItemsSource="{CompiledBinding TreeNodes}"
-                    SelectionChanged="OnTreeSelectionChanged" Background="Transparent">
-            <TreeView.Styles>
-              <Style Selector="TreeViewItem">
-                <Setter Property="IsExpanded" Value="{ReflectionBinding IsExpanded, Mode=TwoWay}" />
-              </Style>
-            </TreeView.Styles>
-            <TreeView.ItemTemplate>
-              <TreeDataTemplate ItemsSource="{Binding Children}" x:DataType="vm:PreviewTreeNode">
-                <TextBlock Text="{Binding Name}" FontSize="12" />
-              </TreeDataTemplate>
-            </TreeView.ItemTemplate>
-          </TreeView>
-        </DockPanel>
-      </Border>
+      <!-- 分段筛选 -->
+      <ListBox Grid.Row="2" ItemsSource="{CompiledBinding FilterOptions}" SelectedItem="{CompiledBinding SelectedFilter}"
+               Background="{DynamicResource GgBgSurfaceAltBrush}" CornerRadius="8" Padding="2" BorderThickness="0" MaxHeight="64" Margin="0,0,0,8">
+        <ListBox.ItemsPanel><ItemsPanelTemplate><WrapPanel Orientation="Horizontal" /></ItemsPanelTemplate></ListBox.ItemsPanel>
+        <ListBox.Styles>
+          <Style Selector="ListBoxItem"><Setter Property="Padding" Value="8,4" /><Setter Property="MinHeight" Value="26" /><Setter Property="Margin" Value="1" /><Setter Property="CornerRadius" Value="6" /><Setter Property="FontSize" Value="12" /></Style>
+          <Style Selector="ListBoxItem:selected /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="{DynamicResource GgBgSurfaceBrush}" /><Setter Property="Foreground" Value="{DynamicResource GgAccentBrush}" /></Style>
+        </ListBox.Styles>
+        <ListBox.ItemTemplate><DataTemplate x:DataType="vm:EntryKindFilter"><TextBlock Text="{CompiledBinding Name}" FontSize="12" /></DataTemplate></ListBox.ItemTemplate>
+      </ListBox>
 
-      <GridSplitter Grid.Column="3" ResizeDirection="Columns" Background="Transparent" />
+      <!-- 搜索 -->
+      <TextBox Grid.Row="3" Classes="mono" Text="{CompiledBinding SearchText, Mode=TwoWay}" PlaceholderText="搜索条目…" MinHeight="30" Height="30" Padding="10,5" FontSize="12" Margin="0,0,0,8" />
 
-      <Border Grid.Column="4" Classes="wb-panel">
-        <ListBox ItemsSource="{CompiledBinding VisibleEntries}"
-                 SelectedItem="{CompiledBinding SelectedEntry}"
-                 Background="Transparent">
+      <!-- 树形目录（选文件夹作为路径筛选） -->
+      <TreeView Grid.Row="4" ItemsSource="{CompiledBinding TreeNodes}" SelectionChanged="OnTreeSelectionChanged" Background="Transparent" BorderThickness="0" MaxHeight="132" VerticalAlignment="Top" Margin="0,0,0,4">
+        <TreeView.Styles><Style Selector="TreeViewItem"><Setter Property="IsExpanded" Value="{ReflectionBinding IsExpanded, Mode=TwoWay}" /></Style></TreeView.Styles>
+        <TreeView.ItemTemplate>
+          <TreeDataTemplate ItemsSource="{Binding Children}" x:DataType="vm:PreviewTreeNode"><TextBlock Text="{Binding Name}" FontSize="12" Foreground="{DynamicResource GgTextSecondaryBrush}" /></TreeDataTemplate>
+        </TreeView.ItemTemplate>
+      </TreeView>
+
+      <!-- 条目列表：等宽大小靠右 -->
+      <Border Grid.Row="5" BorderBrush="{DynamicResource GgBorderSubtleBrush}" BorderThickness="0,1,0,0" Padding="0,6,0,0" Margin="0,0,0,6">
+        <ListBox ItemsSource="{CompiledBinding VisibleEntries}" SelectedItem="{CompiledBinding SelectedEntry}" Background="Transparent" BorderThickness="0" Padding="0">
           <ListBox.ItemTemplate>
             <DataTemplate x:DataType="vm:EntryViewModel">
-              <Grid ColumnDefinitions="*,Auto" Margin="0,1">
-                <TextBlock Grid.Column="0" VerticalAlignment="Center" FontSize="12"
-                           Text="{CompiledBinding FullPath}" TextTrimming="CharacterEllipsis" />
-                <TextBlock Grid.Column="1" VerticalAlignment="Center" FontSize="12" Opacity="0.65"
-                           Margin="8,0,4,0" Text="{CompiledBinding LengthText}" />
+              <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="7">
+                <Border Grid.Column="0" Width="6" Height="6" CornerRadius="3" Background="{DynamicResource GgAccentBrush}" VerticalAlignment="Center" />
+                <TextBlock Grid.Column="1" Text="{CompiledBinding FullPath}" Classes="mono" FontSize="12" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" ToolTip.Tip="{CompiledBinding FullPath}" />
+                <TextBlock Grid.Column="2" Text="{CompiledBinding LengthText}" Classes="mono" FontSize="11.5" Foreground="{DynamicResource GgTextMutedBrush}" VerticalAlignment="Center" />
               </Grid>
             </DataTemplate>
           </ListBox.ItemTemplate>
         </ListBox>
       </Border>
     </Grid>
-  </Grid>
+  </Border>
 </UserControl>

@@ -122,7 +122,7 @@ public sealed class AppSettings
     /// 只在 GUI 使用；CLI 忽略。
     /// </summary>
     // 新增键不升 CurrentVersion（ADR-038）：缺键走默认值 system。
-    public string Theme { get; set; } = "system";
+    public string Theme { get; set; } = "dark";
 
     /// <summary>帧尺寸策略归一化：只接受 pad/crop/reject，非法值回落 pad。</summary>
     public static string NormalizeFrameFitMode(string? value) => (value ?? string.Empty).Trim().ToLowerInvariant() switch
@@ -142,13 +142,8 @@ public sealed class AppSettings
         _ => "high"
     };
 
-    /// <summary>主题归一化：只接受 system/dark/light，非法值回落 system（跟随系统）。</summary>
-    public static string NormalizeTheme(string? value) => (value ?? string.Empty).Trim().ToLowerInvariant() switch
-    {
-        "dark" => "dark",
-        "light" => "light",
-        _ => "system"
-    };
+    /// <summary>主题归一化：仅两套主题——dark=石墨深廊，light=纸素画廊；旧 system 或非法值统一回落石墨深廊。</summary>
+    public static string NormalizeTheme(string? value) => (value ?? string.Empty).Trim().ToLowerInvariant() == "light" ? "light" : "dark";
 
     /// <summary>克隆一份，避免外部改到已保存的实例。</summary>
     public AppSettings Clone()

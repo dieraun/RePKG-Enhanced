@@ -5,10 +5,14 @@
 using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
+using Avalonia;
+using Avalonia.Styling;
 using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
 using RePKG.Gui.Services;
 using RePKG.Muxing;
+using RePKG.Shared;
 using RePKG.Shared.Localization;
 using RePKG.Shared.Native;
 using RePKG.Shared.Settings;
@@ -55,7 +59,12 @@ namespace RePKG.Gui.ViewModels
                 _settings,
                 openTextFile: _dialogs.OpenTextFileAsync,
                 revealInFolder: _dialogs.RevealInFileManager,
-                applyTheme: GuiTheme.Apply,
+                applyTheme: mode =>
+                {
+                    GuiTheme.Apply(mode);
+                    OnPropertyChanged(nameof(ThemeDisplayName));
+                    OnPropertyChanged(nameof(SummaryText));
+                },
                 openExternal: _dialogs.OpenExternalAsync);
 
             _localizer.LanguageChanged += OnLanguageChanged;
@@ -89,6 +98,55 @@ namespace RePKG.Gui.ViewModels
 
         [ObservableProperty]
         private int _selectedTabIndex;
+
+        public bool IsPreviewActive => SelectedTabIndex == 0;
+        public bool IsUnpackActive => SelectedTabIndex == 1;
+        public bool IsConvertActive => SelectedTabIndex == 2;
+        public bool IsSettingsActive => SelectedTabIndex == 3;
+        public bool IsAboutActive => SelectedTabIndex == 4;
+
+        /// <summary>当前主题的中文正式名称：仅石墨深廊 / 纸素画廊两套。</summary>
+        public string ThemeDisplayName => (global::Avalonia.Application.Current?.ActualThemeVariant ?? ThemeVariant.Dark) == ThemeVariant.Light ? "纸素画廊" : "石墨深廊";
+
+        public string VersionText => "v" + AppInfo.Version;
+
+        /// <summary>底部状态栏：取当前工作页的实时状态；设置/关于保持就绪。</summary>
+        public string ActiveStatusText => SelectedTabIndex switch
+        {
+            0 => string.IsNullOrWhiteSpace(PreviewMode.StatusText) ? _localizer.Get("gui.status.ready") : PreviewMode.StatusText,
+            1 => string.IsNullOrWhiteSpace(UnpackMode.StatusText) ? _localizer.Get("gui.status.ready") : UnpackMode.StatusText,
+            2 => string.IsNullOrWhiteSpace(ConvertMode.StatusText) ? _localizer.Get("gui.status.ready") : ConvertMode.StatusText,
+            _ => _localizer.Get("gui.status.ready")
+        };
+
+        /// <summary>底部右侧等宽摘要：包数 / 选中数 / 版本 / 主题名。</summary>
+        public string SummaryText
+        {
+            get
+            {
+                var loaded = PreviewMode.Packages.Count;
+                var selected = 0;
+                foreach (var package in PreviewMode.Packages)
+                    selected += package.SelectedCount;
+                return loaded + " 个包 · " + selected + " 项 · " + VersionText + " · " + ThemeDisplayName;
+            }
+        }
+
+        partial void OnSelectedTabIndexChanged(int value)
+        {
+            OnPropertyChanged(nameof(IsPreviewActive));
+            OnPropertyChanged(nameof(IsUnpackActive));
+            OnPropertyChanged(nameof(IsConvertActive));
+            OnPropertyChanged(nameof(IsSettingsActive));
+            OnPropertyChanged(nameof(IsAboutActive));
+            OnPropertyChanged(nameof(ActiveStatusText));
+        }
+
+        [RelayCommand] private void SelectPreview() => SelectedTabIndex = 0;
+        [RelayCommand] private void SelectUnpack() => SelectedTabIndex = 1;
+        [RelayCommand] private void SelectConvert() => SelectedTabIndex = 2;
+        [RelayCommand] private void SelectSettings() => SelectedTabIndex = 3;
+        [RelayCommand] private void SelectAbout() => SelectedTabIndex = 4;
 
         public void Initialize()
         {
@@ -158,6 +216,8 @@ namespace RePKG.Gui.ViewModels
             PreviewMode.RefreshLanguage();
             UnpackMode.RefreshLanguage();
             ConvertMode.RefreshLanguage();
+            OnPropertyChanged(nameof(ActiveStatusText));
+            OnPropertyChanged(nameof(SummaryText));
         }
 
         public void Dispose()

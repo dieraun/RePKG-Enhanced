@@ -1,93 +1,62 @@
-<UserControl xmlns="https://github.com/avaloniaui"
-             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-             xmlns:vm="using:RePKG.Gui.ViewModels"
-             x:Class="RePKG.Gui.Views.SettingsView"
-             x:DataType="vm:SettingsViewModel"
-             x:CompileBindings="True">
-  <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-    <StackPanel Margin="0,6,0,0" Spacing="14">
-
-      <Border Classes="card">
-        <StackPanel Spacing="8">
-          <TextBlock Classes="sectionTitle" Text="{CompiledBinding Title}" />
-
-          <Grid ColumnDefinitions="140,*" RowDefinitions="Auto,Auto" RowSpacing="8">
-            <TextBlock Grid.Row="0" Grid.Column="0" Text="{CompiledBinding LanguageLabel}"
-                       VerticalAlignment="Center" Opacity="0.8" />
-            <ComboBox Grid.Row="0" Grid.Column="1" Width="200" HorizontalAlignment="Left"
-                      ItemsSource="{CompiledBinding LanguageOptions}"
-                      SelectedItem="{CompiledBinding SelectedLanguage, Mode=TwoWay}">
-              <ComboBox.ItemTemplate>
-                <DataTemplate x:DataType="vm:LanguageOption">
-                  <TextBlock Text="{CompiledBinding Name}" />
-                </DataTemplate>
-              </ComboBox.ItemTemplate>
-            </ComboBox>
-
-            <TextBlock Grid.Row="1" Grid.Column="0" Text="{CompiledBinding ThemeLabel}"
-                       VerticalAlignment="Center" Opacity="0.8" />
-            <ComboBox Grid.Row="1" Grid.Column="1" Width="200" HorizontalAlignment="Left"
-                      ItemsSource="{CompiledBinding ThemeOptions}"
-                      SelectedItem="{CompiledBinding SelectedTheme, Mode=TwoWay}">
-              <ComboBox.ItemTemplate>
-                <DataTemplate x:DataType="vm:ThemeOption">
-                  <TextBlock Text="{CompiledBinding Name}" />
-                </DataTemplate>
-              </ComboBox.ItemTemplate>
-            </ComboBox>
-          </Grid>
-        </StackPanel>
-      </Border>
-
-      <Border Classes="card">
-        <StackPanel Spacing="8">
-          <TextBlock Classes="sectionTitle" Text="{CompiledBinding FilesLabel}" />
-
-          <Border Classes="wb-inset">
-            <SelectableTextBlock Classes="mono" Text="{CompiledBinding ConfigPath}" TextWrapping="Wrap" FontSize="12"
-                                 Foreground="{DynamicResource WbTextSecondaryBrush}" />
-          </Border>
-          <TextBlock Text="{CompiledBinding FilesHint}" TextWrapping="Wrap" Opacity="0.7" FontSize="12" />
-
-          <StackPanel Orientation="Horizontal" Spacing="8">
-            <Button Content="{CompiledBinding OpenConfigText}" Command="{CompiledBinding OpenConfigCommand}" />
-            <Button Content="{CompiledBinding RevealConfigText}" Command="{CompiledBinding RevealConfigCommand}" />
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:vm="using:RePKG.Gui.ViewModels"
+             x:Class="RePKG.Gui.Views.SettingsView" x:DataType="vm:SettingsViewModel" x:CompileBindings="True">
+  <Grid RowDefinitions="Auto,*">
+    <Border BorderBrush="{DynamicResource GgBorderSubtleBrush}" BorderThickness="0,0,0,1" Padding="20,15,20,13">
+      <StackPanel Spacing="3"><TextBlock Text="{DynamicResource gui.tab.settings}" Classes="pageTitle" /><TextBlock Text="外观、便携配置与更新：改动即时生效并写入本地设置" Classes="pageSub" /></StackPanel>
+    </Border>
+    <ScrollViewer Grid.Row="1" HorizontalScrollBarVisibility="Disabled">
+      <StackPanel Margin="20,16,20,24" MaxWidth="820" HorizontalAlignment="Stretch" Spacing="0">
+        <TextBlock Text="外观" Classes="eyebrow" Margin="0,0,0,6" />
+        <Border Background="{DynamicResource GgBgSurfaceBrush}" BorderBrush="{DynamicResource GgBorderSubtleBrush}" BorderThickness="1" CornerRadius="10">
+          <StackPanel>
+            <Grid ColumnDefinitions="230,*" Margin="16,11">
+              <StackPanel Spacing="2" VerticalAlignment="Center"><TextBlock Text="{CompiledBinding LanguageLabel}" FontWeight="Medium" /><TextBlock Text="界面文案与控件语言，立即切换" Classes="muted" /></StackPanel>
+              <ComboBox Grid.Column="1" ItemsSource="{CompiledBinding LanguageOptions}" SelectedItem="{CompiledBinding SelectedLanguage, Mode=TwoWay}" Width="260" HorizontalAlignment="Left">
+                <ComboBox.ItemTemplate><DataTemplate x:DataType="vm:LanguageOption"><TextBlock Text="{CompiledBinding Name}" /></DataTemplate></ComboBox.ItemTemplate>
+              </ComboBox>
+            </Grid>
+            <Border Classes="hairline" Margin="16,0" />
+            <Grid ColumnDefinitions="230,*" Margin="16,11">
+              <StackPanel Spacing="2" VerticalAlignment="Center"><TextBlock Text="{CompiledBinding ThemeLabel}" FontWeight="Medium" /><TextBlock Text="仅两套主题：石墨深廊（深色）· 纸素画廊（浅色）" Classes="muted" /></StackPanel>
+              <ComboBox Grid.Column="1" ItemsSource="{CompiledBinding ThemeOptions}" SelectedItem="{CompiledBinding SelectedTheme, Mode=TwoWay}" Width="260" HorizontalAlignment="Left">
+                <ComboBox.ItemTemplate><DataTemplate x:DataType="vm:ThemeOption"><TextBlock Text="{CompiledBinding Name}" /></DataTemplate></ComboBox.ItemTemplate>
+              </ComboBox>
+            </Grid>
           </StackPanel>
+        </Border>
 
-          <Separator Margin="0,4" />
-
-          <Border Classes="wb-inset">
-            <SelectableTextBlock Classes="mono" Text="{CompiledBinding ErrorsDirectory}" TextWrapping="Wrap" FontSize="12"
-                                 Foreground="{DynamicResource WbTextSecondaryBrush}" />
-          </Border>
-          <TextBlock Text="{CompiledBinding ErrorsHint}" TextWrapping="Wrap" Opacity="0.7" FontSize="12" />
-          <Button Content="{CompiledBinding OpenErrorsText}" Command="{CompiledBinding OpenErrorsFolderCommand}"
-                  HorizontalAlignment="Left" />
-
-          <TextBlock Text="{CompiledBinding Status}" IsVisible="{CompiledBinding HasStatus}"
-                     TextWrapping="Wrap" FontSize="12" Opacity="0.85" />
-        </StackPanel>
-      </Border>
-
-      <Border Classes="card">
-        <StackPanel Spacing="8">
-          <TextBlock Classes="sectionTitle" Text="{CompiledBinding UpdateLabel}" />
-
-          <CheckBox Content="{CompiledBinding AutoCheckLabel}"
-                    IsChecked="{CompiledBinding AutoCheckUpdate, Mode=TwoWay}" />
-          <TextBlock Text="{CompiledBinding AutoCheckHint}" TextWrapping="Wrap" Opacity="0.7" FontSize="12" />
-
-          <StackPanel Orientation="Horizontal" Spacing="8">
-            <Button Content="{CompiledBinding CheckUpdateText}" Command="{CompiledBinding CheckUpdateCommand}" />
-            <Button Content="{CompiledBinding OpenReleaseText}" Command="{CompiledBinding OpenReleaseCommand}"
-                    IsVisible="{CompiledBinding HasUpdate}" />
+        <TextBlock Text="{CompiledBinding FilesLabel}" Classes="eyebrow" Margin="0,20,0,6" />
+        <Border Background="{DynamicResource GgBgSurfaceBrush}" BorderBrush="{DynamicResource GgBorderSubtleBrush}" BorderThickness="1" CornerRadius="10">
+          <StackPanel>
+            <Grid ColumnDefinitions="230,*" Margin="16,12">
+              <StackPanel Spacing="3"><TextBlock Text="配置文件" FontWeight="Medium" /><TextBlock Text="{CompiledBinding FilesHint}" Classes="muted" TextWrapping="Wrap" /></StackPanel>
+              <StackPanel Grid.Column="1" Spacing="8">
+                <Border Classes="inset"><SelectableTextBlock Classes="mono" Text="{CompiledBinding ConfigPath}" TextWrapping="Wrap" FontSize="11.5" Foreground="{DynamicResource GgTextSecondaryBrush}" /></Border>
+                <StackPanel Orientation="Horizontal" Spacing="6"><Button Classes="primary" Content="{CompiledBinding OpenConfigText}" Command="{CompiledBinding OpenConfigCommand}" MinHeight="30" /><Button Classes="ghost" Content="{CompiledBinding RevealConfigText}" Command="{CompiledBinding RevealConfigCommand}" MinHeight="30" /></StackPanel>
+              </StackPanel>
+            </Grid>
+            <Border Classes="hairline" Margin="16,0" />
+            <Grid ColumnDefinitions="230,*" Margin="16,12">
+              <StackPanel Spacing="3"><TextBlock Text="错误报告" FontWeight="Medium" /><TextBlock Text="{CompiledBinding ErrorsHint}" Classes="muted" TextWrapping="Wrap" /></StackPanel>
+              <StackPanel Grid.Column="1" Spacing="8">
+                <Border Classes="inset"><SelectableTextBlock Classes="mono" Text="{CompiledBinding ErrorsDirectory}" TextWrapping="Wrap" FontSize="11.5" Foreground="{DynamicResource GgTextSecondaryBrush}" /></Border>
+                <Button Classes="ghost" Content="{CompiledBinding OpenErrorsText}" Command="{CompiledBinding OpenErrorsFolderCommand}" HorizontalAlignment="Left" MinHeight="30" />
+              </StackPanel>
+            </Grid>
+            <Border Classes="hairline" Margin="0,2,0,0" IsVisible="{CompiledBinding HasStatus}" />
+            <TextBlock Text="{CompiledBinding Status}" IsVisible="{CompiledBinding HasStatus}" Classes="mono" FontSize="11.5" Foreground="{DynamicResource GgAccentBrush}" Margin="16,10" TextWrapping="Wrap" />
           </StackPanel>
+        </Border>
 
-          <ProgressBar IsIndeterminate="True" IsVisible="{CompiledBinding IsChecking}" />
-          <TextBlock Text="{CompiledBinding UpdateStatus}" TextWrapping="Wrap" Opacity="0.85"
-                     IsVisible="{CompiledBinding UpdateStatus, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
-        </StackPanel>
-      </Border>
-    </StackPanel>
-  </ScrollViewer>
+        <TextBlock Text="{CompiledBinding UpdateLabel}" Classes="eyebrow" Margin="0,20,0,6" />
+        <Border Background="{DynamicResource GgBgSurfaceBrush}" BorderBrush="{DynamicResource GgBorderSubtleBrush}" BorderThickness="1" CornerRadius="10" Padding="16,12">
+          <StackPanel Spacing="10">
+            <StackPanel Spacing="2"><CheckBox Content="{CompiledBinding AutoCheckLabel}" IsChecked="{CompiledBinding AutoCheckUpdate, Mode=TwoWay}" /><TextBlock Text="{CompiledBinding AutoCheckHint}" Classes="muted" TextWrapping="Wrap" Margin="28,0,0,0" /></StackPanel>
+            <StackPanel Orientation="Horizontal" Spacing="8"><Button Content="{CompiledBinding CheckUpdateText}" Command="{CompiledBinding CheckUpdateCommand}" IsEnabled="{CompiledBinding !IsChecking}" MinHeight="30" /><ProgressBar IsIndeterminate="True" Width="96" IsVisible="{CompiledBinding IsChecking}" VerticalAlignment="Center" /><Button Classes="ghost" Content="{CompiledBinding OpenReleaseText}" Command="{CompiledBinding OpenReleaseCommand}" IsVisible="{CompiledBinding HasUpdate}" Foreground="{DynamicResource GgAccentBrush}" MinHeight="30" /></StackPanel>
+            <TextBlock Text="{CompiledBinding UpdateStatus}" Classes="muted" TextWrapping="Wrap" />
+          </StackPanel>
+        </Border>
+      </StackPanel>
+    </ScrollViewer>
+  </Grid>
 </UserControl>

@@ -63,6 +63,12 @@ namespace RePKG.Gui.ViewModels
         [ObservableProperty]
         private bool _isBusy;
 
+        /// <summary>当前侧栏搜索关键字（按完整条目路径、不区分大小写过滤）。</summary>
+        [ObservableProperty]
+        private string _searchText = string.Empty;
+
+        partial void OnSearchTextChanged(string value) => RefreshVisibleEntries();
+
         protected IDialogService Dialogs => _dialogs;
 
         protected Action<Action> Post => _post;
@@ -398,7 +404,12 @@ namespace RePKG.Gui.ViewModels
         }
 
         /// <summary>条目可见性的扩展点（预览模式用它把文件树选中节点作为第二层过滤）。</summary>
-        protected virtual bool IsEntryVisible(EntryViewModel entry) => true;
+        protected virtual bool IsEntryVisible(EntryViewModel entry)
+        {
+            var keyword = SearchText?.Trim();
+            return string.IsNullOrEmpty(keyword)
+                   || entry.FullPath.IndexOf(keyword, StringComparison.OrdinalIgnoreCase) >= 0;
+        }
 
         protected void SetStatus(string key, params object?[] args)
         {

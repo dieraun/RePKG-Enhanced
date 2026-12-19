@@ -140,6 +140,34 @@ namespace RePKG.Gui.ViewModels
         [ObservableProperty]
         private bool _hasFailedEntries;
 
+        /// <summary>底部导出设置抽屉是否展开（默认收起，低频选项不占主工作区）。</summary>
+        [ObservableProperty]
+        private bool _isExportTrayOpen;
+
+        public string SelectedSummaryText
+        {
+            get
+            {
+                var selected = 0;
+                var total = 0;
+                foreach (var package in Packages)
+                {
+                    selected += package.SelectedCount;
+                    total += package.Entries.Count;
+                }
+                return Localizer.IsChinese ? $"已选 {selected} / {total} 项" : $"{selected} / {total} selected";
+            }
+        }
+
+        public string OptionsSummaryText => $"PNG {PngCompressionLevel} · 并发 {Concurrency} · 条目 {EntryConcurrency}";
+
+        partial void OnIsExportTrayOpenChanged(bool value) => OnPropertyChanged(nameof(TrayChevronText));
+
+        public string TrayChevronText => IsExportTrayOpen ? "▴" : "▾";
+
+        [RelayCommand]
+        private void ToggleExportTray() => IsExportTrayOpen = !IsExportTrayOpen;
+
         public bool ShowErrorSection => HasFailedEntries;
 
         /// <summary>错误区文本：路径 + 原因，整块可选中复制、可导出。</summary>
@@ -278,10 +306,15 @@ namespace RePKG.Gui.ViewModels
             PersistSettings();
         }
 
-        partial void OnPngCompressionLevelChanged(int value) => PersistSettings();
+        partial void OnPngCompressionLevelChanged(int value)
+        {
+            OnPropertyChanged(nameof(OptionsSummaryText));
+            PersistSettings();
+        }
 
         partial void OnConcurrencyChanged(int value)
         {
+            OnPropertyChanged(nameof(OptionsSummaryText));
             if (_suspendSettingsSave)
                 return;
 
@@ -290,6 +323,7 @@ namespace RePKG.Gui.ViewModels
 
         partial void OnEntryConcurrencyChanged(int value)
         {
+            OnPropertyChanged(nameof(OptionsSummaryText));
             if (_suspendSettingsSave)
                 return;
 
@@ -320,7 +354,12 @@ namespace RePKG.Gui.ViewModels
             CancelCommand.NotifyCanExecuteChanged();
         }
 
-        protected override void OnPackagesChanged() => ExportCommand.NotifyCanExecuteChanged();
+        protected override void OnPackagesChanged()
+        {
+            ExportCommand.NotifyCanExecuteChanged();
+            OnPropertyChanged(nameof(SelectedSummaryText));
+            OnPropertyChanged(nameof(OptionsSummaryText));
+        }
 
         /// <summary>
         /// 「随贴图导出材质 JSON」开关的联动：勾选时把 materials/**/*.json 一并选上，

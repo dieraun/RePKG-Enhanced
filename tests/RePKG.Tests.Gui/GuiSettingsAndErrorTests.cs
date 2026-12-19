@@ -96,9 +96,9 @@ namespace RePKG.Tests.Gui
                 Assert.Equal("light", applied);
                 Assert.Equal("light", store.Load().Theme);
 
-                // 非法值在归一化时回落 system，永远不会写进文件。
+                // 仅保留两套主题：旧 system / 非法值统一回落石墨深廊 dark。
                 store.Save(new AppSettings { Theme = "purple" });
-                Assert.Equal("system", store.Load().Theme);
+                Assert.Equal("dark", store.Load().Theme);
             }
             finally
             {
@@ -352,6 +352,42 @@ namespace RePKG.Tests.Gui
 
             window.Close();
         }
+
+        [AvaloniaFact]
+        public void LanguageSwitch_KeepsDropdownSelectionAndOnlyTwoThemes()
+        {
+            var root = SyntheticPkgFactory.CreateWorkDirectory("language-dropdown");
+            try
+            {
+                var localizer = CreateLocalizer();
+                var store = new SettingsStore(Path.Combine(root, "settings.json"));
+                using var vm = new SettingsViewModel(localizer, store, applyTheme: _ => { });
+
+                var language = vm.SelectedLanguage;
+                var theme = vm.SelectedTheme;
+                Assert.NotNull(language);
+                Assert.NotNull(theme);
+                Assert.False(string.IsNullOrWhiteSpace(language!.Name));
+                Assert.Equal(2, vm.ThemeOptions.Count);
+                Assert.Equal(new[] { "dark", "light" }, vm.ThemeOptions.Select(o => o.Value).ToArray());
+                Assert.Equal(new[] { "石墨深廊", "纸素画廊" }, vm.ThemeOptions.Select(o => o.Name).ToArray());
+                Assert.Equal("dark", theme!.Value);
+
+                // 切到英文：选中对象不重建、不置空，名称原位刷新，下拉选中项仍有效。
+                localizer.SetLanguage(AppLanguage.English);
+                Assert.Same(language, vm.SelectedLanguage);
+                Assert.Same(theme, vm.SelectedTheme);
+                Assert.Equal("Follow system", vm.SelectedLanguage!.Name);
+                Assert.Contains(vm.SelectedLanguage, vm.LanguageOptions);
+                Assert.Equal(new[] { "Graphite Gallery", "Paper Gallery" }, vm.ThemeOptions.Select(o => o.Name).ToArray());
+                Assert.Equal("Graphite Gallery", vm.SelectedTheme!.Name);
+            }
+            finally
+            {
+                SyntheticPkgFactory.TryDeleteDirectory(root);
+            }
+        }
+
 
         [AvaloniaFact]
         public void Splash_IsPlainImageWithoutProgressBar()

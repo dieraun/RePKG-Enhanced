@@ -104,6 +104,59 @@ namespace RePKG.Gui.ViewModels
         [ObservableProperty]
         private bool _compatibilityMode;
 
+        /// <summary>输出格式卡：0=JPG(frames) 1=GIF(frames) 2=MP4(图片帧) 3=MP4(内嵌视频+音频) 4=整目录合成 MP4。</summary>
+        [ObservableProperty]
+        private int _selectedFormatIndex = 2;
+
+        public string QualityText => Localizer.Get(QualityIndex switch { 0 => "gui.convert.quality.min", 1 => "gui.convert.quality.veryLow", 2 => "gui.convert.quality.low", 3 => "gui.convert.quality.belowMedium", 4 => "gui.convert.quality.balanced", 5 => "gui.convert.quality.aboveMedium", 6 => "gui.convert.quality.high", 7 => "gui.convert.quality.veryHigh", _ => "gui.convert.quality.max" });
+
+        public string RunButtonText => SelectedFormatIndex switch
+        {
+            0 => Localizer.Get("gui.convert.action.jpg"),
+            1 => Localizer.Get("gui.convert.action.gif"),
+            2 => Localizer.Get("gui.convert.action.mp4"),
+            3 => Localizer.Get("gui.convert.action.mp4Audio"),
+            4 => Localizer.Get("gui.convert.action.compose"),
+            _ => Localizer.Get("gui.convert.action.mp4")
+        };
+
+        public string SelectedFormatHint => SelectedFormatIndex switch
+        {
+            0 => Localizer.IsChinese ? "把图片帧写成逐帧 JPG 序列到 -frames-jpg 目录" : "Write image frames as a JPG sequence into -frames-jpg",
+            1 => Localizer.IsChinese ? "把图片帧编码为循环 GIF 动图到 -frames-gif 目录" : "Encode image frames as an animated GIF into -frames-gif",
+            2 => Localizer.IsChinese ? "把图片帧编码为 H.264 优先的 MP4 视频到 -frames-mp4 目录" : "Encode image frames as an MP4 video into -frames-mp4",
+            3 => Localizer.IsChinese ? "把队列中的视频轨与音频混流为一个 MP4" : "Mux the queued video and audio tracks into one MP4",
+            _ => Localizer.IsChinese ? "扫描整个输入目录并合成为单个视频" : "Scan the input directory and compose one video",
+        };
+
+        partial void OnSelectedFormatIndexChanged(int value)
+        {
+            OnPropertyChanged(nameof(RunButtonText));
+            OnPropertyChanged(nameof(SelectedFormatHint));
+            RunSelectedCommand.NotifyCanExecuteChanged();
+        }
+
+        private bool CanRunSelected() => !IsBusy && SelectedFormatIndex switch
+        {
+            0 or 1 or 2 => ImageCount > 0,
+            3 => VideoCount == 1 && AudioCount > 0,
+            4 => true,
+            _ => false
+        };
+
+        [RelayCommand(CanExecute = nameof(CanRunSelected))]
+        private async Task RunSelectedAsync()
+        {
+            switch (SelectedFormatIndex)
+            {
+                case 0: await ImagesToJpegAsync(); break;
+                case 1: await ImagesToGifAsync(); break;
+                case 2: await ImagesToMp4Async(); break;
+                case 3: await Mp4WithAudioAsync(); break;
+                case 4: await ComposeDirectoryAsync(); break;
+            }
+        }
+
         [ObservableProperty]
         private bool _isBusy;
 
@@ -640,6 +693,7 @@ namespace RePKG.Gui.ViewModels
             ImagesToMp4Command.NotifyCanExecuteChanged();
             Mp4WithAudioCommand.NotifyCanExecuteChanged();
             ComposeDirectoryCommand.NotifyCanExecuteChanged();
+            RunSelectedCommand.NotifyCanExecuteChanged();
             RemoveSelectedCommand.NotifyCanExecuteChanged();
             MoveSelectedUpCommand.NotifyCanExecuteChanged();
             MoveSelectedDownCommand.NotifyCanExecuteChanged();
@@ -652,6 +706,7 @@ namespace RePKG.Gui.ViewModels
         partial void OnQualityIndexChanged(int value)
         {
             OnPropertyChanged(nameof(Quality));
+            OnPropertyChanged(nameof(QualityText));
             PersistSettings();
         }
 

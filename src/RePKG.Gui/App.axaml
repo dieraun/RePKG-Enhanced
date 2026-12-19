@@ -1,401 +1,419 @@
 <Application xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              x:Class="RePKG.Gui.App"
-             RequestedThemeVariant="Default">
+             RequestedThemeVariant="Dark">
   <!--
-    RePKG-Enhanced · TIDAL ATELIER · 冷潮工作台
-    双主题设计令牌：深色取自冷潮蓝黑与松石青，浅色取自雾白银底与深青绿；借鉴公开 Tailwind CSS 色阶的明度关系。
-    零新增依赖、零模糊、零重阴影；颜色/状态/形状集中在此，页面只引用 Wb* 资源。
+    RePKG-Enhanced · GRAPHITE GALLERY / 石墨画廊 (v3)
+    双主题：石墨深廊（深色）/ 纸素画廊（浅色）。颜色一律通过 Gg* 令牌引用。
+    中性石墨与暖纸承载内容；朱橙只作为主行动、选中指示、焦点、进度与链接的信号。
   -->
   <Application.Resources>
     <ResourceDictionary>
       <ResourceDictionary.ThemeDictionaries>
         <ResourceDictionary x:Key="Default">
-          <SolidColorBrush x:Key="WbBgAppBrush" Color="#0B1220" />
-          <LinearGradientBrush x:Key="WbBackdropBrush" StartPoint="0%,0%" EndPoint="100%,100%">
-            <GradientStop Offset="0" Color="#08101D" />
-            <GradientStop Offset="0.55" Color="#0D1728" />
-            <GradientStop Offset="1" Color="#0B1D2A" />
-          </LinearGradientBrush>
-          <SolidColorBrush x:Key="WbBgSurfaceBrush" Color="#111A2B" />
-          <SolidColorBrush x:Key="WbBgSurfaceAltBrush" Color="#17253A" />
-          <SolidColorBrush x:Key="WbBgHoverBrush" Color="#20344D" />
-          <SolidColorBrush x:Key="WbBgSelectedBrush" Color="#1D4050" />
-          <SolidColorBrush x:Key="WbBorderSubtleBrush" Color="#24364D" />
-          <SolidColorBrush x:Key="WbBorderStrongBrush" Color="#3B536E" />
-          <SolidColorBrush x:Key="WbTextPrimaryBrush" Color="#F1F5F9" />
-          <SolidColorBrush x:Key="WbTextSecondaryBrush" Color="#CBD5E1" />
-          <SolidColorBrush x:Key="WbTextMutedBrush" Color="#94A3B8" />
-          <SolidColorBrush x:Key="WbAccentBrush" Color="#2DD4BF" />
-          <SolidColorBrush x:Key="WbAccentHoverBrush" Color="#5EEAD4" />
-          <SolidColorBrush x:Key="WbAccentPressedBrush" Color="#14B8A6" />
-          <SolidColorBrush x:Key="WbOnAccentBrush" Color="#042F2E" />
-          <SolidColorBrush x:Key="WbAccentSoftBrush" Color="#123C3D" />
-          <SolidColorBrush x:Key="WbLinkBrush" Color="#38BDF8" />
-          <SolidColorBrush x:Key="WbSuccessBrush" Color="#4ADE80" />
-          <SolidColorBrush x:Key="WbWarningBrush" Color="#FBBF24" />
-          <SolidColorBrush x:Key="WbDangerBrush" Color="#FB7185" />
-          <SolidColorBrush x:Key="WbDangerSoftBrush" Color="#3A1D2A" />
-          <SolidColorBrush x:Key="WbCanvasBrush" Color="#070D1A" />
-          <SolidColorBrush x:Key="WbCanvasBorderBrush" Color="#1E3048" />
-          <SolidColorBrush x:Key="WbHeroInkBrush" Color="#F8FAFC" />
-          <SolidColorBrush x:Key="WbHeroMutedBrush" Color="#C7D2E0" />
+          <SolidColorBrush x:Key="GgBgAppBrush" Color="#0E0F11" />
+          <SolidColorBrush x:Key="GgBgSurfaceBrush" Color="#16171A" />
+          <SolidColorBrush x:Key="GgBgSurfaceAltBrush" Color="#1D1F23" />
+          <SolidColorBrush x:Key="GgBgHoverBrush" Color="#25282D" />
+          <SolidColorBrush x:Key="GgBgSelectedBrush" Color="#33221B" />
+          <SolidColorBrush x:Key="GgBorderSubtleBrush" Color="#24262B" />
+          <SolidColorBrush x:Key="GgBorderStrongBrush" Color="#393D44" />
+          <SolidColorBrush x:Key="GgTextPrimaryBrush" Color="#EDECE9" />
+          <SolidColorBrush x:Key="GgTextSecondaryBrush" Color="#B5B2AB" />
+          <SolidColorBrush x:Key="GgTextMutedBrush" Color="#827E76" />
+          <SolidColorBrush x:Key="GgAccentBrush" Color="#FF5A36" />
+          <SolidColorBrush x:Key="GgAccentHoverBrush" Color="#FF7455" />
+          <SolidColorBrush x:Key="GgAccentPressedBrush" Color="#E1492A" />
+          <SolidColorBrush x:Key="GgOnAccentBrush" Color="#1A0B06" />
+          <SolidColorBrush x:Key="GgAccentSoftBrush" Color="#33221B" />
+          <SolidColorBrush x:Key="GgSuccessBrush" Color="#58C98A" />
+          <SolidColorBrush x:Key="GgWarningBrush" Color="#E8B45C" />
+          <SolidColorBrush x:Key="GgDangerBrush" Color="#F26666" />
+          <SolidColorBrush x:Key="GgDangerSoftBrush" Color="#3A1E1E" />
+          <SolidColorBrush x:Key="GgCanvasBrush" Color="#08090A" />
+          <SolidColorBrush x:Key="GgCanvasBorderBrush" Color="#202226" />
+          <SolidColorBrush x:Key="GgOnCanvasBrush" Color="#F4F3F0" />
 
-          <!-- 覆盖 Fluent 基础语义键，让系统控件继承同一套色彩 -->
-          <SolidColorBrush x:Key="SystemControlBackgroundAltHighBrush" Color="#0B1220" />
-          <SolidColorBrush x:Key="SystemControlBackgroundAltMediumHighBrush" Color="#0B1220" />
-          <SolidColorBrush x:Key="SystemControlBackgroundAltMediumBrush" Color="#0B1220" />
-          <SolidColorBrush x:Key="SystemControlBackgroundChromeMediumLowBrush" Color="#17253A" />
-          <SolidColorBrush x:Key="SystemControlBackgroundChromeMediumBrush" Color="#17253A" />
-          <SolidColorBrush x:Key="SystemControlBackgroundChromeLowBrush" Color="#0B1220" />
-          <SolidColorBrush x:Key="SystemControlBackgroundBaseLowBrush" Color="#111A2B" />
-          <SolidColorBrush x:Key="SystemControlBackgroundBaseMediumLowBrush" Color="#111A2B" />
-          <SolidColorBrush x:Key="SystemControlBackgroundBaseMediumBrush" Color="#17253A" />
-          <SolidColorBrush x:Key="SystemControlBackgroundBaseHighBrush" Color="#17253A" />
-          <SolidColorBrush x:Key="SystemControlBackgroundListLowBrush" Color="#111A2B" />
-          <SolidColorBrush x:Key="SystemControlBackgroundListMediumBrush" Color="#20344D" />
-          <SolidColorBrush x:Key="SystemControlBackgroundListHighBrush" Color="#1D4050" />
-          <SolidColorBrush x:Key="SystemControlForegroundBaseHighBrush" Color="#F1F5F9" />
-          <SolidColorBrush x:Key="SystemControlForegroundBaseMediumHighBrush" Color="#F1F5F9" />
-          <SolidColorBrush x:Key="SystemControlForegroundBaseMediumBrush" Color="#CBD5E1" />
-          <SolidColorBrush x:Key="SystemControlForegroundBaseMediumLowBrush" Color="#94A3B8" />
-          <SolidColorBrush x:Key="SystemControlForegroundBaseLowBrush" Color="#24364D" />
-          <SolidColorBrush x:Key="SystemControlForegroundAltHighBrush" Color="#F1F5F9" />
-          <SolidColorBrush x:Key="SystemControlForegroundAltMediumHighBrush" Color="#F1F5F9" />
-          <SolidColorBrush x:Key="SystemControlForegroundChromeMediumBrush" Color="#CBD5E1" />
-          <SolidColorBrush x:Key="SystemControlForegroundAccentBrush" Color="#2DD4BF" />
-          <SolidColorBrush x:Key="SystemControlForegroundChromeWhiteBrush" Color="#042F2E" />
-          <SolidColorBrush x:Key="SystemControlHighlightAccentBrush" Color="#2DD4BF" />
-          <SolidColorBrush x:Key="SystemControlHighlightAltAccentBrush" Color="#2DD4BF" />
-          <SolidColorBrush x:Key="SystemControlHighlightAltBaseHighBrush" Color="#F1F5F9" />
-          <SolidColorBrush x:Key="SystemControlHighlightAltBaseMediumHighBrush" Color="#F1F5F9" />
-          <SolidColorBrush x:Key="SystemControlHighlightAltBaseMediumBrush" Color="#CBD5E1" />
-          <SolidColorBrush x:Key="SystemControlHighlightAltBaseLowBrush" Color="#3B536E" />
-          <SolidColorBrush x:Key="SystemControlHighlightListAccentLowBrush" Color="#1D4050" />
-          <SolidColorBrush x:Key="SystemControlHighlightListAccentMediumBrush" Color="#1D4050" />
-          <SolidColorBrush x:Key="SystemControlHighlightListAccentHighBrush" Color="#1D4050" />
-          <SolidColorBrush x:Key="SystemControlHighlightAltListAccentLowBrush" Color="#1D4050" />
-          <SolidColorBrush x:Key="SystemControlHighlightAltListAccentMediumBrush" Color="#1D4050" />
-          <SolidColorBrush x:Key="SystemControlHighlightAltListAccentHighBrush" Color="#1D4050" />
-          <SolidColorBrush x:Key="SystemControlHighlightListLowBrush" Color="#20344D" />
-          <SolidColorBrush x:Key="SystemControlHighlightListMediumBrush" Color="#20344D" />
-          <SolidColorBrush x:Key="SystemControlHighlightListHighBrush" Color="#1D4050" />
-          <SolidColorBrush x:Key="SystemControlHighlightAltListLowBrush" Color="#20344D" />
-          <SolidColorBrush x:Key="SystemControlHighlightAltListMediumBrush" Color="#1D4050" />
-          <SolidColorBrush x:Key="SystemControlHighlightAltListHighBrush" Color="#1D4050" />
-          <SolidColorBrush x:Key="SystemControlHighlightChromeMediumLowBrush" Color="#20344D" />
-          <SolidColorBrush x:Key="SystemControlHighlightChromeAltLowBrush" Color="#20344D" />
-          <SolidColorBrush x:Key="SystemControlHighlightChromeWhiteBrush" Color="#20344D" />
-          <SolidColorBrush x:Key="SystemControlHighlightAltChromeMediumLowBrush" Color="#20344D" />
-          <SolidColorBrush x:Key="SystemControlHyperlinkTextBrush" Color="#38BDF8" />
-          <SolidColorBrush x:Key="SystemControlPageTextBaseHighBrush" Color="#F1F5F9" />
-          <SolidColorBrush x:Key="SystemControlPageTextBaseMediumBrush" Color="#CBD5E1" />
-          <SolidColorBrush x:Key="SystemControlPageBackgroundBaseLowBrush" Color="#0B1220" />
-          <SolidColorBrush x:Key="SystemControlPageBackgroundChromeLowBrush" Color="#0B1220" />
-          <SolidColorBrush x:Key="SystemControlPageBackgroundAltHighBrush" Color="#0B1220" />
-          <SolidColorBrush x:Key="SystemControlPageBackgroundMediumAltMediumBrush" Color="#111A2B" />
-          <SolidColorBrush x:Key="SystemControlDisabledBaseMediumLowBrush" Color="#94A3B8" />
-          <SolidColorBrush x:Key="SystemControlDisabledBaseLowBrush" Color="#24364D" />
-          <SolidColorBrush x:Key="SystemControlDisabledChromeDisabledLowBrush" Color="#3B536E" />
-          <SolidColorBrush x:Key="SystemControlDisabledChromeDisabledHighBrush" Color="#3B536E" />
-          <SolidColorBrush x:Key="SystemControlErrorTextForegroundBrush" Color="#FB7185" />
-          <SolidColorBrush x:Key="SystemControlFocusVisualPrimaryBrush" Color="#2DD4BF" />
-          <SolidColorBrush x:Key="SystemControlFocusVisualSecondaryBrush" Color="#2DD4BF" />
+          <SolidColorBrush x:Key="SystemControlBackgroundAltHighBrush" Color="#0E0F11" />
+          <SolidColorBrush x:Key="SystemControlBackgroundAltMediumHighBrush" Color="#0E0F11" />
+          <SolidColorBrush x:Key="SystemControlBackgroundAltMediumBrush" Color="#0E0F11" />
+          <SolidColorBrush x:Key="SystemControlBackgroundChromeMediumLowBrush" Color="#1D1F23" />
+          <SolidColorBrush x:Key="SystemControlBackgroundChromeMediumBrush" Color="#1D1F23" />
+          <SolidColorBrush x:Key="SystemControlBackgroundChromeLowBrush" Color="#0E0F11" />
+          <SolidColorBrush x:Key="SystemControlBackgroundBaseLowBrush" Color="#16171A" />
+          <SolidColorBrush x:Key="SystemControlBackgroundBaseMediumLowBrush" Color="#16171A" />
+          <SolidColorBrush x:Key="SystemControlBackgroundBaseMediumBrush" Color="#1D1F23" />
+          <SolidColorBrush x:Key="SystemControlBackgroundBaseHighBrush" Color="#1D1F23" />
+          <SolidColorBrush x:Key="SystemControlBackgroundListLowBrush" Color="#16171A" />
+          <SolidColorBrush x:Key="SystemControlBackgroundListMediumBrush" Color="#25282D" />
+          <SolidColorBrush x:Key="SystemControlBackgroundListHighBrush" Color="#33221B" />
+          <SolidColorBrush x:Key="SystemControlForegroundBaseHighBrush" Color="#EDECE9" />
+          <SolidColorBrush x:Key="SystemControlForegroundBaseMediumHighBrush" Color="#EDECE9" />
+          <SolidColorBrush x:Key="SystemControlForegroundBaseMediumBrush" Color="#B5B2AB" />
+          <SolidColorBrush x:Key="SystemControlForegroundBaseMediumLowBrush" Color="#827E76" />
+          <SolidColorBrush x:Key="SystemControlForegroundBaseLowBrush" Color="#24262B" />
+          <SolidColorBrush x:Key="SystemControlForegroundAltHighBrush" Color="#EDECE9" />
+          <SolidColorBrush x:Key="SystemControlForegroundAltMediumHighBrush" Color="#EDECE9" />
+          <SolidColorBrush x:Key="SystemControlForegroundChromeMediumBrush" Color="#B5B2AB" />
+          <SolidColorBrush x:Key="SystemControlForegroundAccentBrush" Color="#FF5A36" />
+          <SolidColorBrush x:Key="SystemControlForegroundChromeWhiteBrush" Color="#F4F3F0" />
+          <SolidColorBrush x:Key="SystemControlHighlightAccentBrush" Color="#FF5A36" />
+          <SolidColorBrush x:Key="SystemControlHighlightAltAccentBrush" Color="#FF5A36" />
+          <SolidColorBrush x:Key="SystemControlHighlightAltBaseHighBrush" Color="#EDECE9" />
+          <SolidColorBrush x:Key="SystemControlHighlightAltBaseMediumHighBrush" Color="#EDECE9" />
+          <SolidColorBrush x:Key="SystemControlHighlightAltBaseMediumBrush" Color="#B5B2AB" />
+          <SolidColorBrush x:Key="SystemControlHighlightAltBaseLowBrush" Color="#393D44" />
+          <SolidColorBrush x:Key="SystemControlHighlightListAccentLowBrush" Color="#33221B" />
+          <SolidColorBrush x:Key="SystemControlHighlightListAccentMediumBrush" Color="#33221B" />
+          <SolidColorBrush x:Key="SystemControlHighlightListAccentHighBrush" Color="#33221B" />
+          <SolidColorBrush x:Key="SystemControlHighlightAltListAccentLowBrush" Color="#33221B" />
+          <SolidColorBrush x:Key="SystemControlHighlightAltListAccentMediumBrush" Color="#33221B" />
+          <SolidColorBrush x:Key="SystemControlHighlightAltListAccentHighBrush" Color="#33221B" />
+          <SolidColorBrush x:Key="SystemControlHighlightListLowBrush" Color="#25282D" />
+          <SolidColorBrush x:Key="SystemControlHighlightListMediumBrush" Color="#25282D" />
+          <SolidColorBrush x:Key="SystemControlHighlightListHighBrush" Color="#33221B" />
+          <SolidColorBrush x:Key="SystemControlHighlightAltListLowBrush" Color="#25282D" />
+          <SolidColorBrush x:Key="SystemControlHighlightAltListMediumBrush" Color="#33221B" />
+          <SolidColorBrush x:Key="SystemControlHighlightAltListHighBrush" Color="#33221B" />
+          <SolidColorBrush x:Key="SystemControlHighlightChromeMediumLowBrush" Color="#25282D" />
+          <SolidColorBrush x:Key="SystemControlHighlightChromeAltLowBrush" Color="#25282D" />
+          <SolidColorBrush x:Key="SystemControlHighlightChromeWhiteBrush" Color="#25282D" />
+          <SolidColorBrush x:Key="SystemControlHighlightAltChromeMediumLowBrush" Color="#25282D" />
+          <SolidColorBrush x:Key="SystemControlHyperlinkTextBrush" Color="#FF5A36" />
+          <SolidColorBrush x:Key="SystemControlPageTextBaseHighBrush" Color="#EDECE9" />
+          <SolidColorBrush x:Key="SystemControlPageTextBaseMediumBrush" Color="#B5B2AB" />
+          <SolidColorBrush x:Key="SystemControlPageBackgroundBaseLowBrush" Color="#0E0F11" />
+          <SolidColorBrush x:Key="SystemControlPageBackgroundChromeLowBrush" Color="#0E0F11" />
+          <SolidColorBrush x:Key="SystemControlPageBackgroundAltHighBrush" Color="#0E0F11" />
+          <SolidColorBrush x:Key="SystemControlPageBackgroundMediumAltMediumBrush" Color="#16171A" />
+          <SolidColorBrush x:Key="SystemControlDisabledBaseMediumLowBrush" Color="#827E76" />
+          <SolidColorBrush x:Key="SystemControlDisabledBaseLowBrush" Color="#24262B" />
+          <SolidColorBrush x:Key="SystemControlDisabledChromeDisabledLowBrush" Color="#393D44" />
+          <SolidColorBrush x:Key="SystemControlDisabledChromeDisabledHighBrush" Color="#393D44" />
+          <SolidColorBrush x:Key="SystemControlErrorTextForegroundBrush" Color="#F26666" />
+          <SolidColorBrush x:Key="SystemControlFocusVisualPrimaryBrush" Color="#FF5A36" />
+          <SolidColorBrush x:Key="SystemControlFocusVisualSecondaryBrush" Color="#FF5A36" />
 
-          <Color x:Key="SystemAccentColor">#2DD4BF</Color>
-          <Color x:Key="SystemAccentColorLight1">#14B8A6</Color>
-          <Color x:Key="SystemAccentColorDark1">#5EEAD4</Color>
-          <Color x:Key="SystemAccentColorLight2">#14B8A6</Color>
-          <Color x:Key="SystemAccentColorDark2">#5EEAD4</Color>
+          <Color x:Key="SystemAccentColor">#FF5A36</Color>
+          <Color x:Key="SystemAccentColorLight1">#FF7455</Color>
+          <Color x:Key="SystemAccentColorDark1">#E1492A</Color>
+          <Color x:Key="SystemAccentColorLight2">#FF7455</Color>
+          <Color x:Key="SystemAccentColorDark2">#E1492A</Color>
         </ResourceDictionary>
         <ResourceDictionary x:Key="Light">
-          <SolidColorBrush x:Key="WbBgAppBrush" Color="#EEF2F6" />
-          <LinearGradientBrush x:Key="WbBackdropBrush" StartPoint="0%,0%" EndPoint="100%,100%">
-            <GradientStop Offset="0" Color="#EEF3F8" />
-            <GradientStop Offset="0.6" Color="#E9F1F6" />
-            <GradientStop Offset="1" Color="#E4F1F1" />
-          </LinearGradientBrush>
-          <SolidColorBrush x:Key="WbBgSurfaceBrush" Color="#FFFFFF" />
-          <SolidColorBrush x:Key="WbBgSurfaceAltBrush" Color="#F6F8FB" />
-          <SolidColorBrush x:Key="WbBgHoverBrush" Color="#E9EFF5" />
-          <SolidColorBrush x:Key="WbBgSelectedBrush" Color="#D9F2EE" />
-          <SolidColorBrush x:Key="WbBorderSubtleBrush" Color="#DCE3EB" />
-          <SolidColorBrush x:Key="WbBorderStrongBrush" Color="#BCC8D5" />
-          <SolidColorBrush x:Key="WbTextPrimaryBrush" Color="#0F172A" />
-          <SolidColorBrush x:Key="WbTextSecondaryBrush" Color="#475569" />
-          <SolidColorBrush x:Key="WbTextMutedBrush" Color="#64748B" />
-          <SolidColorBrush x:Key="WbAccentBrush" Color="#0F766E" />
-          <SolidColorBrush x:Key="WbAccentHoverBrush" Color="#0D625C" />
-          <SolidColorBrush x:Key="WbAccentPressedBrush" Color="#0B514D" />
-          <SolidColorBrush x:Key="WbOnAccentBrush" Color="#F0FDFA" />
-          <SolidColorBrush x:Key="WbAccentSoftBrush" Color="#D9F2EE" />
-          <SolidColorBrush x:Key="WbLinkBrush" Color="#0369A1" />
-          <SolidColorBrush x:Key="WbSuccessBrush" Color="#15803D" />
-          <SolidColorBrush x:Key="WbWarningBrush" Color="#B45309" />
-          <SolidColorBrush x:Key="WbDangerBrush" Color="#BE123C" />
-          <SolidColorBrush x:Key="WbDangerSoftBrush" Color="#FCE7EC" />
-          <SolidColorBrush x:Key="WbCanvasBrush" Color="#0B1626" />
-          <SolidColorBrush x:Key="WbCanvasBorderBrush" Color="#1E3448" />
-          <SolidColorBrush x:Key="WbHeroInkBrush" Color="#F8FAFC" />
-          <SolidColorBrush x:Key="WbHeroMutedBrush" Color="#D7E2EE" />
+          <SolidColorBrush x:Key="GgBgAppBrush" Color="#F4F2ED" />
+          <SolidColorBrush x:Key="GgBgSurfaceBrush" Color="#FBFAF7" />
+          <SolidColorBrush x:Key="GgBgSurfaceAltBrush" Color="#EEEAE1" />
+          <SolidColorBrush x:Key="GgBgHoverBrush" Color="#E8E3D8" />
+          <SolidColorBrush x:Key="GgBgSelectedBrush" Color="#F7DFD2" />
+          <SolidColorBrush x:Key="GgBorderSubtleBrush" Color="#E2DDD2" />
+          <SolidColorBrush x:Key="GgBorderStrongBrush" Color="#C9C2B3" />
+          <SolidColorBrush x:Key="GgTextPrimaryBrush" Color="#1B1A17" />
+          <SolidColorBrush x:Key="GgTextSecondaryBrush" Color="#4B463E" />
+          <SolidColorBrush x:Key="GgTextMutedBrush" Color="#7C766A" />
+          <SolidColorBrush x:Key="GgAccentBrush" Color="#C2410C" />
+          <SolidColorBrush x:Key="GgAccentHoverBrush" Color="#D24B12" />
+          <SolidColorBrush x:Key="GgAccentPressedBrush" Color="#9A3310" />
+          <SolidColorBrush x:Key="GgOnAccentBrush" Color="#FFFFFF" />
+          <SolidColorBrush x:Key="GgAccentSoftBrush" Color="#FBE6DA" />
+          <SolidColorBrush x:Key="GgSuccessBrush" Color="#1E8A55" />
+          <SolidColorBrush x:Key="GgWarningBrush" Color="#9A6410" />
+          <SolidColorBrush x:Key="GgDangerBrush" Color="#C22F2F" />
+          <SolidColorBrush x:Key="GgDangerSoftBrush" Color="#F9E2E0" />
+          <SolidColorBrush x:Key="GgCanvasBrush" Color="#0F1012" />
+          <SolidColorBrush x:Key="GgCanvasBorderBrush" Color="#1F2125" />
+          <SolidColorBrush x:Key="GgOnCanvasBrush" Color="#F4F3F0" />
 
-          <!-- 覆盖 Fluent 基础语义键，让系统控件继承同一套色彩 -->
-          <SolidColorBrush x:Key="SystemControlBackgroundAltHighBrush" Color="#EEF2F6" />
-          <SolidColorBrush x:Key="SystemControlBackgroundAltMediumHighBrush" Color="#EEF2F6" />
-          <SolidColorBrush x:Key="SystemControlBackgroundAltMediumBrush" Color="#EEF2F6" />
-          <SolidColorBrush x:Key="SystemControlBackgroundChromeMediumLowBrush" Color="#F6F8FB" />
-          <SolidColorBrush x:Key="SystemControlBackgroundChromeMediumBrush" Color="#F6F8FB" />
-          <SolidColorBrush x:Key="SystemControlBackgroundChromeLowBrush" Color="#EEF2F6" />
-          <SolidColorBrush x:Key="SystemControlBackgroundBaseLowBrush" Color="#FFFFFF" />
-          <SolidColorBrush x:Key="SystemControlBackgroundBaseMediumLowBrush" Color="#FFFFFF" />
-          <SolidColorBrush x:Key="SystemControlBackgroundBaseMediumBrush" Color="#F6F8FB" />
-          <SolidColorBrush x:Key="SystemControlBackgroundBaseHighBrush" Color="#F6F8FB" />
-          <SolidColorBrush x:Key="SystemControlBackgroundListLowBrush" Color="#FFFFFF" />
-          <SolidColorBrush x:Key="SystemControlBackgroundListMediumBrush" Color="#E9EFF5" />
-          <SolidColorBrush x:Key="SystemControlBackgroundListHighBrush" Color="#D9F2EE" />
-          <SolidColorBrush x:Key="SystemControlForegroundBaseHighBrush" Color="#0F172A" />
-          <SolidColorBrush x:Key="SystemControlForegroundBaseMediumHighBrush" Color="#0F172A" />
-          <SolidColorBrush x:Key="SystemControlForegroundBaseMediumBrush" Color="#475569" />
-          <SolidColorBrush x:Key="SystemControlForegroundBaseMediumLowBrush" Color="#64748B" />
-          <SolidColorBrush x:Key="SystemControlForegroundBaseLowBrush" Color="#DCE3EB" />
-          <SolidColorBrush x:Key="SystemControlForegroundAltHighBrush" Color="#0F172A" />
-          <SolidColorBrush x:Key="SystemControlForegroundAltMediumHighBrush" Color="#0F172A" />
-          <SolidColorBrush x:Key="SystemControlForegroundChromeMediumBrush" Color="#475569" />
-          <SolidColorBrush x:Key="SystemControlForegroundAccentBrush" Color="#0F766E" />
-          <SolidColorBrush x:Key="SystemControlForegroundChromeWhiteBrush" Color="#F0FDFA" />
-          <SolidColorBrush x:Key="SystemControlHighlightAccentBrush" Color="#0F766E" />
-          <SolidColorBrush x:Key="SystemControlHighlightAltAccentBrush" Color="#0F766E" />
-          <SolidColorBrush x:Key="SystemControlHighlightAltBaseHighBrush" Color="#0F172A" />
-          <SolidColorBrush x:Key="SystemControlHighlightAltBaseMediumHighBrush" Color="#0F172A" />
-          <SolidColorBrush x:Key="SystemControlHighlightAltBaseMediumBrush" Color="#475569" />
-          <SolidColorBrush x:Key="SystemControlHighlightAltBaseLowBrush" Color="#BCC8D5" />
-          <SolidColorBrush x:Key="SystemControlHighlightListAccentLowBrush" Color="#D9F2EE" />
-          <SolidColorBrush x:Key="SystemControlHighlightListAccentMediumBrush" Color="#D9F2EE" />
-          <SolidColorBrush x:Key="SystemControlHighlightListAccentHighBrush" Color="#D9F2EE" />
-          <SolidColorBrush x:Key="SystemControlHighlightAltListAccentLowBrush" Color="#D9F2EE" />
-          <SolidColorBrush x:Key="SystemControlHighlightAltListAccentMediumBrush" Color="#D9F2EE" />
-          <SolidColorBrush x:Key="SystemControlHighlightAltListAccentHighBrush" Color="#D9F2EE" />
-          <SolidColorBrush x:Key="SystemControlHighlightListLowBrush" Color="#E9EFF5" />
-          <SolidColorBrush x:Key="SystemControlHighlightListMediumBrush" Color="#E9EFF5" />
-          <SolidColorBrush x:Key="SystemControlHighlightListHighBrush" Color="#D9F2EE" />
-          <SolidColorBrush x:Key="SystemControlHighlightAltListLowBrush" Color="#E9EFF5" />
-          <SolidColorBrush x:Key="SystemControlHighlightAltListMediumBrush" Color="#D9F2EE" />
-          <SolidColorBrush x:Key="SystemControlHighlightAltListHighBrush" Color="#D9F2EE" />
-          <SolidColorBrush x:Key="SystemControlHighlightChromeMediumLowBrush" Color="#E9EFF5" />
-          <SolidColorBrush x:Key="SystemControlHighlightChromeAltLowBrush" Color="#E9EFF5" />
-          <SolidColorBrush x:Key="SystemControlHighlightChromeWhiteBrush" Color="#E9EFF5" />
-          <SolidColorBrush x:Key="SystemControlHighlightAltChromeMediumLowBrush" Color="#E9EFF5" />
-          <SolidColorBrush x:Key="SystemControlHyperlinkTextBrush" Color="#0369A1" />
-          <SolidColorBrush x:Key="SystemControlPageTextBaseHighBrush" Color="#0F172A" />
-          <SolidColorBrush x:Key="SystemControlPageTextBaseMediumBrush" Color="#475569" />
-          <SolidColorBrush x:Key="SystemControlPageBackgroundBaseLowBrush" Color="#EEF2F6" />
-          <SolidColorBrush x:Key="SystemControlPageBackgroundChromeLowBrush" Color="#EEF2F6" />
-          <SolidColorBrush x:Key="SystemControlPageBackgroundAltHighBrush" Color="#EEF2F6" />
-          <SolidColorBrush x:Key="SystemControlPageBackgroundMediumAltMediumBrush" Color="#FFFFFF" />
-          <SolidColorBrush x:Key="SystemControlDisabledBaseMediumLowBrush" Color="#64748B" />
-          <SolidColorBrush x:Key="SystemControlDisabledBaseLowBrush" Color="#DCE3EB" />
-          <SolidColorBrush x:Key="SystemControlDisabledChromeDisabledLowBrush" Color="#BCC8D5" />
-          <SolidColorBrush x:Key="SystemControlDisabledChromeDisabledHighBrush" Color="#BCC8D5" />
-          <SolidColorBrush x:Key="SystemControlErrorTextForegroundBrush" Color="#BE123C" />
-          <SolidColorBrush x:Key="SystemControlFocusVisualPrimaryBrush" Color="#0F766E" />
-          <SolidColorBrush x:Key="SystemControlFocusVisualSecondaryBrush" Color="#0F766E" />
+          <SolidColorBrush x:Key="SystemControlBackgroundAltHighBrush" Color="#F4F2ED" />
+          <SolidColorBrush x:Key="SystemControlBackgroundAltMediumHighBrush" Color="#F4F2ED" />
+          <SolidColorBrush x:Key="SystemControlBackgroundAltMediumBrush" Color="#F4F2ED" />
+          <SolidColorBrush x:Key="SystemControlBackgroundChromeMediumLowBrush" Color="#EEEAE1" />
+          <SolidColorBrush x:Key="SystemControlBackgroundChromeMediumBrush" Color="#EEEAE1" />
+          <SolidColorBrush x:Key="SystemControlBackgroundChromeLowBrush" Color="#F4F2ED" />
+          <SolidColorBrush x:Key="SystemControlBackgroundBaseLowBrush" Color="#FBFAF7" />
+          <SolidColorBrush x:Key="SystemControlBackgroundBaseMediumLowBrush" Color="#FBFAF7" />
+          <SolidColorBrush x:Key="SystemControlBackgroundBaseMediumBrush" Color="#EEEAE1" />
+          <SolidColorBrush x:Key="SystemControlBackgroundBaseHighBrush" Color="#EEEAE1" />
+          <SolidColorBrush x:Key="SystemControlBackgroundListLowBrush" Color="#FBFAF7" />
+          <SolidColorBrush x:Key="SystemControlBackgroundListMediumBrush" Color="#E8E3D8" />
+          <SolidColorBrush x:Key="SystemControlBackgroundListHighBrush" Color="#F7DFD2" />
+          <SolidColorBrush x:Key="SystemControlForegroundBaseHighBrush" Color="#1B1A17" />
+          <SolidColorBrush x:Key="SystemControlForegroundBaseMediumHighBrush" Color="#1B1A17" />
+          <SolidColorBrush x:Key="SystemControlForegroundBaseMediumBrush" Color="#4B463E" />
+          <SolidColorBrush x:Key="SystemControlForegroundBaseMediumLowBrush" Color="#7C766A" />
+          <SolidColorBrush x:Key="SystemControlForegroundBaseLowBrush" Color="#E2DDD2" />
+          <SolidColorBrush x:Key="SystemControlForegroundAltHighBrush" Color="#1B1A17" />
+          <SolidColorBrush x:Key="SystemControlForegroundAltMediumHighBrush" Color="#1B1A17" />
+          <SolidColorBrush x:Key="SystemControlForegroundChromeMediumBrush" Color="#4B463E" />
+          <SolidColorBrush x:Key="SystemControlForegroundAccentBrush" Color="#C2410C" />
+          <SolidColorBrush x:Key="SystemControlForegroundChromeWhiteBrush" Color="#F4F3F0" />
+          <SolidColorBrush x:Key="SystemControlHighlightAccentBrush" Color="#C2410C" />
+          <SolidColorBrush x:Key="SystemControlHighlightAltAccentBrush" Color="#C2410C" />
+          <SolidColorBrush x:Key="SystemControlHighlightAltBaseHighBrush" Color="#1B1A17" />
+          <SolidColorBrush x:Key="SystemControlHighlightAltBaseMediumHighBrush" Color="#1B1A17" />
+          <SolidColorBrush x:Key="SystemControlHighlightAltBaseMediumBrush" Color="#4B463E" />
+          <SolidColorBrush x:Key="SystemControlHighlightAltBaseLowBrush" Color="#C9C2B3" />
+          <SolidColorBrush x:Key="SystemControlHighlightListAccentLowBrush" Color="#F7DFD2" />
+          <SolidColorBrush x:Key="SystemControlHighlightListAccentMediumBrush" Color="#F7DFD2" />
+          <SolidColorBrush x:Key="SystemControlHighlightListAccentHighBrush" Color="#F7DFD2" />
+          <SolidColorBrush x:Key="SystemControlHighlightAltListAccentLowBrush" Color="#F7DFD2" />
+          <SolidColorBrush x:Key="SystemControlHighlightAltListAccentMediumBrush" Color="#F7DFD2" />
+          <SolidColorBrush x:Key="SystemControlHighlightAltListAccentHighBrush" Color="#F7DFD2" />
+          <SolidColorBrush x:Key="SystemControlHighlightListLowBrush" Color="#E8E3D8" />
+          <SolidColorBrush x:Key="SystemControlHighlightListMediumBrush" Color="#E8E3D8" />
+          <SolidColorBrush x:Key="SystemControlHighlightListHighBrush" Color="#F7DFD2" />
+          <SolidColorBrush x:Key="SystemControlHighlightAltListLowBrush" Color="#E8E3D8" />
+          <SolidColorBrush x:Key="SystemControlHighlightAltListMediumBrush" Color="#F7DFD2" />
+          <SolidColorBrush x:Key="SystemControlHighlightAltListHighBrush" Color="#F7DFD2" />
+          <SolidColorBrush x:Key="SystemControlHighlightChromeMediumLowBrush" Color="#E8E3D8" />
+          <SolidColorBrush x:Key="SystemControlHighlightChromeAltLowBrush" Color="#E8E3D8" />
+          <SolidColorBrush x:Key="SystemControlHighlightChromeWhiteBrush" Color="#E8E3D8" />
+          <SolidColorBrush x:Key="SystemControlHighlightAltChromeMediumLowBrush" Color="#E8E3D8" />
+          <SolidColorBrush x:Key="SystemControlHyperlinkTextBrush" Color="#C2410C" />
+          <SolidColorBrush x:Key="SystemControlPageTextBaseHighBrush" Color="#1B1A17" />
+          <SolidColorBrush x:Key="SystemControlPageTextBaseMediumBrush" Color="#4B463E" />
+          <SolidColorBrush x:Key="SystemControlPageBackgroundBaseLowBrush" Color="#F4F2ED" />
+          <SolidColorBrush x:Key="SystemControlPageBackgroundChromeLowBrush" Color="#F4F2ED" />
+          <SolidColorBrush x:Key="SystemControlPageBackgroundAltHighBrush" Color="#F4F2ED" />
+          <SolidColorBrush x:Key="SystemControlPageBackgroundMediumAltMediumBrush" Color="#FBFAF7" />
+          <SolidColorBrush x:Key="SystemControlDisabledBaseMediumLowBrush" Color="#7C766A" />
+          <SolidColorBrush x:Key="SystemControlDisabledBaseLowBrush" Color="#E2DDD2" />
+          <SolidColorBrush x:Key="SystemControlDisabledChromeDisabledLowBrush" Color="#C9C2B3" />
+          <SolidColorBrush x:Key="SystemControlDisabledChromeDisabledHighBrush" Color="#C9C2B3" />
+          <SolidColorBrush x:Key="SystemControlErrorTextForegroundBrush" Color="#C22F2F" />
+          <SolidColorBrush x:Key="SystemControlFocusVisualPrimaryBrush" Color="#C2410C" />
+          <SolidColorBrush x:Key="SystemControlFocusVisualSecondaryBrush" Color="#C2410C" />
 
-          <Color x:Key="SystemAccentColor">#0F766E</Color>
-          <Color x:Key="SystemAccentColorLight1">#0B514D</Color>
-          <Color x:Key="SystemAccentColorDark1">#0D625C</Color>
-          <Color x:Key="SystemAccentColorLight2">#0B514D</Color>
-          <Color x:Key="SystemAccentColorDark2">#0D625C</Color>
+          <Color x:Key="SystemAccentColor">#C2410C</Color>
+          <Color x:Key="SystemAccentColorLight1">#D24B12</Color>
+          <Color x:Key="SystemAccentColorDark1">#9A3310</Color>
+          <Color x:Key="SystemAccentColorLight2">#D24B12</Color>
+          <Color x:Key="SystemAccentColorDark2">#9A3310</Color>
         </ResourceDictionary>
       </ResourceDictionary.ThemeDictionaries>
-
-      <!-- 品牌母题（冷潮青绿 + 天蓝双斜线，只作极小面积点睛，不随主题变色） -->
-      <SolidColorBrush x:Key="WbBrandInkBrush" Color="#07111F" />
-      <SolidColorBrush x:Key="WbBrandEmberBrush" Color="#2DD4BF" />
-      <SolidColorBrush x:Key="WbBrandTideBrush" Color="#60A5FA" />
-      <SolidColorBrush x:Key="WbHeroScrimBrush" Color="#E6081120" />
-      <SolidColorBrush x:Key="WbHeroGlassBrush" Color="#33FFFFFF" />
-      <SolidColorBrush x:Key="WbHeroGlassBorderBrush" Color="#55FFFFFF" />
-      <LinearGradientBrush x:Key="WbHeroShadeBrush" StartPoint="0%,0%" EndPoint="100%,0%">
-        <GradientStop Offset="0" Color="#FA081120" />
-        <GradientStop Offset="0.58" Color="#D9081120" />
-        <GradientStop Offset="1" Color="#33081120" />
-      </LinearGradientBrush>
-
-      <!-- 版式标尺：4px 栅格 -->
       <x:Double x:Key="GapSmall">8</x:Double>
       <x:Double x:Key="GapMedium">12</x:Double>
       <x:Double x:Key="GapLarge">16</x:Double>
-      <x:Double x:Key="WbSpaceXs">4</x:Double>
-      <x:Double x:Key="WbSpaceSm">8</x:Double>
-      <x:Double x:Key="WbSpaceMd">12</x:Double>
-      <x:Double x:Key="WbSpaceLg">16</x:Double>
-      <x:Double x:Key="WbSpaceXl">24</x:Double>
     </ResourceDictionary>
   </Application.Resources>
 
   <Application.Styles>
     <FluentTheme />
 
-    <!-- P0-1 字体：Inter 管西文、思源黑体 SC 管中文；资源缺失时退回系统字体。 -->
     <Style Selector="Window">
-      <Setter Property="Background" Value="{DynamicResource WbBackdropBrush}" />
+      <Setter Property="Background" Value="{DynamicResource GgBgAppBrush}" />
       <Setter Property="TextElement.FontFamily"
               Value="avares://RePKG.Gui/Assets/Fonts/Inter-Regular.ttf#Inter, avares://RePKG.Gui/Assets/Fonts/Inter-Medium.ttf#Inter Medium, avares://RePKG.Gui/Assets/Fonts/SourceHanSansSC-Regular.otf#Source Han Sans SC, Microsoft YaHei UI, Segoe UI" />
-      <Setter Property="TextElement.FontSize" Value="14" />
-      <Setter Property="TextElement.Foreground" Value="{DynamicResource WbTextPrimaryBrush}" />
+      <Setter Property="TextElement.FontSize" Value="13" />
+      <Setter Property="TextElement.Foreground" Value="{DynamicResource GgTextPrimaryBrush}" />
     </Style>
-
     <Style Selector="TextBlock">
-      <Setter Property="Foreground" Value="{DynamicResource WbTextPrimaryBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource GgTextPrimaryBrush}" />
+      <Setter Property="FontSize" Value="13" />
     </Style>
     <Style Selector="SelectableTextBlock">
-      <Setter Property="Foreground" Value="{DynamicResource WbTextSecondaryBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource GgTextSecondaryBrush}" />
+      <Setter Property="FontSize" Value="13" />
     </Style>
-
-    <!-- 等宽数据语言：路径 / 大小 / 版本 / 日志。 -->
     <Style Selector="TextBlock.mono">
       <Setter Property="FontFamily" Value="Cascadia Mono, Sarasa Mono SC, Consolas, Menlo, monospace" />
+      <Setter Property="FontSize" Value="12" />
     </Style>
     <Style Selector="TextBox.mono">
-      <Setter Property="FontFamily" Value="Cascadia Mono, Sarasa Mono SC, Consolas, Menlo, monospace" />
-    </Style>
-    <Style Selector="SelectableTextBlock.mono">
-      <Setter Property="FontFamily" Value="Cascadia Mono, Sarasa Mono SC, Consolas, Menlo, monospace" />
+      <Setter Property="FontFamily" Value="Cascadia Mono, Consolas, Menlo, monospace" />
+      <Setter Property="FontSize" Value="12" />
     </Style>
     <Style Selector="TextBlock.eyebrow">
       <Setter Property="FontFamily" Value="Cascadia Mono, Consolas, monospace" />
       <Setter Property="FontSize" Value="11" />
       <Setter Property="LetterSpacing" Value="1.2" />
-      <Setter Property="Foreground" Value="{DynamicResource WbTextMutedBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource GgTextMutedBrush}" />
     </Style>
-    <Style Selector="TextBlock.display">
-      <Setter Property="FontSize" Value="26" />
+    <Style Selector="TextBlock.pageTitle">
+      <Setter Property="FontSize" Value="22" />
       <Setter Property="FontWeight" Value="SemiBold" />
-      <Setter Property="LetterSpacing" Value="-0.3" />
-      <Setter Property="Foreground" Value="{DynamicResource WbTextPrimaryBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource GgTextPrimaryBrush}" />
     </Style>
-    <Style Selector="TextBlock.data">
-      <Setter Property="FontFamily" Value="Cascadia Mono, Consolas, monospace" />
+    <Style Selector="TextBlock.pageSub">
       <Setter Property="FontSize" Value="12" />
-      <Setter Property="Foreground" Value="{DynamicResource WbTextSecondaryBrush}" />
-    </Style>
-
-    <!-- 表面与分组：靠 1px 描边与底色分层，不用重阴影。 -->
-    <Style Selector="Border.card">
-      <Setter Property="Background" Value="{DynamicResource WbBgSurfaceBrush}" />
-      <Setter Property="BorderThickness" Value="1" />
-      <Setter Property="BorderBrush" Value="{DynamicResource WbBorderSubtleBrush}" />
-      <Setter Property="CornerRadius" Value="10" />
-      <Setter Property="Padding" Value="18,16" />
-    </Style>
-    <Style Selector="Border.wb-panel">
-      <Setter Property="Background" Value="{DynamicResource WbBgSurfaceBrush}" />
-      <Setter Property="BorderThickness" Value="1" />
-      <Setter Property="BorderBrush" Value="{DynamicResource WbBorderSubtleBrush}" />
-      <Setter Property="CornerRadius" Value="10" />
-    </Style>
-    <Style Selector="Border.wb-dock">
-      <Setter Property="Background" Value="{DynamicResource WbBgSurfaceBrush}" />
-      <Setter Property="BorderThickness" Value="1" />
-      <Setter Property="BorderBrush" Value="{DynamicResource WbBorderSubtleBrush}" />
-      <Setter Property="CornerRadius" Value="10" />
-      <Setter Property="Padding" Value="12,10" />
-    </Style>
-    <Style Selector="Border.wb-inset">
-      <Setter Property="Background" Value="{DynamicResource WbBgSurfaceAltBrush}" />
-      <Setter Property="BorderThickness" Value="1" />
-      <Setter Property="BorderBrush" Value="{DynamicResource WbBorderSubtleBrush}" />
-      <Setter Property="CornerRadius" Value="6" />
-      <Setter Property="Padding" Value="10,7" />
-    </Style>
-    <Style Selector="Border.wb-chip">
-      <Setter Property="Background" Value="{DynamicResource WbAccentSoftBrush}" />
-      <Setter Property="CornerRadius" Value="999" />
-      <Setter Property="Padding" Value="10,4" />
+      <Setter Property="Foreground" Value="{DynamicResource GgTextMutedBrush}" />
     </Style>
     <Style Selector="TextBlock.sectionTitle">
       <Setter Property="FontSize" Value="15" />
       <Setter Property="FontWeight" Value="SemiBold" />
-      <Setter Property="Foreground" Value="{DynamicResource WbTextPrimaryBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource GgTextPrimaryBrush}" />
+    </Style>
+    <Style Selector="TextBlock.muted">
+      <Setter Property="Foreground" Value="{DynamicResource GgTextMutedBrush}" />
+      <Setter Property="FontSize" Value="12" />
+    </Style>
+    <Style Selector="TextBlock.display">
+      <Setter Property="FontSize" Value="28" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="Foreground" Value="{DynamicResource GgTextPrimaryBrush}" />
+    </Style>
+    <Style Selector="TextBlock.data">
+      <Setter Property="FontFamily" Value="Cascadia Mono, Consolas, monospace" />
+      <Setter Property="FontSize" Value="12" />
+      <Setter Property="Foreground" Value="{DynamicResource GgTextSecondaryBrush}" />
     </Style>
 
-    <!-- 按钮：静默次级底 + 唯一主行动强调色。 -->
-    <Style Selector="Button">
-      <Setter Property="Background" Value="{DynamicResource WbBgSurfaceAltBrush}" />
-      <Setter Property="Foreground" Value="{DynamicResource WbTextPrimaryBrush}" />
-      <Setter Property="BorderBrush" Value="{DynamicResource WbBorderStrongBrush}" />
+    <Style Selector="Border.card">
+      <Setter Property="Background" Value="{DynamicResource GgBgSurfaceBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource GgBorderSubtleBrush}" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="CornerRadius" Value="10" />
+      <Setter Property="Padding" Value="16" />
+    </Style>
+    <Style Selector="Border.panel">
+      <Setter Property="Background" Value="{DynamicResource GgBgSurfaceBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource GgBorderSubtleBrush}" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="CornerRadius" Value="10" />
+    </Style>
+    <Style Selector="Border.inset">
+      <Setter Property="Background" Value="{DynamicResource GgBgSurfaceAltBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource GgBorderSubtleBrush}" />
       <Setter Property="BorderThickness" Value="1" />
       <Setter Property="CornerRadius" Value="6" />
-      <Setter Property="Padding" Value="13,6" />
+      <Setter Property="Padding" Value="10,7" />
+    </Style>
+    <Style Selector="Border.chip">
+      <Setter Property="Background" Value="{DynamicResource GgAccentSoftBrush}" />
+      <Setter Property="CornerRadius" Value="999" />
+      <Setter Property="Padding" Value="10,4" />
+    </Style>
+    <Style Selector="Border.hairline">
+      <Setter Property="Background" Value="{DynamicResource GgBorderSubtleBrush}" />
+      <Setter Property="Height" Value="1" />
+      <Setter Property="HorizontalAlignment" Value="Stretch" />
+    </Style>
+
+    <Style Selector="Button">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="Foreground" Value="{DynamicResource GgTextPrimaryBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource GgBorderStrongBrush}" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="CornerRadius" Value="6" />
+      <Setter Property="Padding" Value="13,5" />
       <Setter Property="MinHeight" Value="32" />
       <Setter Property="FontSize" Value="13" />
       <Setter Property="FontWeight" Value="Medium" />
     </Style>
     <Style Selector="Button:pointerover /template/ ContentPresenter#PART_ContentPresenter">
-      <Setter Property="Background" Value="{DynamicResource WbBgHoverBrush}" />
-      <Setter Property="BorderBrush" Value="{DynamicResource WbBorderStrongBrush}" />
-      <Setter Property="Foreground" Value="{DynamicResource WbTextPrimaryBrush}" />
+      <Setter Property="Background" Value="{DynamicResource GgBgHoverBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource GgBorderStrongBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource GgTextPrimaryBrush}" />
     </Style>
     <Style Selector="Button:pressed /template/ ContentPresenter#PART_ContentPresenter">
-      <Setter Property="Background" Value="{DynamicResource WbBgSelectedBrush}" />
-      <Setter Property="Foreground" Value="{DynamicResource WbTextPrimaryBrush}" />
+      <Setter Property="Background" Value="{DynamicResource GgBgSelectedBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource GgTextPrimaryBrush}" />
     </Style>
     <Style Selector="Button.primary">
-      <Setter Property="Background" Value="{DynamicResource WbAccentBrush}" />
-      <Setter Property="Foreground" Value="{DynamicResource WbOnAccentBrush}" />
-      <Setter Property="BorderBrush" Value="{DynamicResource WbAccentBrush}" />
+      <Setter Property="Background" Value="{DynamicResource GgAccentBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource GgOnAccentBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource GgAccentBrush}" />
       <Setter Property="FontWeight" Value="SemiBold" />
     </Style>
     <Style Selector="Button.primary:pointerover /template/ ContentPresenter#PART_ContentPresenter">
-      <Setter Property="Background" Value="{DynamicResource WbAccentHoverBrush}" />
-      <Setter Property="BorderBrush" Value="{DynamicResource WbAccentHoverBrush}" />
-      <Setter Property="Foreground" Value="{DynamicResource WbOnAccentBrush}" />
+      <Setter Property="Background" Value="{DynamicResource GgAccentHoverBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource GgAccentHoverBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource GgOnAccentBrush}" />
     </Style>
     <Style Selector="Button.primary:pressed /template/ ContentPresenter#PART_ContentPresenter">
-      <Setter Property="Background" Value="{DynamicResource WbAccentPressedBrush}" />
-      <Setter Property="BorderBrush" Value="{DynamicResource WbAccentPressedBrush}" />
-      <Setter Property="Foreground" Value="{DynamicResource WbOnAccentBrush}" />
+      <Setter Property="Background" Value="{DynamicResource GgAccentPressedBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource GgAccentPressedBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource GgOnAccentBrush}" />
     </Style>
     <Style Selector="Button.ghost">
       <Setter Property="Background" Value="Transparent" />
       <Setter Property="BorderBrush" Value="Transparent" />
-      <Setter Property="Foreground" Value="{DynamicResource WbTextSecondaryBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource GgTextSecondaryBrush}" />
     </Style>
     <Style Selector="Button.ghost:pointerover /template/ ContentPresenter#PART_ContentPresenter">
-      <Setter Property="Background" Value="{DynamicResource WbBgHoverBrush}" />
+      <Setter Property="Background" Value="{DynamicResource GgBgHoverBrush}" />
       <Setter Property="BorderBrush" Value="Transparent" />
-      <Setter Property="Foreground" Value="{DynamicResource WbTextPrimaryBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource GgTextPrimaryBrush}" />
+    </Style>
+    <Style Selector="Button.danger">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderBrush" Value="{DynamicResource GgDangerBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource GgDangerBrush}" />
+    </Style>
+    <Style Selector="Button.danger:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource GgDangerSoftBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource GgDangerBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource GgDangerBrush}" />
+    </Style>
+    <Style Selector="Button.icon">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderBrush" Value="Transparent" />
+      <Setter Property="Foreground" Value="{DynamicResource GgTextSecondaryBrush}" />
+      <Setter Property="Padding" Value="6" />
+      <Setter Property="MinHeight" Value="28" />
+      <Setter Property="MinWidth" Value="28" />
+    </Style>
+    <Style Selector="Button.icon:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource GgAccentSoftBrush}" />
+      <Setter Property="BorderBrush" Value="Transparent" />
+      <Setter Property="Foreground" Value="{DynamicResource GgAccentBrush}" />
+    </Style>
+    <Style Selector="Button.rail">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderBrush" Value="Transparent" />
+      <Setter Property="Foreground" Value="{DynamicResource GgTextMutedBrush}" />
+      <Setter Property="Padding" Value="0" />
+      <Setter Property="Width" Value="56" />
+      <Setter Property="MinHeight" Value="54" />
+      <Setter Property="CornerRadius" Value="10" />
+    </Style>
+    <Style Selector="Button.rail:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource GgBgHoverBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource GgTextPrimaryBrush}" />
+      <Setter Property="BorderBrush" Value="Transparent" />
+    </Style>
+    <Style Selector="Button.rail.active">
+      <Setter Property="Background" Value="{DynamicResource GgAccentSoftBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource GgAccentBrush}" />
+    </Style>
+    <Style Selector="Button.rail.active:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource GgAccentSoftBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource GgAccentBrush}" />
+      <Setter Property="BorderBrush" Value="Transparent" />
     </Style>
     <Style Selector="Button:disabled">
       <Setter Property="Opacity" Value="0.4" />
     </Style>
 
-    <!-- 输入控件：凹入底面 + 冷/暖描边；Tab 采用连接式选中面。 -->
     <Style Selector="TextBox">
-      <Setter Property="Background" Value="{DynamicResource WbBgSurfaceAltBrush}" />
-      <Setter Property="Foreground" Value="{DynamicResource WbTextPrimaryBrush}" />
-      <Setter Property="BorderBrush" Value="{DynamicResource WbBorderStrongBrush}" />
+      <Setter Property="Background" Value="{DynamicResource GgBgSurfaceAltBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource GgTextPrimaryBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource GgBorderStrongBrush}" />
       <Setter Property="BorderThickness" Value="1" />
       <Setter Property="CornerRadius" Value="6" />
       <Setter Property="MinHeight" Value="32" />
+      <Setter Property="FontSize" Value="13" />
     </Style>
     <Style Selector="ComboBox">
-      <Setter Property="Background" Value="{DynamicResource WbBgSurfaceAltBrush}" />
-      <Setter Property="Foreground" Value="{DynamicResource WbTextPrimaryBrush}" />
-      <Setter Property="BorderBrush" Value="{DynamicResource WbBorderStrongBrush}" />
+      <Setter Property="Background" Value="{DynamicResource GgBgSurfaceAltBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource GgTextPrimaryBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource GgBorderStrongBrush}" />
       <Setter Property="BorderThickness" Value="1" />
       <Setter Property="MinHeight" Value="32" />
+      <Setter Property="FontSize" Value="13" />
     </Style>
     <Style Selector="NumericUpDown">
-      <Setter Property="Foreground" Value="{DynamicResource WbTextPrimaryBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource GgTextPrimaryBrush}" />
       <Setter Property="MinHeight" Value="32" />
+      <Setter Property="FontSize" Value="13" />
     </Style>
     <Style Selector="CheckBox">
-      <Setter Property="Foreground" Value="{DynamicResource WbTextSecondaryBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource GgTextSecondaryBrush}" />
       <Setter Property="FontSize" Value="13" />
     </Style>
     <Style Selector="RadioButton">
-      <Setter Property="Foreground" Value="{DynamicResource WbTextSecondaryBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource GgTextSecondaryBrush}" />
+      <Setter Property="FontSize" Value="13" />
     </Style>
     <Style Selector="CheckBox:disabled">
       <Setter Property="Opacity" Value="0.4" />
@@ -403,66 +421,45 @@
     <Style Selector="RadioButton:disabled">
       <Setter Property="Opacity" Value="0.4" />
     </Style>
-
-    <Style Selector="TabItem">
-      <Setter Property="Background" Value="Transparent" />
-      <Setter Property="Foreground" Value="{DynamicResource WbTextSecondaryBrush}" />
-      <Setter Property="FontSize" Value="14" />
-      <Setter Property="FontWeight" Value="Medium" />
-      <Setter Property="MinHeight" Value="38" />
-      <Setter Property="Padding" Value="16,8" />
-      <Setter Property="CornerRadius" Value="8,8,0,0" />
-    </Style>
-    <Style Selector="TabItem:pointerover">
-      <Setter Property="Foreground" Value="{DynamicResource WbTextPrimaryBrush}" />
-      <Setter Property="Background" Value="{DynamicResource WbBgHoverBrush}" />
-    </Style>
-    <Style Selector="TabItem:selected">
-      <Setter Property="Foreground" Value="{DynamicResource WbTextPrimaryBrush}" />
-      <Setter Property="Background" Value="{DynamicResource WbBgSurfaceBrush}" />
-      <Setter Property="FontWeight" Value="SemiBold" />
-    </Style>
-
     <Style Selector="ListBoxItem">
-      <Setter Property="Foreground" Value="{DynamicResource WbTextPrimaryBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource GgTextPrimaryBrush}" />
       <Setter Property="Padding" Value="8,5" />
       <Setter Property="Margin" Value="0,1" />
       <Setter Property="CornerRadius" Value="6" />
       <Setter Property="MinHeight" Value="30" />
     </Style>
     <Style Selector="ListBoxItem:pointerover /template/ ContentPresenter#PART_ContentPresenter">
-      <Setter Property="Background" Value="{DynamicResource WbBgHoverBrush}" />
+      <Setter Property="Background" Value="{DynamicResource GgBgHoverBrush}" />
     </Style>
     <Style Selector="ListBoxItem:selected /template/ ContentPresenter#PART_ContentPresenter">
-      <Setter Property="Background" Value="{DynamicResource WbBgSelectedBrush}" />
-      <Setter Property="Foreground" Value="{DynamicResource WbTextPrimaryBrush}" />
+      <Setter Property="Background" Value="{DynamicResource GgBgSelectedBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource GgTextPrimaryBrush}" />
     </Style>
     <Style Selector="TreeViewItem">
-      <Setter Property="Foreground" Value="{DynamicResource WbTextPrimaryBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource GgTextPrimaryBrush}" />
       <Setter Property="MinHeight" Value="28" />
     </Style>
     <Style Selector="ToolTip">
-      <Setter Property="Background" Value="{DynamicResource WbBgSurfaceAltBrush}" />
-      <Setter Property="Foreground" Value="{DynamicResource WbTextPrimaryBrush}" />
-      <Setter Property="BorderBrush" Value="{DynamicResource WbBorderStrongBrush}" />
+      <Setter Property="Background" Value="{DynamicResource GgBgSurfaceBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource GgTextPrimaryBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource GgBorderStrongBrush}" />
       <Setter Property="BorderThickness" Value="1" />
       <Setter Property="CornerRadius" Value="6" />
       <Setter Property="Padding" Value="9,6" />
       <Setter Property="TextElement.FontFamily" Value="Microsoft YaHei UI, Segoe UI, Arial" />
-      <Setter Property="MaxWidth" Value="720" />
+      <Setter Property="MaxWidth" Value="320" />
     </Style>
     <Style Selector="ToolTip TextBlock">
       <Setter Property="TextWrapping" Value="Wrap" />
     </Style>
-
     <Style Selector="ProgressBar">
       <Setter Property="MinHeight" Value="4" />
       <Setter Property="Height" Value="4" />
-      <Setter Property="Foreground" Value="{DynamicResource WbAccentBrush}" />
-      <Setter Property="Background" Value="{DynamicResource WbBgSurfaceAltBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource GgAccentBrush}" />
+      <Setter Property="Background" Value="{DynamicResource GgBgSurfaceAltBrush}" />
     </Style>
     <Style Selector="Separator">
-      <Setter Property="Background" Value="{DynamicResource WbBorderSubtleBrush}" />
+      <Setter Property="Background" Value="{DynamicResource GgBorderSubtleBrush}" />
     </Style>
   </Application.Styles>
 </Application>
