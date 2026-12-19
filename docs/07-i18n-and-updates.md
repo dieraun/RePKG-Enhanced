@@ -39,7 +39,7 @@
 
 | 需求 | 实现 |
 |---|---|
-| 构建版本 / 完整版本号 | `AppInfo.Version` / `AppInfo.InformationalVersion`（阶段 7 当时 `Directory.Build.props` 的 `Version=2.0.0`；当前版本为 `5.0.0`） |
+| 构建版本 / 完整版本号 | `AppInfo.Version` / `AppInfo.InformationalVersion`（阶段 7 当时 `Directory.Build.props` 的 `Version=2.0.0`；当前版本为 `5.1.0`） |
 | 作者 / 仓库 / 许可 | `AppInfo.Author = "dieraun"`、`RepositoryUrl`、`LicenseName = "MIT"` |
 | 运行环境 | `AppInfo.RuntimeDescription`（`.NET 10.0.12 · win-x64`） |
 | 检查更新 | `UpdateChecker.CheckAsync` → `GET https://api.github.com/repos/dieraun/RePKG-Enhanced/releases/latest` |
@@ -64,7 +64,7 @@ repkg --check-update            # 唯一联网的命令
 set REPKG_LANG=en               # 环境变量（优先级低于 --lang，高于 settings.json）
 ```
 
-阶段 7 当时 `--version` 输出 `repkg 2.0.0`（当前版本以 `Directory.Build.props` 为准）；退出码语义不变：`0` 成功、`1` 部分失败、`2` 用法错误、`130` 用户取消。
+阶段 7 当时 `--version` 输出 `repkg 2.0.0`（当前 v5.1.0，版本以 `Directory.Build.props` 为准）；退出码语义不变：`0` 成功、`1` 部分失败、`2` 用法错误、`130` 用户取消。
 
 ## 5. 构建卫生（磁盘占用）
 

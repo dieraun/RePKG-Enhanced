@@ -17,6 +17,15 @@ There is exactly one parser core and one export queue — **the CLI and the GUI 
 
 ---
 
+## What's new in 5.1.0
+
+- **One TEX pipeline for preview, export and CLI (Phases 0–3).** Immutable `TexInfo` metadata, a metadata-only `TexProbe`, `MipmapSelectionPolicy` moved into Application, a pooled `TexDecoder` and one `ITexImageEncoder` contract now replace the old reader/converter assembly in all product paths. The legacy readers remain only as compatibility adapters for historical tests.
+- **Much lower peak memory on large textures.** On the fixed benchmark corpus, a 4096×4096 RGBA texture dropped from **163.1 MiB to 99.9–100.0 MiB (-38.7%)** peak working set, and a 4096×4096 DXT5 texture from **183.0 MiB to 119.5–120.0 MiB (-34.5%)**. LZ4/DXT decode directly into pooled buffers, RGBA is encoded to PNG through a pinned buffer without a second 64 MiB-class copy, and the large-input GIF/video samples stay flat.
+- **Cheaper discovery, more selective decoding.** `TexProbe` records every mipmap's offset/size/format while skipping pixel bytes — less than 1 KiB is read from a large texture header. TEX preview opens the source **once instead of three times**, decoding only the selected layer; package entry lookup is O(1), and parser metadata remains single-source in Application.
+- **Cancellation and actionable errors through the whole path.** Cancellation reaches metadata probing, LZ4, DXT block rows and per-frame GIF encoding; a 4096×4096 DXT cancellation test responds in **under 100 ms**. Ten `TexErrorCode` values map to distinct Chinese/English explanations in the error area instead of guessing from exception text. Size/budget limits still downgrade to raw `.tex` where that was the established behaviour.
+- **Source-audit reliability fixes shipped in 5.1.0.** The B1–B16 / O1–O8 remediation is included: weighted byte-budget concurrency and shared target locks for exports, correct pause/resume/cancel and final-state settlement, full `Clone`/JSONC round-trips and malformed-settings resilience, sanitized output paths, preview cache reuse across language switches, single-flight compatibility confirmation, bounded parallel manifest loading and deterministic cleanup.
+- **Correctness is unchanged where it matters.** Clean Release build: **0 warnings / 0 errors**. Test suite: **638 passed, 0 failed** (2 gated BigFiles tests remain opt-in). All **28 golden outputs are byte-identical**, and all 18 real workshop TEX files produced identical PNG/video pixels and metadata through the old and new pipelines. Real image- and video-class packages were exercised end to end through preview, full unpack and conversion.
+
 ## What's new in 5.0.0
 
 - **Graphite Gallery is the default.** A fresh install, a settings file without `theme`, or a legacy `light`/`system` value all start in the dark Graphite Gallery. Settings schema v7 → v8 rewrites those old theme values to `dark` once. Light Paper Gallery is entered only when you choose it in Settings, and that explicit choice survives restarts.
@@ -159,7 +168,7 @@ Composition runs in-process and prefers **H.264** through the platform encoders 
 
 ## Download
 
-Grab the latest Windows x64 build from [Releases](https://github.com/dieraun/RePKG-Enhanced/releases/latest). Current release: **v5.0.0** (GUI + CLI, Windows x64):
+Grab the latest Windows x64 build from [Releases](https://github.com/dieraun/RePKG-Enhanced/releases/latest). Current release: **v5.1.0** (GUI + CLI, Windows x64):
 
 | File | Contents |
 |---|---|
@@ -293,7 +302,7 @@ $env:REPKG_BIG_TMP   = 'D:\tmp\repkg-bigfiles'
 dotnet test tests\RePKG.Tests.BigFiles -c Release
 ```
 
-Current test size (v5.0.0 working tree): `RePKG.Tests.Shared` 383 + `RePKG.Tests` 56 + `RePKG.Tests.Cli` 38 + `RePKG.Tests.Gui` 142 + `RePKG.Tests.Muxing` 19 = **638 unit/integration tests**, plus 2 gated large-file tests. v5 adds 14 regressions for schema migration, light-theme tokens, motion timing, the Convert layout and light error dialogs; the follow-up source-audit remediation adds 65 more (Shared +44, Gui +21) covering the weighted concurrency gate, full-property Clone/round-trip, non-object JSON, unpack selection notifications, sanitized paths, failure-detail race, live language switching, pause/resume/cancel and more. See the [remediation verification record](docs/12-v5.0.0-review-remediation.md). A follow-up refactor (Phases 0–3) unified TEX probing, mipmap selection, decoding and encoding; see docs/13–16.
+Current test size (v5.1.0 working tree): `RePKG.Tests.Shared` 383 + `RePKG.Tests` 56 + `RePKG.Tests.Cli` 38 + `RePKG.Tests.Gui` 142 + `RePKG.Tests.Muxing` 19 = **638 unit/integration tests**, plus 2 gated large-file tests. This is 90 more than the v5.0.0 release: the B1–B16 / O1–O8 source-audit remediation adds 65 (Shared +44, Gui +21) for concurrency budgets, full-property clone/round-trip, malformed JSON, selection notifications, sanitized paths, failure settlement, live language switching and cancel/pause; the Phase 0–3 refactor adds 25 (Shared +11, Tests +11, Gui +3) covering package indexing, single-stream preview, strict TEX metadata, decode budgets/LZ4/DXT errors, cancellation, and localized TexErrorCode explanations. See the [remediation verification record](docs/12-v5.0.0-review-remediation.md) and [refactor records](docs/15-refactor-phase2.md).
 
 ### Publishing (Windows x64, NativeAOT)
 
@@ -317,7 +326,7 @@ So this project takes a different route: `libSkiaSharp.dll` / `libHarfBuzzSharp.
 ## Project layout
 
 ```
-src/RePKG.Core         Parser core (netstandard2.0, minimal changes to upstream code)
+src/RePKG.Core         Parser core and immutable TEX metadata (net10.0; upstream code kept with minimal changes)
 src/RePKG.Application  Streaming reads, TEX decoding, GIF encoding (net10.0)
 src/RePKG.Shared       Export queue, atomic writes, path validation, JSONL log, manifest, native bootstrap
 src/RePKG.Cli          Command-line entry point (repkg)

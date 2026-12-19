@@ -17,6 +17,15 @@
 
 ---
 
+## 5.1.0 新变化
+
+- **预览、导出与 CLI 共用一条 TEX 管线（Phase 0–3）**：新增不可变 `TexInfo` 元数据、只读 `TexProbe`、迁入 Application 的 `MipmapSelectionPolicy`、池化 `TexDecoder` 与统一 `ITexImageEncoder`；旧读取/转码装配栈退出产品路径，旧入口仅作为历史测试的兼容适配器保留。
+- **大纹理峰值内存明显下降**：固定语料实测，4096×4096 RGBA 峰值工作集由 **163.1 MiB 降到 99.9–100.0 MiB（-38.7%）**，4096×4096 DXT5 由 **183.0 MiB 降到 119.5–120.0 MiB（-34.5%）**。LZ4/DXT 直接解码到池化缓冲，RGBA 经 pinned 缓冲零拷贝编码 PNG，不再复制第二份 64 MiB 级像素；GIF 与大载荷视频样本基本持平。
+- **元数据更省、只解所需**：`TexProbe` 记录每层 mipmap 的偏移/大小/格式并跳过像素区，大纹理探测实际读取 **不足 1 KiB**；TEX 预览由 **3 次开流合并为 1 次**，只 seek 解码选中的一级；包条目查找为 O(1)，解析元数据只在 Application 维护一份。
+- **取消与可读错误贯穿全链路**：取消覆盖元数据探测、LZ4、DXT 块行与逐帧 GIF 编码，4096×4096 DXT 解码中途取消测试在 **100 ms 内**返回；10 类 `TexErrorCode` 在错误区各有独立中英文解释，不再从异常消息猜原因。尺寸/预算超限时仍按原有语义降级导出原始 `.tex`。
+- **源码审查修复随 5.1.0 一并发布**：包含 B1–B16 / O1–O8 全部落地——导出并发按实际字节额度控制并共享目标锁，暂停/继续/取消与失败终态正确结算，设置 `Clone`/JSONC 往返完整且损坏 JSON 不挡启动，输出路径净化与保留设备名处理，切换语言复用预览缓存并按当前语言重算描述，兼容模式确认单飞，包清单有界并行加载、原生资源确定释放。
+- **正确性基线不回退**：Release 全量干净构建 **0 warning / 0 error**；**638 项通过、0 失败**（2 项大文件门禁仍需显式开启）；**28 项金样本逐字节一致**；18 个真实工坊 TEX 经新旧管线生成的 PNG/视频字节与元数据全部一致。图片类与视频类真实样本已通过预览、完整解包与转换的本机端到端验收。
+
 ## 5.0.0 新变化
 
 - **默认进入「石墨深廊」**：全新安装、缺少 `theme` 或旧版遗留 `light`/`system` 配置统一使用默认深色；设置 schema 升到 v8，旧主题字段一次性迁回 `dark` 并写回。只有在设置页主动选择「纸素画廊」后才进入浅色，而且重启保持。
@@ -159,7 +168,7 @@ Assert.True(allocated < 32 * 1024 * 1024);   // 实测 1.0 MiB
 
 ## 下载
 
-到 [Releases](https://github.com/dieraun/RePKG-Enhanced/releases/latest) 取最新 Windows x64 产物。当前发布版本：**v5.0.0**（GUI + CLI，Windows x64）：
+到 [Releases](https://github.com/dieraun/RePKG-Enhanced/releases/latest) 取最新 Windows x64 产物。当前发布版本：**v5.1.0**（GUI + CLI，Windows x64）：
 
 | 文件 | 内容 |
 |---|---|
@@ -293,7 +302,7 @@ $env:REPKG_BIG_TMP   = 'D:\tmp\repkg-bigfiles'
 dotnet test tests\RePKG.Tests.BigFiles -c Release
 ```
 
-当前测试规模（v5.0.0 工作树）：`RePKG.Tests.Shared` 383 + `RePKG.Tests` 56 + `RePKG.Tests.Cli` 38 + `RePKG.Tests.Gui` 142 + `RePKG.Tests.Muxing` 19 = **638 个单元/集成测试**，外加 2 个大文件门禁。v5 新增 14 项主题迁移、浅色令牌、动效时长、转换页结构和浅色错误窗回归；随后的源码审查修复又补了 65 项（Shared +44、Gui +21），覆盖并发字节门、Clone/往返、非对象 JSON、卸载页选中通知、净化路径、失败明细竞态、真实语言切换、暂停/继续/取消等。详见 [源码审查修复验收记录](docs/12-v5.0.0-review-remediation.md)。 随后完成 TEX 探测/选层/解码/编码统一重构（Phase 0–3），详见 docs/13–16。
+当前测试规模（v5.1.0 工作树）：`RePKG.Tests.Shared` 383 + `RePKG.Tests` 56 + `RePKG.Tests.Cli` 38 + `RePKG.Tests.Gui` 142 + `RePKG.Tests.Muxing` 19 = **638 个单元/集成测试**，外加 2 个大文件门禁。这比 v5.0.0 正式版多 90 项：B1–B16 / O1–O8 源码审查修复补了 65 项（Shared +44、Gui +21），覆盖并发字节额度、全属性 Clone/往返、损坏 JSON、选中通知、净化路径、失败终态结算、真实语言切换、暂停/继续/取消等；Phase 0–3 重构又新增 25 项（Shared +11、Tests +11、Gui +3），覆盖包索引、预览单次开流、严格 TEX 元数据探测、解码预算/LZ4/DXT 错误码、取消响应与 TexErrorCode 中英文文案。详见 [源码审查修复验收记录](docs/12-v5.0.0-review-remediation.md) 与 [重构验收记录](docs/15-refactor-phase2.md)。
 
 ### 发布（Windows x64，NativeAOT）
 
@@ -317,7 +326,7 @@ dotnet publish src\RePKG.Gui\RePKG.Gui.csproj -c Release -r win-x64 -o artifacts
 ## 项目结构
 
 ```
-src/RePKG.Core         解析内核（netstandard2.0，上游代码最小改动）
+src/RePKG.Core         解析内核与不可变 TEX 元数据（net10.0，上游代码最小改动）
 src/RePKG.Application  流式读取、TEX 解码、GIF 编码（net10.0）
 src/RePKG.Shared       导出队列、原子写入、路径校验、JSONL 日志、资源清单、原生库引导
 src/RePKG.Cli          命令行入口（repkg）
