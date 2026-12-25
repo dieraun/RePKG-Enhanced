@@ -1,31 +1,34 @@
 {
   "Schema": 1,
   "Platform": "win-x64",
-  "Description": "v5.0.0 pre-refactor byte-for-byte output baseline; manifest.json packagePath is normalized to \u003Cgolden-package\u003E",
+  "Description": "v5.0.0 pre-refactor byte-for-byte output baseline; manifest.json packagePath is normalized to <golden-package>",
   "Files": {
     "dxt1_boundary/metadata.json": {
       "Sha256": "9b84f8847b65251f94fefb2826933dd7e784044dbb9af80753341a6eed058f75",
       "Bytes": 160
     },
     "dxt1_boundary/output.png": {
-      "Sha256": "68fbd921b8abce27333644b6faaf1692e032ef095f8b329a69d7844ea3d6a3dd",
-      "Bytes": 130
+      "Sha256": "be5de06ea829a975ade0394f5309f1fe8b0c1abfa4ff59658b7c7992993d2312",
+      "Bytes": 134,
+      "PixelSha256": "e5ae7d853d45ed6655cdbe3f4aaa36df45bfb971789bd1dddb221908b134e777"
     },
     "dxt3_boundary/metadata.json": {
       "Sha256": "68020d356d95b175c47007282510756794520b76d172a91931d2a37b7451b388",
       "Bytes": 160
     },
     "dxt3_boundary/output.png": {
-      "Sha256": "e2ba64b9ece9797aceae1b8bd62bb83af00f2464453b119d171bf668fd399304",
-      "Bytes": 209
+      "Sha256": "fc9960aebe193f5cca3a9d8dcc3fb05921fa53e6f34a132e3959279b7edbf190",
+      "Bytes": 209,
+      "PixelSha256": "17346bdc876bd7801e797369a301123c6832dcce4da55f352f63378418736c93"
     },
     "dxt5_boundary/metadata.json": {
       "Sha256": "949ab2a1d8102fb7259fe351bd29e11ce0b617202f54fcd7ae90a97bcc878438",
       "Bytes": 160
     },
     "dxt5_boundary/output.png": {
-      "Sha256": "c5a7845b0248fcd91f074af0cc2135c7ad12f41ff5642a2b3423bf91cd2598b8",
-      "Bytes": 331
+      "Sha256": "c8ce78142cc7adc0e10b056ce73a525cb1a82aa73f74662b94f4f78c801e619b",
+      "Bytes": 332,
+      "PixelSha256": "c19df928b7244dbf108214bf97e93c3794fa42b507900359d014e5afadcc14f7"
     },
     "gif_crop_multi_image/metadata.json": {
       "Sha256": "b597a3b7388288610cb2fdde613e4aec5219416e5e945a340964c211b791aa9c",
@@ -33,15 +36,17 @@
     },
     "gif_crop_multi_image/output.gif": {
       "Sha256": "e1b41ba3cdd13819e50d405dc2cbc4b104af8ca015252f6519197a002f5d5967",
-      "Bytes": 357
+      "Bytes": 357,
+      "PixelSha256": null
     },
     "lz4_multi/metadata.json": {
       "Sha256": "353b96289c675d2032cd550e338589094749cd26f11b82f4c923022c212a5b1c",
       "Bytes": 166
     },
     "lz4_multi/output.png": {
-      "Sha256": "452f6a8d961814ce5a9a2d679c8e5266e8e738f3efc92daccaa02709e22dc2ec",
-      "Bytes": 308
+      "Sha256": "b84783be45972e36c019ebb631dc6e7cf33f2f197313883c86ce5144d5ca2ef0",
+      "Bytes": 233,
+      "PixelSha256": "9e5447a7ae2f69e65c0558c9d9b51661fa69fe346da033c7c0f191ede481d028"
     },
     "pkg_media/manifest.normalized.json": {
       "Sha256": "f4090c13480e610512d0eabb42cfcf65d25ca415e5395a653e8b1e85733abf16",
@@ -56,16 +61,18 @@
       "Bytes": 166
     },
     "pkg_media/materials/tex_multi.png": {
-      "Sha256": "f19495a02073dbcaaaf0ff5bdca6fff745263ccd7a3ad0918a1112a7d3e3ad61",
-      "Bytes": 298
+      "Sha256": "4649a8d71e2b43d086528a362343035d6ce818c692f2e40fc6b0d5469d2ecd02",
+      "Bytes": 216,
+      "PixelSha256": "aabf9421575b6d69b96a86c1896acd6b81e577412f4cd580a9e4742881b75c49"
     },
     "pkg_media/materials/tex_single.json": {
       "Sha256": "d12659df133cbc0796468108f409abe366bf589e9a978b2ae9700f1880f4867e",
       "Bytes": 165
     },
     "pkg_media/materials/tex_single.png": {
-      "Sha256": "b9b6ec02143a96cc688a3a325a8ed3eeed236bfad49f47eb748bef3311c2dda7",
-      "Bytes": 171
+      "Sha256": "d2cf3597d01125a6e70fe1a7516ac318adde64c60293a0c28d627cd10034f36f",
+      "Bytes": 170,
+      "PixelSha256": "9f65d2ccca8eb0cca18a4e47b99e15a11643a3ffe23e933aebdd236208a69b5d"
     },
     "pkg_media/materials/video.json": {
       "Sha256": "d12659df133cbc0796468108f409abe366bf589e9a978b2ae9700f1880f4867e",
@@ -73,39 +80,44 @@
     },
     "pkg_media/materials/video.mp4": {
       "Sha256": "1daeffd1529d33e118957b9d2446a59f174da8ee2cf269f684a1f4757d0b0ced",
-      "Bytes": 64
+      "Bytes": 64,
+      "PixelSha256": null
     },
     "r8/metadata.json": {
       "Sha256": "c9c553ab61b93948405ceaa7d9b9559a0ba91f6de93687a9c21b5f3bbac7dc90",
       "Bytes": 158
     },
     "r8/output.png": {
-      "Sha256": "5ab34864b7ea0d028c98bd50fd05a9b95017460d3c004db1f3832bcda2c888c8",
-      "Bytes": 100
+      "Sha256": "947ea18e2a0a03a3fcc4908587fb2df66b4fe7fad06e42f7f46759d32c969814",
+      "Bytes": 117,
+      "PixelSha256": "7e0df4f599510aa2695779e7a49b131d58ac0744152212f910ec9a1bd012bdfb"
     },
     "rg88/metadata.json": {
       "Sha256": "db90988301930daf518cd199936d12a1c92c545ac52d375495fc5e8de3fe65e9",
       "Bytes": 160
     },
     "rg88/output.png": {
-      "Sha256": "4208a7b76fbcf67b01e82cdf6ed8ed66748d4a43af854cc04955b4236c66e962",
-      "Bytes": 120
+      "Sha256": "bd3453fe34bd8c50744c9912d0e23190f57c2b04a13092a1c337a1ea3edf960f",
+      "Bytes": 112,
+      "PixelSha256": "356400bb0ad8d1cd59283f954dce570e13e2e4820e53e463ff8937612bb18a20"
     },
     "rgba8888_multi/metadata.json": {
       "Sha256": "353b96289c675d2032cd550e338589094749cd26f11b82f4c923022c212a5b1c",
       "Bytes": 166
     },
     "rgba8888_multi/output.png": {
-      "Sha256": "b5738b5b16dc67650ae528d3de4d30ae01db618263920cc719c1e761953f9cf8",
-      "Bytes": 294
+      "Sha256": "56283979a224c7fd31df413bdf12622668707ebd86fcbd431100a8ac8ad4a28a",
+      "Bytes": 210,
+      "PixelSha256": "25dde1dbbaa12267fc4c575d00728f8df56b05974c3e5167f418318bce2afdc4"
     },
     "rgba8888_single/metadata.json": {
       "Sha256": "d12659df133cbc0796468108f409abe366bf589e9a978b2ae9700f1880f4867e",
       "Bytes": 165
     },
     "rgba8888_single/output.png": {
-      "Sha256": "4fd8e6a986bf1406dc076eb70966c85faf5f1fa2a0852da2d93ed6ecd1d2218e",
-      "Bytes": 169
+      "Sha256": "3970b38a9960ca04578f9643938e97643b941d33910add61b0771f582278c524",
+      "Bytes": 166,
+      "PixelSha256": "639ef9a9edaf0f14b5352b0a8617aac09bd874d797d9a262a4676036d9aa37e0"
     },
     "video_tex/metadata.json": {
       "Sha256": "d12659df133cbc0796468108f409abe366bf589e9a978b2ae9700f1880f4867e",
@@ -113,7 +125,8 @@
     },
     "video_tex/output.mp4": {
       "Sha256": "1daeffd1529d33e118957b9d2446a59f174da8ee2cf269f684a1f4757d0b0ced",
-      "Bytes": 64
+      "Bytes": 64,
+      "PixelSha256": null
     }
   }
 }

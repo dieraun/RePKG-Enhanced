@@ -4,6 +4,7 @@
 //         逐帧写盘、局部色表、LZW 变长编码、NETSCAPE 循环扩展。
 
 using System;
+using System.Buffers;
 using System.Collections.Generic;
 using System.IO;
 
@@ -19,6 +20,14 @@ namespace RePKG.Application.Texture.Gif
         private readonly int _width;
         private readonly int _height;
         private bool _disposed;
+
+        // LZW 字典：开放寻址定长哈希表（容量 8192，负载上限 50%），替代每帧一次 new Dictionary<int,int>(4096)。
+        // GIF 字典最多 4096 项，键 = (prefix << 8) | next ∈ [0, 1048575]；存 key+1，0 表示空槽。
+        // 命中/插入/清空语义与 Dictionary 版本唯一路径一致，输出字节完全相同。
+        private const int LzwTableSize = 8192;
+        private const int LzwTableMask = LzwTableSize - 1;
+        private int[] _lzwKeys;
+        private int[] _lzwValues;
 
         public GifWriter(Stream destination, int width, int height, int loopCount = 0)
         {
@@ -153,7 +162,10 @@ namespace RePKG.Application.Texture.Gif
             var codeSize = minCodeSize + 1;
             var nextCode = endCode + 1;
 
-            var dictionary = new Dictionary<int, int>(4096);
+            var keys = _lzwKeys ??= ArrayPool<int>.Shared.Rent(LzwTableSize);
+            var values = _lzwValues ??= ArrayPool<int>.Shared.Rent(LzwTableSize);
+            Array.Clear(keys, 0, LzwTableSize);
+
             var block = new byte[255];
             var blockLength = 0;
 
@@ -191,19 +203,38 @@ namespace RePKG.Application.Texture.Gif
             for (var i = 1; i < indices.Length; i++)
             {
                 var next = indices[i];
-                var key = (prefix << 8) | next;
+                var storedKey = (((prefix << 8) | next) + 1);
 
-                if (dictionary.TryGetValue(key, out var code))
+                // 先查哈希表：命中则继续当前前缀；未命中时 slot 恰好指向可插入的空槽。
+                var slot = (int) ((uint) storedKey * 2654435761u >> 19) & LzwTableMask;
+                var found = false;
+
+                while (true)
                 {
-                    prefix = code;
-                    continue;
+                    var existing = keys[slot];
+
+                    if (existing == 0)
+                        break;
+
+                    if (existing == storedKey)
+                    {
+                        prefix = values[slot];
+                        found = true;
+                        break;
+                    }
+
+                    slot = (slot + 1) & LzwTableMask;
                 }
+
+                if (found)
+                    continue;
 
                 Emit(prefix);
 
                 if (nextCode < 4096)
                 {
-                    dictionary[key] = nextCode++;
+                    keys[slot] = storedKey;
+                    values[slot] = nextCode++;
 
                     // GIF89a LZW 采用“晚改变”约定：编码器的 nextCode 比解码器早 1（解码器读到下一个
                     // 码字时才补上当前这步的字典项），因此这里用 > 才能与解码器在 nextCode == (1 << codeSize)
@@ -219,7 +250,7 @@ namespace RePKG.Application.Texture.Gif
                 else
                 {
                     Emit(clearCode);
-                    dictionary.Clear();
+                    Array.Clear(keys, 0, LzwTableSize);
                     codeSize = minCodeSize + 1;
                     nextCode = endCode + 1;
                 }
@@ -255,6 +286,18 @@ namespace RePKG.Application.Texture.Gif
             _disposed = true;
             _destination.WriteByte(0x3B); // trailer
             _destination.Flush();
+
+            if (_lzwKeys != null)
+            {
+                ArrayPool<int>.Shared.Return(_lzwKeys);
+                _lzwKeys = null;
+            }
+
+            if (_lzwValues != null)
+            {
+                ArrayPool<int>.Shared.Return(_lzwValues);
+                _lzwValues = null;
+            }
         }
     }
 }

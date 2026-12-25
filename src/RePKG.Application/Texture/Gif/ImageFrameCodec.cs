@@ -74,15 +74,17 @@ namespace RePKG.Application.Texture.Gif
                 SKColorType.Rgba8888,
                 SKAlphaType.Unpremul);
 
-            using var bitmap = new SKBitmap(info);
-            var result = codec.GetPixels(info, bitmap.GetPixels());
+            // 性能优化：直接让 SKCodec 写进最终 byte[]，省掉“SKBitmap 解码 → 再拷一份 RGBA”的整帧拷贝。
+            var rgba = new byte[checked(info.Width * info.Height * 4)];
+            SKCodecResult result;
+            unsafe
+            {
+                fixed (byte* destination = rgba)
+                    result = codec.GetPixels(info, (IntPtr) destination);
+            }
 
             if (result != SKCodecResult.Success && result != SKCodecResult.IncompleteInput)
                 throw new InvalidDataException("图片解码失败（" + result + "）：" + path);
-
-            var pixels = bitmap.GetPixelSpan();
-            var rgba = new byte[pixels.Length];
-            pixels.CopyTo(rgba);
 
             return new ImageFrame(codec.Info.Width, codec.Info.Height, rgba);
         }
@@ -154,11 +156,8 @@ namespace RePKG.Application.Texture.Gif
                 SKColorType.Rgba8888,
                 SKAlphaType.Unpremul);
 
-            using var bitmap = new SKBitmap(info);
-            frame.Rgba.CopyTo(bitmap.GetPixelSpan());
-
-            using var image = SKImage.FromBitmap(bitmap);
-            var data = image.Encode(SKEncodedImageFormat.Jpeg, Math.Clamp(quality, 0, 100))
+            // 性能优化：把帧 RGBA 固定在内存上直接交给 Skia 编码，不再复制一份 SKBitmap。
+            using var data = EncodeJpeg(frame, info, quality)
                 ?? throw new InvalidDataException("JPG 编码失败");
 
             data.SaveTo(stream);
@@ -176,11 +175,7 @@ namespace RePKG.Application.Texture.Gif
                 SKColorType.Rgba8888,
                 SKAlphaType.Unpremul);
 
-            using var bitmap = new SKBitmap(info);
-            frame.Rgba.CopyTo(bitmap.GetPixelSpan());
-
-            using var image = SKImage.FromBitmap(bitmap);
-            using var data = image.Encode(SKEncodedImageFormat.Jpeg, Math.Clamp(quality, 0, 100))
+            using var data = EncodeJpeg(frame, info, quality)
                 ?? throw new InvalidDataException("JPG 编码失败：" + path);
 
             var directory = Path.GetDirectoryName(path);
@@ -190,6 +185,18 @@ namespace RePKG.Application.Texture.Gif
 
             using var stream = new FileStream(path, FileMode.Create, FileAccess.Write, FileShare.None);
             data.SaveTo(stream);
+        }
+
+        private static SKData EncodeJpeg(ImageFrame frame, SKImageInfo info, int quality)
+        {
+            unsafe
+            {
+                fixed (byte* pixels = frame.Rgba)
+                {
+                    using var image = SKImage.FromPixels(info, (IntPtr) pixels);
+                    return image?.Encode(SKEncodedImageFormat.Jpeg, Math.Clamp(quality, 0, 100));
+                }
+            }
         }
     }
 

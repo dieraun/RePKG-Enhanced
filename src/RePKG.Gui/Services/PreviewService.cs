@@ -91,6 +91,30 @@ namespace RePKG.Gui.Services
             if (localizer == null) throw new ArgumentNullException(nameof(localizer));
 
             using var source = PackageFileSource.Open(packagePath);
+            return Load(source, fullPath, kind, localizer, maxBytes, maxDecodeBytes, cancellationToken, qualityMode,
+                viewportWidth, viewportHeight);
+        }
+
+        /// <summary>
+        /// 复用已打开的包源预览条目：大包（数万条目）每次预览重新解析条目表要花上百毫秒，
+        /// 由预览页按「路径 + 长度 + 修改时间」缓存一个共享包源，命中后直接 O(1) 查索引。
+        /// 包源由调用方持有并负责释放，本方法只读取。
+        /// </summary>
+        public static PreviewData Load(
+            PackageFileSource source,
+            string fullPath,
+            EntryKind kind,
+            ILocalizer localizer,
+            long maxBytes = long.MaxValue,
+            long maxDecodeBytes = PreviewDecodeBudgetBytes,
+            CancellationToken cancellationToken = default,
+            PreviewQualityMode qualityMode = PreviewQualityMode.Auto,
+            int viewportWidth = 0,
+            int viewportHeight = 0)
+        {
+            if (source == null) throw new ArgumentNullException(nameof(source));
+            if (localizer == null) throw new ArgumentNullException(nameof(localizer));
+
             var entry = source.FindEntry(fullPath);
 
             if (entry == null)

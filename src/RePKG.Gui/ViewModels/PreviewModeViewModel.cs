@@ -36,6 +36,7 @@ namespace RePKG.Gui.ViewModels
         private byte[]? _previewBytes;
         private string? _standalonePath;
         private readonly PreviewCache _previewCache = new();
+        private readonly PreviewPackageSourceCache _packageSources = new();
 
         /// <summary>缓存命中/未命中计数（只用于诊断与回归测试，不参与业务逻辑）。</summary>
         internal int PreviewCacheHits { get; private set; }
@@ -383,6 +384,7 @@ namespace RePKG.Gui.ViewModels
             try
             {
                 PreviewData data;
+                Bitmap? decodedBitmap = null;
 
                 if (_previewCache.TryGet(cacheKey, out var cached))
                 {
@@ -392,18 +394,54 @@ namespace RePKG.Gui.ViewModels
                 else
                 {
                     PreviewCacheMisses++;
-                    data = await Task.Run(
-                            () => standalone
-                                ? PreviewService.LoadStandalone(packagePath, entry.Kind, Localizer, maxBytes,
-                                    PreviewService.PreviewDecodeBudgetBytes, token, qualityMode, viewportWidth, viewportHeight)
-                                : PreviewService.Load(packagePath, entry.FullPath, entry.Kind, Localizer, maxBytes,
-                                    PreviewService.PreviewDecodeBudgetBytes, token, qualityMode, viewportWidth, viewportHeight),
+                    var entryFullPath = entry.FullPath;
+                    var entryKind = entry.Kind;
+                    var loaded = await Task.Run(
+                            () =>
+                            {
+                                PreviewData loadedData;
+
+                                if (standalone)
+                                {
+                                    loadedData = PreviewService.LoadStandalone(packagePath, entryKind, Localizer, maxBytes,
+                                        PreviewService.PreviewDecodeBudgetBytes, token, qualityMode, viewportWidth, viewportHeight);
+                                }
+                                else
+                                {
+                                    // 性能优化：同一包连续预览复用已解析的包源，省掉每次点选都重新读条目表 + 建索引。
+                                    using var lease = _packageSources.Acquire(packagePath, sourceLength, sourceWriteTicks);
+
+                                    loadedData = lease != null
+                                        ? PreviewService.Load(lease.Source, entryFullPath, entryKind, Localizer, maxBytes,
+                                            PreviewService.PreviewDecodeBudgetBytes, token, qualityMode, viewportWidth, viewportHeight)
+                                        : PreviewService.Load(packagePath, entryFullPath, entryKind, Localizer, maxBytes,
+                                            PreviewService.PreviewDecodeBudgetBytes, token, qualityMode, viewportWidth, viewportHeight);
+                                }
+
+                                // Windows（Avalonia/Skia）下大图 PNG/Skia 解码要几十到上百毫秒，放在 UI 线程会卡住
+                                // 窗口重绘与输入；Bitmap 本身不可变，在同一个后台任务里顺带构造，回到 UI 线程只做赋值。
+                                Bitmap? bitmap = null;
+
+                                if (loadedData.ImageBytes is {Length: > 0} bytes)
+                                {
+                                    using var stream = new MemoryStream(bytes);
+                                    bitmap = new Bitmap(stream);
+                                }
+
+                                return (Data: loadedData, Bitmap: bitmap);
+                            },
                             token)
                         .ConfigureAwait(true);
+
+                    data = loaded.Data;
+                    decodedBitmap = loaded.Bitmap;
                 }
 
                 if (version != _previewVersion || token.IsCancellationRequested)
+                {
+                    decodedBitmap?.Dispose();
                     return;
+                }
 
                 if (!_previewCache.TryGet(cacheKey, out _))
                     _previewCache.Add(cacheKey, data);
@@ -419,11 +457,18 @@ namespace RePKG.Gui.ViewModels
 
                 if (data.ImageBytes is {Length: > 0})
                 {
-                    _previewBytes = data.ImageBytes;
-                    OnPropertyChanged(nameof(PreviewImageBytes));
+                    var imageBytes = data.ImageBytes;
 
-                    using var stream = new MemoryStream(data.ImageBytes);
-                    PreviewImage = new Bitmap(stream);
+                    if (decodedBitmap == null)
+                    {
+                        // 缓存命中：字节已解码过，仍走原有同步路径（语言刷新/回看同一张图时保持同步完成语义）。
+                        using var stream = new MemoryStream(imageBytes);
+                        decodedBitmap = new Bitmap(stream);
+                    }
+
+                    _previewBytes = imageBytes;
+                    OnPropertyChanged(nameof(PreviewImageBytes));
+                    PreviewImage = decodedBitmap;
                 }
             }
             catch (OperationCanceledException)
@@ -742,6 +787,7 @@ namespace RePKG.Gui.ViewModels
             CancelPendingPreview();
             PreviewImage = null;
             _previewCache.Clear();
+            _packageSources.Dispose();
             base.Dispose();
         }
     }

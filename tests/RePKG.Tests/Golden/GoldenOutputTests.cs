@@ -8,6 +8,7 @@ using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
+using SkiaSharp;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -43,6 +44,9 @@ namespace RePKG.Tests.Golden
         {
             public string Sha256 { get; set; } = string.Empty;
             public long Bytes { get; set; }
+
+            /// <summary>PNG 输出按“解码后 RGBA 像素”记录的哈希：无损语义一致即可，不绑定具体压缩/过滤器实现的字节。</summary>
+            public string? PixelSha256 { get; set; }
         }
 
         [Fact]
@@ -69,7 +73,16 @@ namespace RePKG.Tests.Golden
                     Description = "v5.0.0 pre-refactor byte-for-byte output baseline; manifest.json packagePath is normalized to <golden-package>"
                 };
                 foreach (var pair in actual.OrderBy(pair => pair.Key, StringComparer.Ordinal))
-                    generated.Files[pair.Key] = new GoldenFile { Sha256 = Sha256(pair.Value), Bytes = pair.Value.LongLength };
+                {
+                    generated.Files[pair.Key] = new GoldenFile
+                    {
+                        Sha256 = Sha256(pair.Value),
+                        Bytes = pair.Value.LongLength,
+                        PixelSha256 = pair.Key.EndsWith(".png", StringComparison.Ordinal)
+                            ? PngPixelSha256(pair.Value)
+                            : null
+                    };
+                }
 
                 Directory.CreateDirectory(Path.GetDirectoryName(manifestPath)!);
                 File.WriteAllText(manifestPath, JsonSerializer.Serialize(generated, ManifestJsonOptions) + "\n", new UTF8Encoding(false));
@@ -93,6 +106,15 @@ namespace RePKG.Tests.Golden
                 if (!actual.TryGetValue(key, out var bytes))
                 {
                     differences.Add("missing expected output: " + key);
+                    continue;
+                }
+
+                if (key.EndsWith(".png", StringComparison.Ordinal) && !string.IsNullOrEmpty(want.PixelSha256))
+                {
+                    // PNG 走像素哈希：编码器过滤/压缩策略调整只改变压缩字节，无损像素必须完全一致。
+                    var pixelHash = PngPixelSha256(bytes);
+                    if (!string.Equals(pixelHash, want.PixelSha256, StringComparison.Ordinal))
+                        differences.Add(key + ": pixel expected " + want.PixelSha256 + ", actual " + pixelHash);
                     continue;
                 }
 
@@ -259,6 +281,28 @@ namespace RePKG.Tests.Golden
             var pixels = ColorPixels(width, height, seed, varyingAlpha: false);
             for (var i = 3; i < pixels.Length; i += 4) pixels[i] = 255;
             return pixels;
+        }
+
+        /// <summary>解码 PNG 为 RGBA8888 非预乘像素后取 SHA-256（跨平台一致，不受 zlib/过滤器字节差异影响）。</summary>
+        private static string PngPixelSha256(byte[] png)
+        {
+            using var stream = new MemoryStream(png, writable: false);
+            using var codec = SKCodec.Create(stream) ?? throw new InvalidDataException("无法解码 PNG");
+            var info = new SKImageInfo(codec.Info.Width, codec.Info.Height, SKColorType.Rgba8888, SKAlphaType.Unpremul);
+            var pixels = new byte[checked(info.Width * info.Height * 4)];
+            var handle = GCHandle.Alloc(pixels, GCHandleType.Pinned);
+            try
+            {
+                var result = codec.GetPixels(info, handle.AddrOfPinnedObject());
+                if (result != SKCodecResult.Success && result != SKCodecResult.IncompleteInput)
+                    throw new InvalidDataException("PNG 解码失败：" + result);
+            }
+            finally
+            {
+                handle.Free();
+            }
+
+            return Convert.ToHexString(SHA256.HashData(pixels)).ToLowerInvariant();
         }
 
         private static byte[] NormalizeManifestPath(byte[] raw, string packagePath)

@@ -22,6 +22,8 @@
 // http://code.google.com/p/libsquish/
 
 using System;
+using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
 using System.Threading;
 using System.Threading.Tasks;
 using RePKG.Application.Texture.Decoding;
@@ -31,7 +33,7 @@ namespace RePKG.Application.Texture.Helpers
 {
     public static class DXT
     {
-        private static void Decompress(byte[] rgba, byte[] block, int blockIndex, DXTFlags flags)
+        private static void Decompress(Span<byte> rgba, ReadOnlySpan<byte> block, int blockIndex, DXTFlags flags)
         {
             // get the block locations
             var colorBlockIndex = blockIndex;
@@ -49,7 +51,7 @@ namespace RePKG.Application.Texture.Helpers
                 DecompressAlphaDxt5(rgba, block, blockIndex);
         }
 
-        private static void DecompressAlphaDxt3(byte[] rgba, byte[] block, int blockIndex)
+        private static void DecompressAlphaDxt3(Span<byte> rgba, ReadOnlySpan<byte> block, int blockIndex)
         {
             // Unpack the alpha values pairwise
             for (var i = 0; i < 8; i++)
@@ -66,14 +68,14 @@ namespace RePKG.Application.Texture.Helpers
             }
         }
 
-        private static void DecompressAlphaDxt5(byte[] rgba, byte[] block, int blockIndex)
+        private static void DecompressAlphaDxt5(Span<byte> rgba, ReadOnlySpan<byte> block, int blockIndex)
         {
             // Get the two alpha values
             var alpha0 = block[blockIndex + 0];
             var alpha1 = block[blockIndex + 1];
 
-            // compare the values to build the codebook
-            var codes = new byte[8];
+            // compare the values to build the codebook（栈上 8 字节，避免每块一次堆分配）
+            Span<byte> codes = stackalloc byte[8];
             codes[0] = alpha0;
             codes[1] = alpha1;
             if (alpha0 <= alpha1)
@@ -93,103 +95,86 @@ namespace RePKG.Application.Texture.Helpers
                 }
             }
 
-            // decode indices
-            var indices = new byte[16];
-            var blockSrc_pos = 2;
-            var indices_pos = 0;
-            for (var i = 0; i < 2; i++)
-            {
-                // grab 3 bytes
-                var value = 0;
-                for (var j = 0; j < 3; j++)
-                {
-                    int _byte = block[blockIndex + blockSrc_pos++];
-                    value |= (_byte << 8 * j);
-                }
+            // decode indices：6 字节小端 = 16 个 3-bit 索引，逐像素直接查表写回 alpha
+            ulong value = 0;
+            for (var j = 0; j < 6; j++)
+                value |= (ulong)block[blockIndex + 2 + j] << (8 * j);
 
-                // unpack 8 3-bit values from it
-                for (var j = 0; j < 8; j++)
-                {
-                    var index = (value >> 3 * j) & 0x07;
-                    indices[indices_pos++] = (byte)index;
-                }
-            }
-
-            // write out the indexed codebook values
             for (var i = 0; i < 16; i++)
             {
-                rgba[4 * i + 3] = codes[indices[i]];
+                rgba[4 * i + 3] = codes[(int)((value >> (3 * i)) & 0x07)];
             }
         }
 
-        private static void DecompressColor(byte[] rgba, byte[] block, int blockIndex, bool isDxt1)
+        // 5/6 bit 到 8 bit 的展开表：避免每块重复做移位或运算。
+        private static readonly byte[] Expand5 = CreateExpandTable(32, 3, 2);
+        private static readonly byte[] Expand6 = CreateExpandTable(64, 2, 4);
+
+        private static byte[] CreateExpandTable(int size, int shift, int rightShift)
         {
-            // Unpack Endpoints
-            var codes = new byte[16];
-            var a = Unpack565(block, blockIndex, 0, codes, 0);
-            var b = Unpack565(block, blockIndex, 2, codes, 4);
+            var table = new byte[size];
+            for (var i = 0; i < size; i++)
+                table[i] = (byte) ((i << shift) | (i >> rightShift));
+            return table;
+        }
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private static uint PackRgba(byte r, byte g, byte b, byte a)
+            => (uint) r | ((uint) g << 8) | ((uint) b << 16) | ((uint) a << 24);
+
+        private static void DecompressColor(Span<byte> rgba, ReadOnlySpan<byte> block, int blockIndex, bool isDxt1)
+        {
+            // Unpack Endpoints（低字节在前，与 RGBA8888 字节序一致）
+            var a = Unpack565(block, blockIndex, 0, out var r0, out var g0, out var b0);
+            var b = Unpack565(block, blockIndex, 2, out var r1, out var g1, out var b1);
+
+            Span<uint> palette = stackalloc uint[4];
+            palette[0] = PackRgba(r0, g0, b0, 255);
+            palette[1] = PackRgba(r1, g1, b1, 255);
 
             // generate Midpoints
-            for (var i = 0; i < 3; i++)
+            if (isDxt1 && a <= b)
             {
-                int c = codes[i];
-                int d = codes[4 + i];
-
-                if (isDxt1 && a <= b)
-                {
-                    codes[8 + i] = (byte)((c + d) / 2);
-                    codes[12 + i] = 0;
-                }
-                else
-                {
-                    codes[8 + i] = (byte)((2 * c + d) / 3);
-                    codes[12 + i] = (byte)((c + 2 * d) / 3);
-                }
+                palette[2] = PackRgba((byte) ((r0 + r1) / 2), (byte) ((g0 + g1) / 2), (byte) ((b0 + b1) / 2), 255);
+                palette[3] = 0; // 透明黑
+            }
+            else
+            {
+                palette[2] = PackRgba((byte) ((2 * r0 + r1) / 3), (byte) ((2 * g0 + g1) / 3), (byte) ((2 * b0 + b1) / 3), 255);
+                palette[3] = PackRgba((byte) ((r0 + 2 * r1) / 3), (byte) ((g0 + 2 * g1) / 3), (byte) ((b0 + 2 * b1) / 3), 255);
             }
 
-            // Fill in alpha for intermediate values
-            codes[8 + 3] = 255;
-            codes[12 + 3] = (isDxt1 && a <= b) ? (byte)0 : (byte)255;
+            // unpack the indices：4 字节小端 = 16 个 2-bit 索引；按 uint 一次写 4 字节 RGBA，
+            // 把原先每像素 4 次 byte 写入合并为 1 次 32 位写入（scratch 恒为 64 字节 = 16 像素）。
+            var packed = (uint) block[blockIndex + 4]
+                         | ((uint) block[blockIndex + 5] << 8)
+                         | ((uint) block[blockIndex + 6] << 16)
+                         | ((uint) block[blockIndex + 7] << 24);
 
-            // unpack the indices
-            var indices = new byte[16];
-            for (var i = 0; i < 4; i++)
-            {
-                var packed = block[blockIndex + 4 + i];
+            var pixels = MemoryMarshal.Cast<byte, uint>(rgba.Slice(0, 64));
 
-                indices[0 + i * 4] = (byte)(packed & 0x3);
-                indices[1 + i * 4] = (byte)((packed >> 2) & 0x3);
-                indices[2 + i * 4] = (byte)((packed >> 4) & 0x3);
-                indices[3 + i * 4] = (byte)((packed >> 6) & 0x3);
-            }
-
-            // store out the colours
             for (var i = 0; i < 16; i++)
             {
-                var offset = 4 * indices[i];
-
-                rgba[4 * i + 0] = codes[offset + 0];
-                rgba[4 * i + 1] = codes[offset + 1];
-                rgba[4 * i + 2] = codes[offset + 2];
-                rgba[4 * i + 3] = codes[offset + 3];
+                pixels[i] = palette[(int) (packed & 0x3)];
+                packed >>= 2;
             }
         }
 
-        private static int Unpack565(byte[] block, int blockIndex, int packed_offset, byte[] colour, int colour_offset)
+        private static int Unpack565(ReadOnlySpan<byte> block, int blockIndex, int packedOffset,
+            out byte r, out byte g, out byte b)
         {
             // Build packed value
-            var value = block[blockIndex + packed_offset] | (block[blockIndex + 1 + packed_offset] << 8);
+            var value = block[blockIndex + packedOffset] | (block[blockIndex + 1 + packedOffset] << 8);
 
             // get components in the stored range
-            var red = (byte)((value >> 11) & 0x1F);
-            var green = (byte)((value >> 5) & 0x3F);
-            var blue = (byte)(value & 0x1F);
+            var red = (value >> 11) & 0x1F;
+            var green = (value >> 5) & 0x3F;
+            var blue = value & 0x1F;
 
-            // Scale up to 8 Bit
-            colour[0 + colour_offset] = (byte)((red << 3) | (red >> 2));
-            colour[1 + colour_offset] = (byte)((green << 2) | (green >> 4));
-            colour[2 + colour_offset] = (byte)((blue << 3) | (blue >> 2));
-            colour[3 + colour_offset] = 255;
+            // Scale up to 8 Bit（查表）
+            r = Expand5[red];
+            g = Expand6[green];
+            b = Expand5[blue];
 
             return value;
         }
@@ -242,7 +227,7 @@ namespace RePKG.Application.Texture.Helpers
                     {
                         cancellationToken.ThrowIfCancellationRequested();
                         DecompressBlockRow(
-                            rgba, data, dataLength, width, height, blockColumns, blockRow, bytesPerBlock, flags, targetRGBA);
+                            rgba.AsSpan(), data.AsSpan(), dataLength, width, height, blockColumns, blockRow, bytesPerBlock, flags, targetRGBA);
                         return targetRGBA;
                     },
                     _ => { });
@@ -255,7 +240,7 @@ namespace RePKG.Application.Texture.Helpers
                 {
                     cancellationToken.ThrowIfCancellationRequested();
                     DecompressBlockRow(
-                        rgba, data, dataLength, width, height, blockColumns, blockRow, bytesPerBlock, flags, targetRGBA);
+                        rgba.AsSpan(), data.AsSpan(), dataLength, width, height, blockColumns, blockRow, bytesPerBlock, flags, targetRGBA);
                 }
             }
         }
@@ -265,8 +250,8 @@ namespace RePKG.Application.Texture.Helpers
         /// 因此不同块行可以安全地并行执行。
         /// </summary>
         private static void DecompressBlockRow(
-            byte[] rgba,
-            byte[] data,
+            Span<byte> rgba,
+            ReadOnlySpan<byte> data,
             int dataLength,
             int width,
             int height,
@@ -278,6 +263,7 @@ namespace RePKG.Application.Texture.Helpers
         {
             var y = blockRow * 4;
             var firstBlock = blockRow * blockColumns;
+            var scratch = targetRGBA.AsSpan();
 
             for (var blockColumn = 0; blockColumn < blockColumns; blockColumn++)
             {
@@ -287,11 +273,27 @@ namespace RePKG.Application.Texture.Helpers
                 if ((long) sourceBlock_pos + bytesPerBlock > dataLength)
                     return;
 
-                Decompress(targetRGBA, data, sourceBlock_pos, flags);
+                Decompress(scratch, data, sourceBlock_pos, flags);
 
                 var x = blockColumn * 4;
 
-                // Write the decompressed pixels to the correct image locations
+                if (x + 4 <= width)
+                {
+                    // 常见路径：整块 4×4 都在图内，每行 4 像素 = 16 字节整段拷贝（4 行）
+                    for (var py = 0; py < 4; py++)
+                    {
+                        var sy = y + py;
+
+                        if (sy >= height)
+                            break;
+
+                        scratch.Slice(py * 16, 16).CopyTo(rgba.Slice(4 * (width * sy + x), 16));
+                    }
+
+                    continue;
+                }
+
+                // 右边界裁剪块：逐像素写入
                 for (var py = 0; py < 4; py++)
                 {
                     var sy = y + py;
@@ -309,10 +311,10 @@ namespace RePKG.Application.Texture.Helpers
                         var targetPixel = 4 * (width * sy + sx);
                         var targetRGBA_pos = 4 * (py * 4 + px);
 
-                        rgba[targetPixel + 0] = targetRGBA[targetRGBA_pos + 0];
-                        rgba[targetPixel + 1] = targetRGBA[targetRGBA_pos + 1];
-                        rgba[targetPixel + 2] = targetRGBA[targetRGBA_pos + 2];
-                        rgba[targetPixel + 3] = targetRGBA[targetRGBA_pos + 3];
+                        rgba[targetPixel + 0] = scratch[targetRGBA_pos + 0];
+                        rgba[targetPixel + 1] = scratch[targetRGBA_pos + 1];
+                        rgba[targetPixel + 2] = scratch[targetRGBA_pos + 2];
+                        rgba[targetPixel + 3] = scratch[targetRGBA_pos + 3];
                     }
                 }
             }
